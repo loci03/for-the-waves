@@ -1,5 +1,5 @@
 // For the Waves — offline cache. Bump CACHE when you ship a new build.
-const CACHE = 'ftw-f55c764f0030';
+const CACHE = 'ftw-1f7fe3a749d6';
 const ASSETS = [
   './',
   './index.html',
