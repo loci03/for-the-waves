@@ -2,7 +2,9 @@
 # arrow) from loci03/tetris-beats@84e4b3c, byte-verified by sha256. The
 # workflow file itself is removed right after the run succeeds.
 name: publish-build-07940d2ebf60
-on: workflow_dispatch
+on:
+  push:
+    branches: [main]
 permissions:
   contents: write
 jobs:
