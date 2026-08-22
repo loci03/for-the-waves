@@ -99,7 +99,8 @@ setTimeout(readSafe, 50);
 
 // ---------- palette ----------
 const CY = '#00F5FF', MG = '#FF0080', YL = '#FFE600', OR = '#FF6B00',
-      FW = '#E8F4FF', AB = '#040B1A', OD = '#0A2040', GM = '#1A1D25', AG = '#00FF85';
+      FW = '#E8F4FF', AB = '#040B1A', OD = '#0A2040', GM = '#1A1D25', AG = '#00FF85',
+      BB = '#89CFF0'; // baby blue — the flag-compass arrow, kept apart from CY so it reads as "guidance"
 const PHASES = [
   { skyT:'#2b1a5e', skyM:'#c33764', hor:'#ff9a3d', wF:'#0d3a5c', wN:'#0A2040', gl:'#ffd9a0', sun:'#ffcf5a', t:0   },
   { skyT:'#1d1145', skyM:'#a1265c', hor:'#ff6b3d', wF:'#0b2f52', wN:'#081a36', gl:'#ff9a6b', sun:'#ff9a3d', t:75  },
@@ -4962,7 +4963,7 @@ function update(dt) {
   // checkpoint onboarding: tell them what the flags are, then keep nudging
   // until they actually take the first one.
   if (S.hint.cp > 0 && S.hint.cp - dt <= 0)
-    banner('RIDE THROUGH THE FLAGS', YL, 2.4, 'FOLLOW THE GOLD ARROW - 8 FLAGS = A LAP');
+    banner('RIDE THROUGH THE FLAGS', YL, 2.4, 'FOLLOW THE BLUE ARROW - 8 FLAGS = A LAP');
   if (S.laps === 0 && S.cpIdx === 0) {
     S.cpNag -= dt;
     if (S.cpNag <= 0) {
@@ -8421,18 +8422,22 @@ function drawSpeaker(x, y, on) {
     cx.fillRect(x + 8, y + 1, 1, 1); cx.fillRect(x + 6, y + 3, 1, 1); cx.fillRect(x + 8, y + 5, 1, 1);
   }
 }
-function drawArrowGlyph(x, y, ang, col, len) {
-  // pixel arrow pointing along screen-relative angle (0 = up)
+function drawArrowGlyph(x, y, ang, col, len, th = 1) {
+  // pixel arrow pointing along screen-relative angle (0 = up).
+  // th > 1 fattens the shaft/head and adds a dark rim pass so it pops over any sky.
   const dx = Math.sin(ang), dy = -Math.cos(ang);
-  cx.fillStyle = col;
-  for (let i = -len; i <= len; i++) cx.fillRect(Math.round(x + dx * i), Math.round(y + dy * i), 1, 1);
-  // arrowhead
   const px2 = x + dx * len, py2 = y + dy * len;
   const lx = Math.sin(ang + 2.5), ly = -Math.cos(ang + 2.5);
   const rx = Math.sin(ang - 2.5), ry = -Math.cos(ang - 2.5);
-  for (let i = 1; i <= 3; i++) {
-    cx.fillRect(Math.round(px2 + lx * i), Math.round(py2 + ly * i), 1, 1);
-    cx.fillRect(Math.round(px2 + rx * i), Math.round(py2 + ry * i), 1, 1);
+  const head = len > 4 ? 4 : 3;
+  for (let pass = th > 1 ? 0 : 1; pass < 2; pass++) {
+    const s = pass ? th : th + 2, o = Math.floor(s / 2);
+    cx.fillStyle = pass ? col : '#05070c';
+    for (let i = -len; i <= len; i++) cx.fillRect(Math.round(x + dx * i) - o, Math.round(y + dy * i) - o, s, s);
+    for (let i = 1; i <= head; i++) {
+      cx.fillRect(Math.round(px2 + lx * i) - o, Math.round(py2 + ly * i) - o, s, s);
+      cx.fillRect(Math.round(px2 + rx * i) - o, Math.round(py2 + ry * i) - o, s, s);
+    }
   }
 }
 // icons for each loot type, drawn from primitives so they stay crisp
@@ -8551,8 +8556,10 @@ function drawHUD(pal) {
     const d = Math.hypot(dx, dy);
     const del = wrapPi(bearingOf(dx, dy) - S.h);
     const ty = by + 20;
-    drawText('FLAG ' + (S.cpIdx + 1) + '/8', W / 2 - 20, ty, { sc: 1, col: YL, align: 'r', out: '#05070c' });
-    drawArrowGlyph(W / 2 - 9, ty + 3, del, YL, 4);
+    // the baby-blue arrow got fattened (len 6, th 2) after feedback that nobody
+    // noticed it pointed at the flag — the label steps left so they don't kiss
+    drawText('FLAG ' + (S.cpIdx + 1) + '/8', W / 2 - 24, ty, { sc: 1, col: YL, align: 'r', out: '#05070c' });
+    drawArrowGlyph(W / 2 - 12, ty + 3, del, BB, 6, 2);
     drawText(Math.round(d / 10) + 'M', W / 2 + 1, ty, { sc: 1, col: '#e8c840', out: '#05070c' });
 
     // optional edge marker pointing at the next flag (off by default)
@@ -8564,11 +8571,11 @@ function drawHUD(pal) {
       const pulse = 0.65 + Math.sin(T * 5) * 0.35;
       cx.globalAlpha = pulse;
       cx.fillStyle = '#05070c';
-      cx.fillRect(Math.round(mx) - 9, Math.round(my) - 9, 18, 18);
+      cx.fillRect(Math.round(mx) - 11, Math.round(my) - 9, 22, 28); // taller plate for the fatter arrow
       cx.globalAlpha = 1;
       cx.drawImage(FLAG_F[Math.floor(T * 6) % 2], Math.round(mx) - 6, Math.round(my) - 8);
-      drawArrowGlyph(Math.round(mx), Math.round(my) + 7, del, YL, 4);
-      drawText(Math.round(d / 10) + 'M', Math.round(mx), Math.round(my) + 12, { sc: 1, col: YL, align: 'c', out: '#05070c' });
+      drawArrowGlyph(Math.round(mx), Math.round(my) + 9, del, BB, 6, 2);
+      drawText(Math.round(d / 10) + 'M', Math.round(mx), Math.round(my) + 20, { sc: 1, col: BB, align: 'c', out: '#05070c' });
     }
   }
 
