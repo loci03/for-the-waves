@@ -2283,7 +2283,7 @@ const tileA = makeWaterTile(1234, false), tileB = makeWaterTile(9876, true);
 const AU = {
   ctx: null, on: LS.getItem('ftw_mute') !== '1', ready: false,
   master: null, mgain: null, engine: null, engGain: null, engFilt: null,
-  musicGain: null, dangerGain: null, step: 0, nextT: 0, mode: 'chill',
+  musicGain: null, dangerGain: null, step: 0, nextT: 0, mode: 'chill', dread: 0,
 };
 function auInit() {
   if (AU.ready) return;
@@ -2821,6 +2821,13 @@ function musicTick() {
       if (sp[s16] === '1') snareAt(t);
       if (song.hat[s16] === '1') hatAt(t, song.hatVol);
       if (song.ride && song.ride[s16] === '1') hatAt(t, (song.hatVol || 0.02) * 0.6, true);
+      // the last 30s before a hunt: the hunt's heartbeat starts under the still-playing
+      // track. The bed only ever ran in danger mode, so dangerGain had nothing to carry
+      // and ramping it alone was silent.
+      if (AU.dread > 0 && s16 % 8 === 0) {
+        playAt(58, t, stepDur * 3.6, 'sine', 0.30, AU.dangerGain);
+        playAt(58, t + stepDur * 1.8, stepDur * 2.8, 'sine', 0.22, AU.dangerGain);
+      }
     } else {
       // the hunt: everything drops to a heartbeat and a low drone
       if (s16 % 8 === 0) {
@@ -3308,7 +3315,8 @@ function reset() {
   S.tdChain = 0; S.tdChainT = 0; S.drowsy = 0; S.tickets = 0;
   S.shark = { st: 'deep', dist: 0, wx: 0, wy: 200, need: 0, lungeT: 0, lwx: 0, lwy: 0, missCd: 0, burstT: 0, warned: false, close: false, resolved: null,
               sub: 0, subT: 5, circleT: 0, ca: 0, cameo: null, cameoCd: rnd(35, 60), cwx: 0, cwy: 0,
-              chargeCd: 3, charge: null, rampage: null, stun: 0 };
+              chargeCd: 3, charge: null, rampage: null, stun: 0, dread: false };
+  AU.dread = 0;                                  // a run that died mid-dread left it set
   S.ents = buildWorld(); S.parts = []; S.pops = []; S.banner = null; S.wake = [];
   S.isles = S.ents.filter(e => e.k === 'island');
   S.gators = [];
@@ -3873,6 +3881,44 @@ function sharkUpdate(dt) {
         K.warned = true; banner("THE WATER FEELS COLD...", '#7ab8d8', 2.2, 'FEED THE METER OR ELSE');
         SFX.warn();
       }
+      // the last 30s before a hunt: one banner was the whole warning, and the shark
+      // then appeared cold 260 units behind you. Now the water closes in first.
+      if (S.cycleT <= 30 && S.rings < S.quota) {
+        const u = clamp(1 - S.cycleT / 30, 0, 1);
+        K.dread = true;
+        // 2 updates a second — setTargetAtTime every frame stacks ramps for nothing
+        K.dreadT = (K.dreadT || 0) - dt;
+        if (K.dreadT <= 0) {
+          K.dreadT = 0.5;
+          AU.dread = u;
+          if (AU.ready) {
+            AU.dangerGain.gain.setTargetAtTime(0.45 * u, AU.ctx.currentTime, 0.6);
+            AU.musicGain.gain.setTargetAtTime(0.5 - 0.3 * u, AU.ctx.currentTime, 0.6);
+          }
+        }
+        // and fins keep showing up behind you, closer each time
+        K.dreadFinT = (K.dreadFinT === undefined ? rnd(2, 4) : K.dreadFinT) - dt;
+        if (K.dreadFinT <= 0) {
+          if (K.amb || K.cameo || K.rampage) K.dreadFinT = 1;   // it is already out there — look again shortly
+          else {
+            K.dreadFinT = rnd(5, 6);
+            const rr3 = lerp(320, 170, u);
+            const fan = rnd(-0.45, 0.45);                 // astern of you, not on a rail
+            K.amb = { kind: 'cruise', t: 0, dur: 3.6, ang: S.h + rnd(-0.3, 0.3),
+                      wx: S.wx - fwdX * rr3 + Math.cos(S.h) * rr3 * fan,
+                      wy: S.wy - fwdY * rr3 + Math.sin(S.h) * rr3 * fan, hit: false };
+            if (Math.random() < 0.5) SFX.growl();
+          }
+        }
+      } else if (K.dread) {
+        // feed the meter and it all lifts — including when the quota lands with time
+        // still on the clock, well before the THE DEEP IS FED branch below
+        K.dread = false; K.dreadT = 0; K.dreadFinT = undefined; AU.dread = 0;
+        if (AU.ready) {
+          AU.dangerGain.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.8);
+          AU.musicGain.gain.setTargetAtTime(0.5, AU.ctx.currentTime, 0.8);
+        }
+      }
       if (S.cycleT <= 0) {
         if (S.rings >= S.quota) {
           S.score += 2500; S.fedBanks++;
@@ -4308,6 +4354,7 @@ function startAttack(t1, t2) {
   K.need = clamp(Math.round((S.quota - S.rings) * 0.4), 8, 30);
   banner(t1, MG, 2.4, t2);
   SFX.warn(); AU.mode = 'danger';
+  K.dread = false; K.dreadT = 0; K.dreadFinT = undefined; AU.dread = 0;   // the hunt owns the bed now
   if (AU.ready) { AU.musicGain.gain.setTargetAtTime(0.06, AU.ctx.currentTime, 0.5); AU.dangerGain.gain.setTargetAtTime(0.9, AU.ctx.currentTime, 0.5); }
 }
 function endAttack(hurdled) {
