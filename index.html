@@ -4287,6 +4287,10 @@ function startAttack(t1, t2) {
   const K = S.shark;
   K.st = 'attack';
   K.dist = 250; K.burstT = 3; K.resolved = null;
+  // a second hunt inherited the last one's timers, so the shark opened with a charge
+  // about a second in — before the "SHARK ON YOUR SIX" banner (2.4s) had even cleared
+  K.chargeCd = 2.5; K.missCd = 0; K.sub = 0; K.subT = rnd(3.5, 6);
+  K.charge = null; K.close = false; K.snapT = 0;
   const fwdX = Math.sin(S.h), fwdY = -Math.cos(S.h);
   K.wx = S.wx - fwdX * 260; K.wy = S.wy - fwdY * 260;
   // Escape cost is charged on the ring SHORTFALL, and a 2:00 clock means everyone
