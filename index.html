@@ -143,7 +143,10 @@ function levelCfg(idx) {
     barras:   4 + Math.round(t * 10),
     raiderGap: 40 - t * 22,
     sharkClose: 30 + t * 26,
-    sharkCharge: 2.4 - t * 1.0,
+    // gap between charges: rnd(0.7,1.3) * this. At 2.4 - t the shark was charging
+    // almost continuously (0.9s wind-up + ~1s run), so the weave, "IT'S RIGHT BEHIND
+    // YOU" and the circle barely got screen time. It needs room to stalk and close.
+    sharkCharge: 3.2 - t * 1.2,
     pounce:   0.65 + t * 0.30,
     tempo:    1 + a * 0.045 + t * 0.05                   // each act runs a touch hotter
   };
