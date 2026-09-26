@@ -3308,7 +3308,7 @@ function reset() {
   S.tdChain = 0; S.tdChainT = 0; S.drowsy = 0; S.tickets = 0;
   S.shark = { st: 'deep', dist: 0, wx: 0, wy: 200, need: 0, lungeT: 0, lwx: 0, lwy: 0, missCd: 0, burstT: 0, warned: false, close: false, resolved: null,
               sub: 0, subT: 5, circleT: 0, ca: 0, cameo: null, cameoCd: rnd(35, 60), cwx: 0, cwy: 0,
-              chargeCd: 3, charge: null, rampage: null };
+              chargeCd: 3, charge: null, rampage: null, stun: 0 };
   S.ents = buildWorld(); S.parts = []; S.pops = []; S.banner = null; S.wake = [];
   S.isles = S.ents.filter(e => e.k === 'island');
   S.gators = [];
@@ -3885,6 +3885,9 @@ function sharkUpdate(dt) {
     case 'attack': {
       if (K.need <= 0) { endAttack(false); break; }
       K.chargeCd -= dt;
+      // the saves set K.stun but nothing ever read it, so a shark that had just been
+      // driven off by a dolphin could line up its next charge mid-tableau
+      if (K.stun > 0) { K.chargeCd = Math.max(K.chargeCd, 0.8); }
       if (K.dist < 210 && K.dist > 40 && K.chargeCd <= 0 && K.sub <= 0 && K.missCd <= 0) {
         K.st = 'charge';
         K.charge = { phase: 'tele', t: 0.9, minDD: 999, resolved: null, locked: false, dx: 0, dy: 0,
@@ -3900,6 +3903,7 @@ function sharkUpdate(dt) {
       if (S.boostT > 0) close -= 26;
       if (S.wipeT > 0) close += 30;
       if (K.sub > 0) close *= 1.6; // it dives to sprint
+      if (K.stun > 0) close *= 0.2; // shaken off — it gives ground back
       K.dist -= close * dt;
       K.dist = clamp(K.dist, 0, 280);
       // serpentine approach behind the player
@@ -4057,7 +4061,7 @@ function sharkUpdate(dt) {
             S.score += 1000; banner('OVER THE JAWS!', YL, 1.4, '+1,000');
             S.slow = 0.35; S.flash = 0.2; S.flashCol = FW; SFX.hurdle();
           } else if (companionSaves()) {
-            C.resolved = 'saved'; K.st = 'attack'; K.dist = 150; K.missCd = 2;
+            C.resolved = 'saved'; K.st = 'attack'; K.dist = 150; K.chargeCd = 3.5; K.missCd = 2;
           } else {
             C.resolved = 'eat';
             K.st = 'eat'; K.lungeT = 1.3; K.lwx = S.wx; K.lwy = S.wy;
