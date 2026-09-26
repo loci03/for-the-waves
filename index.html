@@ -4236,13 +4236,22 @@ function sharkUpdate(dt) {
       const bt = 0.55 - K.lungeT;
       if (bt > 0.08 && bt < 0.4 && !K.resolved) {
         const overlap = Math.hypot(S.wx - K.lwx, S.wy - K.lwy) < 17;
-        if (overlap && S.hgt >= 15) {
+        // Tiered, because a plain hop peaks at 19 and a tap used to buy the whole
+        // 50,000. Ramp air only reaches 30 (hop tops out at 19), so the headline
+        // hurdle now costs a real launch; clearing on hop height still pays.
+        if (overlap && S.hgt >= 30) {
           K.resolved = 'hurdle';
           S.score += 50000;
           banner('SHARK HURDLE!', YL, 2.6, '+50,000!!');
           S.flash = 0.35; S.flashCol = FW; S.slow = 0.9;
           SFX.hurdle();
           if (S.bestTrick < 50000) { S.bestTrick = 50000; S.bestTrickName = 'SHARK HURDLE'; }
+        } else if (overlap && S.hgt >= 15) {
+          K.resolved = 'jumped';
+          S.score += 5000;
+          banner('OVER THE JAWS!', YL, 1.6, '+5,000');
+          S.flash = 0.2; S.flashCol = FW; S.slow = 0.35;
+          SFX.hurdle();
         } else if (overlap && S.hgt < 15 && companionSaves()) {
           K.resolved = 'saved';
           K.st = 'attack'; K.dist = 150; K.missCd = 2.5;
@@ -4256,7 +4265,10 @@ function sharkUpdate(dt) {
       }
       if (K.st === 'breach' && K.lungeT <= 0) {
         if (K.resolved === 'hurdle') { K.st = 'deep'; endAttack(true); }
-        else {
+        else if (K.resolved === 'jumped') {
+          // you beat the jaws but the hunt is still on — no "IT MISSED!", it did not
+          K.st = 'attack'; K.dist = 95; K.missCd = 1.2; K.chargeCd = 2.5; K.resolved = null;
+        } else {
           K.st = 'attack'; K.dist = 95; K.missCd = 1.2; K.resolved = null;
           banner('IT MISSED!', AG, 1.2, 'KEEP FEEDING THE METER');
         }
