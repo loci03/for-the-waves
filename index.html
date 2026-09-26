@@ -4221,7 +4221,13 @@ function sharkUpdate(dt) {
     }
     case 'lunge': {
       K.lungeT -= dt;
-      if (K.lungeT > 0.25) { K.lwx = lerp(K.lwx, S.wx, dt * 5); K.lwy = lerp(K.lwy, S.wy, dt * 5); }
+      if (K.lungeT > 0.25) {
+        // aim where the rider will be mid-bite, not where they are now — tracking the
+        // current position froze the jaws a rider's length behind and always missed
+        const lead = K.lungeT + 0.24;
+        K.lwx = lerp(K.lwx, S.wx + S.velx * lead, Math.min(1, dt * 9));
+        K.lwy = lerp(K.lwy, S.wy + S.vely * lead, Math.min(1, dt * 9));
+      }
       if (K.lungeT <= 0) { K.st = 'breach'; K.lungeT = 0.55; splashCrown(K.lwx, K.lwy, 30, 130); S.shake = 5; SFX.chomp(); }
       break;
     }
