@@ -58,6 +58,8 @@ try { LS = window.localStorage; } catch (e) { LS = { getItem: () => null, setIte
 // player options, remembered between runs
 const OPTS = { guide: LS.getItem('ftw_guide') === '1' };
 function setGuide(v) { OPTS.guide = v; LS.setItem('ftw_guide', v ? '1' : '0'); }
+// honoured by the screen shake and the full-screen flashes (lightning, blasts, bites)
+const REDUCED_MOTION = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 let userTouched = false;
 // iOS Safari has no Vibration API, so the native shell exposes a haptics bridge.
 const NATIVE_HAPTIC = (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.haptic) || null;
@@ -122,8 +124,13 @@ const ZONES = [
 ];
 const ACT_NAMES = ['I', 'II', 'III'];
 const MAX_LEVEL = 21;
+// curLevel() is read dozens of times a frame, so each level's table is only built once.
+const LEVEL_CFG = [];
 function levelCfg(idx) {
   idx = clamp(idx || 0, 0, MAX_LEVEL - 1);
+  return LEVEL_CFG[idx] || (LEVEL_CFG[idx] = buildLevelCfg(idx));
+}
+function buildLevelCfg(idx) {
   const z = Math.min(ZONES.length - 1, Math.floor(idx / 3));
   const a = idx % 3;
   const t = idx / (MAX_LEVEL - 1);                       // 0 → 1 across the whole game
@@ -149,7 +156,19 @@ function levelCfg(idx) {
   };
 }
 const curLevel = () => levelCfg(S.laps || 0);
+// The palette drifts over minutes, so it is rebuilt a few times a second rather than
+// running ~30 hex blends a frame. The sky and water bands are baked into it for the
+// same reason.
+let _palKey = -1, _pal = null;
 function phasePal(rt) {
+  const tp = S.tintP === undefined ? 1 : S.tintP;
+  const key = Math.floor(rt * 6) * 4096 + Math.round(tp * 63) * 32 + (S.tintLevel || 0);
+  if (key === _palKey) return _pal;
+  _palKey = key;
+  return (_pal = buildPal(rt, tp));
+}
+const SKY_BANDS = 7, WATER_BANDS = 8;
+function buildPal(rt, tp) {
   // full day cycle: sunset to night and slowly back (10 min loop)
   const cyc = rt % 600;
   const p = cyc <= 300 ? cyc : 600 - cyc;
@@ -160,8 +179,18 @@ function phasePal(rt) {
   const o = {};
   for (const k of ['skyT','skyM','hor','wF','wN','gl','sun']) o[k] = hexLerp(a[k], b[k], t);
   o.night = clamp((p - 200) / 100, 0, 1);
-  const LV = curLevel();
-  if (LV.tint) for (const k of ['skyT','skyM','hor','wF','wN','gl']) o[k] = hexLerp(o[k], LV.tint, LV.amt);
+  // a new level's water does not snap to its colour, it washes in (see updateTint)
+  const from = S.tintFrom || { col: null, amt: 0 }, to = S.tintTo || from;
+  const tCol = from.col && to.col ? hexLerp(from.col, to.col, tp) : (to.col || from.col);
+  const tAmt = lerp(from.amt, to.amt, tp);
+  if (tCol && tAmt > 0) for (const k of ['skyT','skyM','hor','wF','wN','gl']) o[k] = hexLerp(o[k], tCol, tAmt);
+  o.sky = []; o.water = [];
+  for (let i = 0; i < SKY_BANDS; i++) { const t = i / (SKY_BANDS - 1); o.sky.push(hexLerp(o.skyT, o.skyM, t * t)); }
+  for (let i = 0; i < WATER_BANDS; i++) o.water.push(hexLerp(o.wF, o.wN, i / (WATER_BANDS - 1)));
+  o.horHi = hexLerp(o.hor, o.skyM, 0.45);
+  o.seam1 = hexLerp(o.hor, o.wF, 0.5);
+  o.seam2 = hexLerp(o.gl, o.wF, 0.3);
+  o.cloud = hexLerp(o.hor, FW, 0.25);
   return o;
 }
 
@@ -197,6 +226,39 @@ Y:"10001 10001 01010 00100 00100 00100 00100",Z:"11111 00001 00010 00100 01000 1
 const FONT = {};
 for (const k in FONT_RAW) FONT[k] = FONT_RAW[k].split(' ');
 function textW(s, sc) { return s.length * 6 * sc - sc; }
+// Text used to be drawn pixel by pixel: an outlined letter is ~50 fillRects, and the HUD
+// alone was 80% of every frame's draw calls. Each size + colour + outline now gets a
+// strip canvas, a letter is baked into it the first time it is used, and from then on
+// drawing a letter is one drawImage. Gaps between letters are wider than the outline,
+// so baking them one at a time gives the same pixels as the old two-pass loop.
+const GLYPH_IDX = {};
+Object.keys(FONT).forEach((k, i) => { GLYPH_IDX[k] = i; });
+const GLYPH_N = Object.keys(FONT).length;
+const TEXT_STYLES = new Map();
+function textStyle(sc, col, out) {
+  const key = sc + col + (out || '');
+  let st = TEXT_STYLES.get(key);
+  if (st) return st;
+  if (TEXT_STYLES.size >= 96) TEXT_STYLES.clear();
+  const cw = 5 * sc + 2, ch = 7 * sc + 2;
+  const c = document.createElement('canvas'); c.width = cw * GLYPH_N; c.height = ch;
+  st = { c, g: c.getContext('2d'), cw, ch, done: new Uint8Array(GLYPH_N), sc, col, out };
+  TEXT_STYLES.set(key, st);
+  return st;
+}
+function bakeGlyph(st, ch, idx) {
+  const gl = FONT[ch], g = st.g, sc = st.sc, ox = idx * st.cw + 1;
+  if (st.out) {
+    g.fillStyle = st.out;
+    for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (gl[r][c] === '1') {
+      g.fillRect(ox + c * sc - 1, 1 + r * sc, sc + 2, sc);
+      g.fillRect(ox + c * sc, r * sc, sc, sc + 2);
+    }
+  }
+  g.fillStyle = st.col;
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) if (gl[r][c] === '1') g.fillRect(ox + c * sc, 1 + r * sc, sc, sc);
+  st.done[idx] = 1;
+}
 function drawText(s, x, y, o = {}) {
   const sc = o.sc || 1, col = o.col || FW;
   s = String(s).toUpperCase();
@@ -204,18 +266,14 @@ function drawText(s, x, y, o = {}) {
   if (o.align === 'c') x -= Math.round(w / 2);
   else if (o.align === 'r') x -= w;
   x = Math.round(x); y = Math.round(y);
-  for (let pass = o.out ? 0 : 1; pass < 2; pass++) {
-    for (let i = 0; i < s.length; i++) {
-      const gl = FONT[s[i]] || FONT['?'];
-      const wob = o.wave ? Math.round(Math.sin(T * 4 + i * 0.8) * o.wave) : 0;
-      const gx = x + i * 6 * sc, gy = y + wob;
-      for (let r = 0; r < 7; r++) for (let c = 0; c < 5; c++) {
-        if (gl[r][c] === '1') {
-          if (pass === 0) { cx.fillStyle = o.out; cx.fillRect(gx + c * sc - 1, gy + r * sc, sc + 2, sc); cx.fillRect(gx + c * sc, gy + r * sc - 1, sc, sc + 2); }
-          else { cx.fillStyle = col; cx.fillRect(gx + c * sc, gy + r * sc, sc, sc); }
-        }
-      }
-    }
+  const st = textStyle(sc, col, o.out);
+  for (let i = 0; i < s.length; i++) {
+    const ch = FONT[s[i]] ? s[i] : '?';
+    if (ch === ' ') continue;
+    const idx = GLYPH_IDX[ch];
+    if (!st.done[idx]) bakeGlyph(st, ch, idx);
+    const wob = o.wave ? Math.round(Math.sin(T * 4 + i * 0.8) * o.wave) : 0;
+    cx.drawImage(st.c, idx * st.cw, 0, st.cw, st.ch, x + i * 6 * sc - 1, y + wob - 1, st.cw, st.ch);
   }
   return w;
 }
@@ -2301,7 +2359,24 @@ function auInit() {
     AU.ready = true;
   } catch (e) {}
 }
-function auResume() { if (AU.ctx && AU.ctx.state === 'suspended') AU.ctx.resume(); }
+// iOS reports 'interrupted' after a call or a Siri prompt, not just 'suspended'
+function auResume() { if (AU.ctx && AU.ctx.state !== 'running' && AU.ctx.state !== 'closed') AU.ctx.resume(); }
+// Every noise used to fill a brand-new buffer, up to 40,000 Math.random() calls for one
+// splash and a fresh buffer on every hi-hat. One long loop of noise, entered at a random
+// point, sounds the same and gives the garbage collector nothing to do mid-run.
+const NOISE_SECS = 2;
+function noiseBuf() {
+  if (AU.noise) return AU.noise;
+  const len = Math.ceil(AU.ctx.sampleRate * NOISE_SECS);
+  const buf = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+  return (AU.noise = buf);
+}
+function playNoise(node, t, dur) {
+  const src = AU.ctx.createBufferSource(); src.buffer = noiseBuf();
+  src.connect(node);
+  src.start(t, Math.random() * Math.max(0, NOISE_SECS - dur - 0.03), dur + 0.02);
+}
 function setMute(m) {
   AU.on = !m; LS.setItem('ftw_mute', m ? '1' : '0');
   if (AU.mgain) AU.mgain.gain.setTargetAtTime(AU.on ? 0.8 : 0, AU.ctx.currentTime, 0.03);
@@ -2320,18 +2395,13 @@ function tone(freq, dur, type, vol, dest, slideTo) {
 function noise(dur, vol, filtFreq, slideTo) {
   if (!AU.ready || !AU.on) return;
   const t = AU.ctx.currentTime;
-  const len = Math.ceil(AU.ctx.sampleRate * dur);
-  const buf = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  const src = AU.ctx.createBufferSource(); src.buffer = buf;
   const f = AU.ctx.createBiquadFilter(); f.type = 'lowpass';
   f.frequency.setValueAtTime(filtFreq || 900, t);
   if (slideTo) f.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
   const g = AU.ctx.createGain();
   g.gain.setValueAtTime(vol || 0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  src.connect(f); f.connect(g); g.connect(AU.mgain);
-  src.start(t); src.stop(t + dur + 0.02);
+  f.connect(g); g.connect(AU.mgain);
+  playNoise(f, t, dur);
 }
 const SFX = {
   // Rings are the sound you hear most in the game, so they are tuned to the CURRENT
@@ -2839,15 +2909,11 @@ function kickAt(t) {
   o.connect(g); g.connect(AU.musicGain); o.start(t); o.stop(t + 0.22);
 }
 function snareAt(t) {
-  const len = Math.ceil(AU.ctx.sampleRate * 0.16);
-  const buf = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
-  const src = AU.ctx.createBufferSource(); src.buffer = buf;
   const f = AU.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = 0.8;
   const g = AU.ctx.createGain();
   g.gain.setValueAtTime(0.13, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
-  src.connect(f); f.connect(g); g.connect(AU.musicGain); src.start(t); src.stop(t + 0.18);
+  f.connect(g); g.connect(AU.musicGain);
+  playNoise(f, t, 0.16);
 }
 function playAt(freq, t, dur, type, vol, dest) {
   const o = AU.ctx.createOscillator(), g = AU.ctx.createGain();
@@ -2856,15 +2922,11 @@ function playAt(freq, t, dur, type, vol, dest) {
   o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.02);
 }
 function hatAt(t, vol, open) {
-  const len = Math.ceil(AU.ctx.sampleRate * (open ? 0.16 : 0.03));
-  const buf = AU.ctx.createBuffer(1, len, AU.ctx.sampleRate);
-  const d = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-  const src = AU.ctx.createBufferSource(); src.buffer = buf;
   const f = AU.ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = open ? 4800 : 6000;
   const g = AU.ctx.createGain(); g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + (open ? 0.16 : 0.03));
-  src.connect(f); f.connect(g); g.connect(AU.musicGain); src.start(t); src.stop(t + (open ? 0.2 : 0.05));
+  f.connect(g); g.connect(AU.musicGain);
+  playNoise(f, t, open ? 0.18 : 0.04);
 }
 
 // ---------- world constants ----------
@@ -2879,10 +2941,26 @@ const VIEW2 = 650 * 650, NEAR2 = 220 * 220;
 const S = {};
 let T = 0;
 let cosH = 1, sinH = 0;
+let FRAME = 0;          // bumped once per draw; e._vis === FRAME means e is on screen now
 function w2s(dx, dy) { return [W / 2 + dx * cosH + dy * sinH, PY - dx * sinH + dy * cosH]; }
 function bearingOf(dx, dy) { return Math.atan2(dx, -dy); }
 
+// An island sprite is painted a pixel at a time, and every run rebuilt all eleven: that
+// was the ~140 ms freeze on TAP TO RIDE. The world comes from a fixed seed, so each
+// sprite can be kept, as long as the seed stream still advances by what it would have
+// used. Anything seeded after the islands would otherwise land somewhere new.
+const ISLE_BAKES = [];
+let isleBakeI = 0;
+function bakeIsland(r, rr) {
+  const i = isleBakeI++, b = ISLE_BAKES[i];
+  if (b && b.r === r) { for (let n = 0; n < b.draws; n++) rr(); return b.img; }
+  let draws = 0;
+  const img = makeIsland(r, () => { draws++; return rr(); });
+  ISLE_BAKES[i] = { r, img, draws };
+  return img;
+}
 function buildWorld() {
+  isleBakeI = 0;
   const rr = mulberry(73);
   const rrange = (a, b) => a + rr() * (b - a);
   const E = [];
@@ -2898,10 +2976,10 @@ function buildWorld() {
   const isles = [];
   const lhPos = { wx: 900, wy: -1500, r: 55 };
   isles.push(lhPos);
-  E.push({ k: 'island', wx: lhPos.wx, wy: lhPos.wy, r: lhPos.r, img: makeIsland(lhPos.r, rr), lh: true, name: 'THE LIGHT' });
+  E.push({ k: 'island', wx: lhPos.wx, wy: lhPos.wy, r: lhPos.r, img: bakeIsland(lhPos.r, rr), lh: true, name: 'THE LIGHT' });
   const homeR = 90;
   isles.push({ wx: -340, wy: 320, r: homeR });
-  E.push({ k: 'island', wx: -340, wy: 320, r: homeR, img: makeIsland(homeR, rr), home: true, name: 'HOME CAY' });
+  E.push({ k: 'island', wx: -340, wy: 320, r: homeR, img: bakeIsland(homeR, rr), home: true, name: 'HOME CAY' });
   let tries = 0;
   while (isles.length < 11 && tries < 400) {
     tries++;
@@ -2914,7 +2992,7 @@ function buildWorld() {
     if (ok) for (const o of isles) if (Math.hypot(wx - o.wx, wy - o.wy) < r + o.r + 180) { ok = false; break; }
     if (!ok) continue;
     isles.push({ wx, wy, r });
-    E.push({ k: 'island', wx, wy, r, img: makeIsland(r, rr) });
+    E.push({ k: 'island', wx, wy, r, img: bakeIsland(r, rr) });
   }
   const clearOfIsles = (wx, wy, m) => {
     for (const o of isles) if (Math.hypot(wx - o.wx, wy - o.wy) < o.r + m) return false;
@@ -3336,6 +3414,15 @@ function reset() {
   S.hint = { steer: 3.5, trick: 0, ring: 0, cp: 0 };
   S.cpNag = 26;
   S.fedBanks = 0; S.deathJaw = null;
+  // the sequencing layer: clocks for everything that plays out around the riding
+  S.later = []; S.bannerNext = null; S.zoneCard = null;
+  S.titleT = 0; S.intro = 1; S.introHud = 0; S.pauseT = 0; S.resumeT = 0;
+  S.scoreShown = 0; S.scorePop = 0; S.ringPulse = 0; S.meterFull = false;
+  S.squash = 0; S.stretch = 0; S.wipeDir = 1; S.wipeSplash = false;
+  S.overTicks = 0; S.overScore = 0; S.mapT = -1; S.radarRing = null;
+  const LV0 = levelCfg(0);
+  S.tintFrom = S.tintTo = { col: LV0.tint, amt: LV0.tint ? LV0.amt : 0 };
+  S.tintP = 1; S.tintLevel = 0; S.fxCur = LV0.fx; S.fxMix = 1;
   S.hi = +(LS.getItem('ftw_hi') || 0);
   S.bestT = +(LS.getItem('ftw_time') || 0);
   AU.mode = 'chill';
@@ -3347,11 +3434,62 @@ function startRun() {
   S.hi = hi; S.bestT = bt;
   S.state = 'play'; S.spd = 120;
   S.hint.cp = 6;
+  S.introHud = 1;
   banner('RIDE!', CY, 1.1);
+  // the first track starts at bar 1 and at full level: a death left the music turned
+  // down for the whole of the next run and picked up wherever the last one stopped
+  AU.step = 0;
+  if (AU.ready) {
+    AU.musicGain.gain.setTargetAtTime(0.5, AU.ctx.currentTime, 0.2);
+    AU.dangerGain.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.2);
+  }
+}
+// Delayed game events run on the game clock. They used to be setTimeouts, which kept
+// firing through a pause (or were dropped by it) and could land in the next run.
+function later(secs, fn) { S.later.push({ t: secs, fn }); }
+function tickLater(dt) {
+  for (let i = S.later.length - 1; i >= 0; i--) {
+    const L = S.later[i];
+    L.t -= dt;
+    if (L.t <= 0) { S.later.splice(i, 1); L.fn(); }
+  }
+}
+// ---------- screen transition: a swell of dark water washes across the screen ----------
+let TRANS = null;
+function transition(fn) {
+  if (TRANS) return;
+  TRANS = { t: 0, dur: 0.62, fn, fired: false };
+  noise(0.5, 0.1, 500, 2400);
+}
+function updateTrans(dt) {
+  if (!TRANS) return;
+  TRANS.t += dt;
+  if (!TRANS.fired && TRANS.t >= TRANS.dur * 0.5) { TRANS.fired = true; TRANS.fn(); }
+  if (TRANS.t >= TRANS.dur) TRANS = null;
+}
+function drawTrans() {
+  if (!TRANS) return;
+  const p = clamp(TRANS.t / TRANS.dur, 0, 1);
+  const span = H + 40;
+  // the leading edge climbs the screen for the first half, the trailing edge follows it
+  const lead = H + 20 - clamp(p * 2, 0, 1) * span;
+  const trail = H + 20 - clamp(p * 2 - 1, 0, 1) * span;
+  for (let x = 0; x < W; x += 6) {
+    const wob = Math.sin(x * 0.05 + T * 7) * 7 + Math.sin(x * 0.13 - T * 5) * 3;
+    const y0 = Math.round(lead + wob), y1 = Math.round(trail + wob);
+    if (y1 <= y0) continue;
+    cx.fillStyle = OD; cx.fillRect(x, y0, 6, y1 - y0);
+    cx.fillStyle = FW; cx.fillRect(x, y0 - 2, 6, 2);
+    cx.fillStyle = CY; cx.fillRect(x, y0, 6, 1);
+    if (trail < H) { cx.fillStyle = CY; cx.fillRect(x, y1 - 1, 6, 1); }
+  }
 }
 
 // ---------- popups / banners (world-anchored popups) ----------
-function pop(txt, wx, wy, col, sc) { S.pops.push({ t: txt, wx, wy, col: col || FW, sc: sc || 1, life: 1.1, rise: 0 }); }
+function pop(txt, wx, wy, col, sc) {
+  if (S.pops.length >= 14) S.pops.shift();          // a pile of them is unreadable anyway
+  S.pops.push({ t: txt, wx, wy, col: col || FW, sc: sc || 1, life: 1.1, rise: 0 });
+}
 // expanding water shockwave ring (world-space ellipse)
 function shockwave(wx, wy, r0, r1, life, col) { S.rings3.push({ wx, wy, r: r0, r1, t: 0, life, col: col || FW }); }
 // a column of water thrown up where something big breaks the surface
@@ -3391,7 +3529,26 @@ function plume(wx, wy, size) {
          Math.random() < 0.8 ? FW : CY, Math.random() < 0.45 ? 2 : 1);
   }
 }
-function banner(txt, col, dur, sub) { S.banner = { t: txt, col: col || CY, life: dur || 1.6, max: dur || 1.6, sub: sub || '' }; }
+// A banner stays up long enough to be read. A new one waits its turn unless it is a
+// warning about the shark or something equally immediate, which interrupts.
+function banner(txt, col, dur, sub) {
+  const b = { t: txt, col: col || CY, life: dur || 1.6, max: dur || 1.6, sub: sub || '' };
+  const urgent = b.urgent = b.col === MG || b.col === '#ff2436' || b.max <= 1.1;
+  if (!urgent && (S.zoneCard || (S.banner && (S.banner.urgent || S.banner.max - S.banner.life < 0.55)))) { S.bannerNext = b; return; }
+  S.banner = b; S.bannerNext = null;
+}
+function tickBanner(dt) {
+  if (S.banner) { S.banner.life -= dt; if (S.banner.life <= 0) S.banner = null; }
+  if (S.bannerNext && !S.zoneCard && (!S.banner || (!S.banner.urgent && S.banner.max - S.banner.life >= 0.55))) { S.banner = S.bannerNext; S.bannerNext = null; }
+}
+// long lines are broken at a space instead of running off the 270 px screen
+function bannerLines(txt, sc) {
+  if (textW(txt, sc) <= W - 10) return [txt];
+  const mid = txt.length / 2;
+  let cut = -1;
+  for (let i = 0; i < txt.length; i++) if (txt[i] === ' ' && (cut < 0 || Math.abs(i - mid) < Math.abs(cut - mid))) cut = i;
+  return cut < 0 ? [txt] : [txt.slice(0, cut), txt.slice(cut + 1)];
+}
 
 // ---------- particles (world-plane + pseudo-height z) ----------
 function part(wx, wy, vx, vy, z, vz, g, life, col, sz) {
@@ -3400,8 +3557,21 @@ function part(wx, wy, vx, vy, z, vz, g, life, col, sz) {
   // wake and a rampage in flight hits 460 exactly — i.e. it was pinned against the old
   // cap and silently dropping the tail of every splash. Measure the whole game, not the
   // feature you just changed.
-  if (S.parts.length > 700) return;
+  // some effects spawn from the draw pass, and a paused particle never ages: left long
+  // enough the pause screen filled up with a frozen cloud that blew out on resume
+  if (S.parts.length > 700 || S.state === 'pause') return;
   S.parts.push({ wx, wy, vx, vy, z, vz, g, life, col, sz });
+}
+function tickParts(dt) {
+  const P = S.parts;
+  for (let i = P.length - 1; i >= 0; i--) {
+    const p = P[i];
+    p.life -= dt;
+    if (p.life <= 0) { P[i] = P[P.length - 1]; P.pop(); continue; }   // order does not matter, splice is O(n)
+    p.wx += p.vx * dt; p.wy += p.vy * dt;
+    p.z += p.vz * dt; p.vz -= p.g * dt;
+    if (p.z < 0) p.z = 0;
+  }
 }
 function spray(wx, wy, n, col, pow, up) {
   for (let i = 0; i < n; i++) {
@@ -3556,12 +3726,14 @@ function updateTricks(dt) {
 // ---------- player actions ----------
 function hop() {
   if (S.air || S.wipeT > 0 || S.state !== 'play') return;
+  S.stretch = 0.4;
   S.air = true; S.airT = 0; S.hgt = 0.01; S.vh = 112;
   spray(S.wx, S.wy, 8, FW, 60, true);
   SFX.hop();
 }
 function launch(mega, label) {
   S.air = true; S.airT = 0; S.hgt = Math.max(S.hgt, 0.01); S.hangDone = false;
+  S.stretch = mega ? 1 : 0.7; S.squash = 0;
   shockwave(S.wx, S.wy, 4, mega ? 44 : 28, 0.5, CY);
   const spdBonus = S.spd / 300;
   S.vh = (mega ? 225 : 172) * (0.85 + spdBonus * 0.35);
@@ -3582,6 +3754,7 @@ function land() {
   if (S.trick || S.trickQ.length) { S.trickQ = []; S.trick = null; S.spin = 0; S.pitch = 0; S.roll = 0; S.throwOut = 0; wipeout('SLAM!'); return; }
   S.spin = 0; S.pitch = 0;
   const big = impact > 150;
+  S.squash = clamp(impact / 190, 0.25, 1); S.stretch = 0;
   splashCrown(S.wx, S.wy, big ? 26 : 12, big ? 110 : 60);
   S.shake = Math.max(S.shake, big ? 4 : 1.5);
   SFX.land(big);
@@ -3623,6 +3796,7 @@ function wipeout(why) {
   if (S.grind) { S.grind.e.cd = 1.2; S.grind = null; S.air = false; S.hgt = 0; S.vh = 0; }
   if (S.invT > 0 || S.wipeT > 0) return;
   S.wipeT = 1.15; S.invT = 2.2; S.combo = 0; S.streak = 0; S.trickyT = 0;
+  S.wipeDir = Math.random() < 0.5 ? 1 : -1; S.wipeSplash = false; S.squash = 0; S.stretch = 0;
   S.trickQ = []; S.trick = null; S.spin = 0; S.pitch = 0; S.roll = 0; S.throwOut = 0; S.air = false; S.hgt = 0; S.vh = 0;
   splashCrown(S.wx, S.wy, 30, 120);
   S.shake = 6; S.flash = 0.22; S.flashCol = FW;
@@ -3875,7 +4049,8 @@ function sharkUpdate(dt) {
           S.score += 2500; S.fedBanks++;
           banner('THE DEEP IS FED', CY, 2.0, '+2,500  NEXT QUOTA ' + (S.quota + QUOTA_STEP));
           SFX.fed();
-          S.cycle++; S.quota += QUOTA_STEP; S.rings = 0; S.cycleT = curLevel().cycle; K.warned = false;
+          S.cycle++; S.quota += QUOTA_STEP; S.rings = 0; S.cycleT = curLevel().cycle; K.warned = false; S.meterFull = false;
+          shockwave(S.wx, S.wy, 8, 70, 0.7, CY);
         } else startAttack('FEEDING TIME', 'SHARK ON YOUR SIX!');
       }
       break;
@@ -4284,16 +4459,19 @@ function startAttack(t1, t2) {
 function endAttack(hurdled) {
   const K = S.shark;
   K.st = 'deep'; K.resolved = null; K.close = false; K.warned = false;
-  S.rings = 0; S.cycleT = curLevel().cycle;
+  S.rings = 0; S.cycleT = curLevel().cycle; S.meterFull = false;
+  S.ents = S.ents.filter(e => !(e.temp && e.taken));   // the ones left can still be picked up
   AU.mode = 'chill';
   if (AU.ready) { AU.musicGain.gain.setTargetAtTime(0.5, AU.ctx.currentTime, 0.8); AU.dangerGain.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.8); }
   if (!hurdled) { banner('IT DIVES... FOR NOW', CY, 2.0, 'QUOTA STAYS AT ' + S.quota); SFX.fed(); }
 }
 function gameOver(why) {
-  S.state = 'over'; S.overT = 0; S.overWhy = why;
+  S.state = 'over'; S.overT = 0; S.overWhy = why; S.overTicks = 0; S.overScore = 0;
+  clearInput();
   if (S.score > S.hi) { S.hi = Math.floor(S.score); LS.setItem('ftw_hi', S.hi); S.newHi = true; } else S.newHi = false;
   if (S.runT > S.bestT) { S.bestT = Math.floor(S.runT); LS.setItem('ftw_time', S.bestT); }
   SFX.over();
+  buzz([40, 60, 120]);
   if (AU.ready) { AU.dangerGain.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.4); AU.musicGain.gain.setTargetAtTime(0.35, AU.ctx.currentTime, 1.2); AU.mode = 'chill'; }
 }
 
@@ -4305,24 +4483,64 @@ function cvPos(e) {
 }
 function inBtn(p, bx, by, r) { return Math.abs(p.x - bx) < r && Math.abs(p.y - by) < r; }
 const BTN = { boost: () => ({ x: W - 30, y: H - 34 }), mute: () => ({ x: W - 16, y: safeTop + 12 }), pause: () => ({ x: 16, y: safeTop + 12 }) };
+// Forget any held finger or key. A touch that vanishes with the app (a call, the home
+// gesture) may never send its pointerup, and the old handler then ignored every later
+// touch: the controls stayed dead until the page was reloaded.
+function clearInput() {
+  IN.down = false; IN.id = null; IN.second = null; IN.trail = [];
+  for (const k in KEYS) KEYS[k] = false;
+}
+function pauseGame() {
+  if (S.state !== 'play') return;
+  S.state = 'pause'; S.pauseT = 0; S.resumeT = 0;
+  clearInput();
+}
+// A run does not snap back to full speed under a thumb that has only just landed:
+// three quick beats first, and a tap in that window pauses it again.
+const RESUME_BEATS = 3, RESUME_BEAT = 0.3;
+function resumeGame() {
+  if (S.state !== 'pause' || S.resumeT > 0) return;
+  S.resumeT = RESUME_BEATS * RESUME_BEAT;
+  SFX.close();
+}
+// the phone can be turned while the wipe is on screen: the run must not start behind the overlay
+function startFromMenu() { transition(() => { startRun(); if (document.hidden) pauseGame(); checkOrientation(); }); }
+function quitRun() {
+  if (S.score > S.hi) LS.setItem('ftw_hi', Math.floor(S.score));
+  if (S.runT > S.bestT) LS.setItem('ftw_time', Math.floor(S.runT));
+  transition(reset);
+}
+const titleBtn = () => ({ y: H - 41, guideX: W / 2 - 33, soundX: W / 2 + 33 });
+const pauseBtn = () => ({ y: Math.round(H * 0.62), soundX: W / 2 - 50, quitX: W / 2 + 50 });
 cv.addEventListener('pointerdown', e => {
   e.preventDefault();
   userTouched = true;
   auInit(); auResume();
   const p = cvPos(e);
+  if (TRANS) return;
   if (S.state === 'title' || S.state === 'over') {
     if (S.state === 'over' && S.overT < 0.8) return;
-    // the options row is a button, not a start-anywhere tap
-    if (S.state === 'title' && Math.abs(p.x - W / 2) < 64 && Math.abs(p.y - H * 0.955 - 3) < 12) {
-      setGuide(!OPTS.guide); SFX.cp(); return;
+    // the options row is buttons, not a start-anywhere tap
+    if (S.state === 'title') {
+      const tb = titleBtn();
+      if (Math.abs(p.y - tb.y) < 14 && Math.abs(p.x - tb.guideX) < 32) { setGuide(!OPTS.guide); SFX.cp(); return; }
+      if (Math.abs(p.y - tb.y) < 14 && Math.abs(p.x - tb.soundX) < 32) { setMute(AU.on); SFX.cp(); return; }
     }
-    startRun(); return;
+    startFromMenu(); return;
   }
-  if (S.state === 'pause') { S.state = 'play'; return; }
-  if (inBtn(p, BTN.mute().x, BTN.mute().y, 13)) { setMute(AU.on); return; }
-  if (inBtn(p, BTN.pause().x, BTN.pause().y, 13)) { S.state = 'pause'; return; }
+  if (S.state === 'pause') {
+    if (S.resumeT > 0) { S.resumeT = 0; return; }
+    const pb = pauseBtn();
+    if (Math.abs(p.y - pb.y) < 16 && Math.abs(p.x - pb.soundX) < 44) { setMute(AU.on); SFX.cp(); return; }
+    if (Math.abs(p.y - pb.y) < 16 && Math.abs(p.x - pb.quitX) < 44) { quitRun(); return; }
+    resumeGame(); return;
+  }
+  if (inBtn(p, BTN.mute().x, BTN.mute().y, 16)) { setMute(AU.on); return; }
+  if (inBtn(p, BTN.pause().x, BTN.pause().y, 16)) { pauseGame(); return; }
   if (inBtn(p, BTN.boost().x, BTN.boost().y, 22)) { boost(); return; }
-  if (IN.down) return;
+  // steering with one thumb must not stop the other one hopping
+  if (IN.down) { IN.second = { id: e.pointerId, x: p.x, y: p.y, t0: performance.now() }; return; }
+  try { cv.setPointerCapture(e.pointerId); } catch (err) {}
   IN.down = true; IN.id = e.pointerId;
   IN.x0 = p.x; IN.y0 = p.y; IN.x = p.x; IN.y = p.y; IN.t0 = performance.now(); IN.moved = 0;
   IN.trail = [{ x: p.x, y: p.y, t: IN.t0 }];
@@ -4352,9 +4570,16 @@ cv.addEventListener('pointermove', e => {
   }
 }, { passive: false });
 function endPointer(e) {
+  const cancelled = e.type === 'pointercancel';      // the OS took the touch: that is not a tap
+  if (IN.second && e.pointerId === IN.second.id) {
+    const q = cvPos(e), s2 = IN.second;
+    if (!cancelled && performance.now() - s2.t0 < 230 && Math.abs(q.x - s2.x) < 9 && Math.abs(q.y - s2.y) < 9 && S.state === 'play') hop();
+    IN.second = null;
+    return;
+  }
   if (e.pointerId !== IN.id) return;
   const dur = performance.now() - IN.t0;
-  if (dur < 230 && IN.moved < 9 && S.state === 'play') hop();
+  if (!cancelled && dur < 230 && IN.moved < 9 && S.state === 'play') hop();
   IN.down = false; IN.id = null;
 }
 cv.addEventListener('pointerup', endPointer);
@@ -4365,9 +4590,18 @@ addEventListener('keydown', e => {
   if (e.repeat) return;
   auInit(); auResume(); userTouched = true;
   KEYS[e.code] = true;
-  if (S.state === 'title' || S.state === 'over') { if (S.overT > 0.8 || S.state === 'title') startRun(); return; }
-  if (e.code === 'KeyP' || e.code === 'Escape') { S.state = S.state === 'pause' ? 'play' : 'pause'; return; }
   if (e.code === 'KeyM') { setMute(AU.on); return; }
+  if (TRANS) return;
+  if (S.state === 'title' || S.state === 'over') {
+    if ((e.code === 'Space' || e.code === 'Enter') && (S.overT > 0.8 || S.state === 'title')) startFromMenu();
+    return;
+  }
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    if (S.state === 'play') pauseGame();
+    else if (S.resumeT > 0) S.resumeT = 0;
+    else resumeGame();
+    return;
+  }
   if (S.state !== 'play') return;
   if (S.air) {
     if (e.code === 'ArrowLeft') queueTrick('spinL');
@@ -4381,34 +4615,55 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { KEYS[e.code] = false; });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && S.state === 'play') S.state = 'pause';
+  if (document.hidden) { pauseGame(); clearInput(); if (S.state === 'pause') S.resumeT = 0; }
   if (AU.ctx) { if (document.hidden) AU.ctx.suspend(); else if (AU.on) AU.ctx.resume(); }
 });
+addEventListener('blur', clearInput);
+// #rot covers the screen in landscape, and the run used to carry on unseen behind it
+function isLandscape() {
+  const vw = window.visualViewport ? window.visualViewport.width : innerWidth;
+  const vh = window.visualViewport ? window.visualViewport.height : innerHeight;
+  return vw > vh && vh <= 480;
+}
+function checkOrientation() {
+  if (isLandscape()) { pauseGame(); S.resumeT = 0; }
+  readSafe();
+}
+addEventListener('resize', checkOrientation);
 
 // ---------- update ----------
 function update(dt) {
   T += dt;
   if (IN.swipeCd > 0) IN.swipeCd -= dt;
-  if (S.state === 'title') {
-    // The title used to be a still frame — the whole bay was frozen behind the logo.
-    // Drift the camera on a slow lazy cruise instead: the water, the islands, the
-    // boats and the wake all move because the world is genuinely scrolling past.
-    S.h = Math.sin(T * 0.11) * 0.22;
-    S.spd = 46;
-    S.velx = Math.sin(S.h) * S.spd; S.vely = -Math.cos(S.h) * S.spd;
-    S.wx += S.velx * dt; S.wy += S.vely * dt;
-    if (S.wy < -1500) { S.wy = 260; S.wx = 0; }          // loop the tour
-    S.wake.push({ wx: S.wx, wy: S.wy, t: 0, h: S.h });
-    if (S.wake.length > 90) S.wake.shift();
-    for (const w of S.wake) w.t += dt;
-    for (let i = S.parts.length - 1; i >= 0; i--) {
-      const q = S.parts[i];
-      q.t += dt;
-      if (q.t >= q.life) { S.parts.splice(i, 1); continue; }
-      q.wx += q.vx * dt; q.wy += q.vy * dt; q.z += q.vz * dt; q.vz -= q.g * dt;
-      if (q.z < 0) q.z = 0;
+  updateTrans(dt);
+  // the camera rides higher behind the title and settles back when a run starts
+  const camY = S.state === 'title' ? Math.round(H * 0.56) : H - 118;
+  if (PY !== camY) {
+    const dCam = camY - PY;
+    PY += Math.sign(dCam) * Math.max(1, Math.min(Math.abs(dCam), Math.round(Math.abs(dCam) * Math.min(1, dt * 7))));
+  }
+  if (S.state !== 'title') {
+    if (S.intro > 0) S.intro = Math.max(0, S.intro - dt * 2.6);
+    if (S.introHud > 0) S.introHud = Math.max(0, S.introHud - dt * 2);
+  }
+  // Nothing else ever turned the engine off: it droned on through the pause screen and
+  // the game-over screen until the next run started.
+  if (AU.ready && S.state !== 'play' && !AU.engQuiet) {
+    AU.engQuiet = true;
+    AU.engGain.gain.setTargetAtTime(0, AU.ctx.currentTime, 0.12);
+  }
+  if (S.state === 'title') { updateTitle(dt); return; }
+  if (S.state === 'over') { updateOver(dt); return; }
+  if (S.state === 'pause') {
+    S.pauseT += dt;
+    // a flash caught by the pause would otherwise sit over the menu until you resumed
+    if (S.flash > 0) S.flash = Math.max(0, S.flash - dt * 4);
+    if (S.resumeT > 0) {
+      const beat = Math.ceil(S.resumeT / RESUME_BEAT);
+      S.resumeT -= dt;
+      if (S.resumeT <= 0) { S.resumeT = 0; if (!isLandscape()) { S.state = 'play'; SFX.trickDone(); } }
+      else if (Math.ceil(S.resumeT / RESUME_BEAT) !== beat) SFX.close();
     }
-    if (Math.random() < dt * 26) spray(S.wx + rnd(-6, 6), S.wy + rnd(4, 12), 1, FW, 40, true);
     return;
   }
   if (S.state !== 'play') return;
@@ -4426,6 +4681,24 @@ function update(dt) {
   if (S.bumpCd > 0) S.bumpCd -= dt;
   if (S.pw.mk3 > 0) { S.pw.mk3 -= dt; if (S.pw.mk3 <= 0) banner('MK3 RETURNED', CY, 1.4, 'BACK TO MK' + (S.pw.engine + 1)); }
   if (S.tdChainT > 0) { S.tdChainT -= dt; if (S.tdChainT <= 0) S.tdChain = 0; }
+  tickLater(dt);
+  updateTint(dt);
+  if (S.squash > 0) S.squash = Math.max(0, S.squash - dt * 5.5);
+  if (S.stretch > 0) S.stretch = Math.max(0, S.stretch - dt * 3.6);
+  if (S.ringPulse > 0) S.ringPulse = Math.max(0, S.ringPulse - dt * 6);
+  if (S.scorePop > 0) S.scorePop -= dt;
+  {
+    const gap = S.score - S.scoreShown;
+    if (gap >= 400 && S.scorePop <= 0) S.scorePop = 0.14;
+    S.scoreShown = gap < 1 ? S.score : S.scoreShown + gap * Math.min(1, dt * 9);
+  }
+  // the ski comes down out of its tumble here: the water should notice
+  if (S.wipeT > 0 && !S.wipeSplash && S.wipeT <= 1.15 * 0.5) {
+    S.wipeSplash = true;
+    splashCrown(S.wx, S.wy, 18, 90);
+    shockwave(S.wx, S.wy, 4, 32, 0.5, FW);
+    noise(0.22, 0.16, 1400, 300);
+  }
   if (S.ringStreakT > 0) { S.ringStreakT -= dt; if (S.ringStreakT <= 0) S.ringStreak = 0; }
   for (const k in S.hint) if (S.hint[k] > 0) S.hint[k] -= dt;
   if (S.shark.st !== 'eat') S.cycleT -= dt;
@@ -4540,16 +4813,6 @@ function update(dt) {
     if (S.hgt <= 0) land();
   } else S.airPeak = 0;
   for (let i = S.ghosts.length - 1; i >= 0; i--) { S.ghosts[i].life -= dt; if (S.ghosts[i].life <= 0) S.ghosts.splice(i, 1); }
-  for (let i = S.rings3.length - 1; i >= 0; i--) {
-    const rg = S.rings3[i];
-    rg.t += dt;
-    rg.r = lerp(rg.r, rg.r1, Math.min(1, dt * 5));
-    if (rg.t >= rg.life) S.rings3.splice(i, 1);
-  }
-  for (let i = S.plumes.length - 1; i >= 0; i--) {
-    S.plumes[i].t += dt;
-    if (S.plumes[i].t >= S.plumes[i].life) S.plumes.splice(i, 1);
-  }
   if (S.trickFlash > 0) S.trickFlash -= dt;
   updateTricks(dt);
 
@@ -4881,6 +5144,9 @@ function update(dt) {
       if (d2 < 9 * 9 && S.hgt < 8 && e.cd <= 0 && S.wipeT <= 0) { e.cd = 4; S.spd *= 0.55; S.shake = 2; banner('WHOA! SWIMMER!', OR, 1.1); SFX.bump(); }
       continue;
     }
+    // The mine's fuse has to burn wherever you are. It only ran inside NEAR2, so outrunning
+    // the blast on the turbo froze it armed, waiting to finish the moment you came back.
+    if (e.k === 'crate' && e.mine) { updateMine(e, dt); continue; }
     if (d2 > NEAR2) continue;
     const d = Math.sqrt(d2);
     if (e.k === 'ring') {
@@ -4923,8 +5189,7 @@ function update(dt) {
         }
       }
     } else if (e.k === 'crate') {
-      if (e.mine) { updateMine(e, dt); }
-      else if (!e.taken && d < 18 && S.wipeT <= 0) { if (e.fake) openFake(e); else openCrate(e); }
+      if (!e.taken && d < 18 && S.wipeT <= 0) { if (e.fake) openFake(e); else openCrate(e); }
     } else if (e.k === 'kelp') {
       if (d < 15 && S.hgt < 5) { S.spd *= 1 - 0.4 * dt; if (Math.random() < dt * 6) part(S.wx, S.wy, rnd(-20, 20), rnd(-20, 20), 0, 20, 100, 0.4, '#1d6b48', 1); }
     } else if (e.k === 'island') {
@@ -4950,10 +5215,12 @@ function update(dt) {
             // ran the whole ladder — the ocean gives up trying to be subtle
             S.laps++;
             banner('ALL 21 CLEARED', YL, 3.2, 'THE ABYSS KEEPS YOU NOW');
-            SFX.lap(); setTimeout(() => SFX.levelUp(), 400);
+            SFX.lap(); later(0.4, () => SFX.levelUp());
+            lapBurst();
           } else {
             S.laps++;
             advanceLevel();
+            lapBurst();
           }
         }
       }
@@ -5093,34 +5360,148 @@ function update(dt) {
   }
   if (rC > DEEP_R && S.shark.st === 'deep') startAttack('SOMETHING RISES', 'GET BACK TO THE BAY!');
 
-  // particles
-  for (let i = S.parts.length - 1; i >= 0; i--) {
-    const p = S.parts[i];
-    p.life -= dt; if (p.life <= 0) { S.parts.splice(i, 1); continue; }
-    p.wx += p.vx * dt; p.wy += p.vy * dt;
-    p.z += p.vz * dt; p.vz -= p.g * dt;
-    if (p.z < 0) p.z = 0;
-  }
-  // popups
-  for (let i = S.pops.length - 1; i >= 0; i--) {
-    const p = S.pops[i]; p.life -= dt; p.rise += 26 * dt;
-    if (p.life <= 0) S.pops.splice(i, 1);
-  }
-  if (S.banner) { S.banner.life -= dt; if (S.banner.life <= 0) S.banner = null; }
+  tickParts(dt);
+  tickFx(dt);
 
   sharkUpdate(dt);
 
-  if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 14);
-  if (S.flash > 0) S.flash -= dt * 1.6;
-
-  if (AU.ready) {
-    AU.engGain.gain.setTargetAtTime(AU.on ? 0.05 : 0, AU.ctx.currentTime, 0.1);
+  // gameOver() above can have ended the run mid-step; this block must not switch the
+  // engine back on. These also only need to change about 20 times a second, and every
+  // call queues an automation event on the audio thread.
+  AU.engT = (AU.engT || 0) - dt;
+  if (AU.ready && S.state === 'play' && AU.engT <= 0) {
+    AU.engT = 0.05; AU.engQuiet = false;
     // each engine upgrade raises the note and opens the filter — it sounds meaner
     const f = (50 + S.spd * 0.34 + (S.air ? 70 : 0) + (S.boostT > 0 ? 40 : 0)) * (1 + (S.pw.engine + (S.pw.mk3 > 0 ? 1 : 0)) * 0.16);
     AU.engine.frequency.setTargetAtTime(f, AU.ctx.currentTime, 0.08);
     AU.engFilt.frequency.setTargetAtTime((S.wipeT > 0 ? 160 : (S.air ? 1200 : 480)) * (1 + S.pw.engine * 0.35), AU.ctx.currentTime, 0.1);
     AU.engGain.gain.setTargetAtTime(AU.on ? 0.05 + S.pw.engine * 0.012 : 0, AU.ctx.currentTime, 0.1);
   }
+}
+// the short-lived effects, shared by play, the title and the game-over screen
+function tickFx(dt) {
+  for (let i = S.rings3.length - 1; i >= 0; i--) {
+    const rg = S.rings3[i];
+    rg.t += dt;
+    rg.r = lerp(rg.r, rg.r1, Math.min(1, dt * 5));
+    if (rg.t >= rg.life) S.rings3.splice(i, 1);
+  }
+  for (let i = S.plumes.length - 1; i >= 0; i--) {
+    S.plumes[i].t += dt;
+    if (S.plumes[i].t >= S.plumes[i].life) S.plumes.splice(i, 1);
+  }
+  for (let i = S.pops.length - 1; i >= 0; i--) {
+    const p = S.pops[i]; p.life -= dt;
+    p.rise += 44 * dt * clamp(p.life / 1.1, 0.15, 1);   // thrown up, then it hangs to be read
+    if (p.life <= 0) S.pops.splice(i, 1);
+  }
+  tickBanner(dt);
+  // the card and a banner share a spot on screen, so the card waits for anything already up
+  if (S.zoneCard && !S.banner) { S.zoneCard.t += dt; if (S.zoneCard.t >= S.zoneCard.dur) S.zoneCard = null; }
+  if (S.shake > 0) S.shake = Math.max(0, S.shake - dt * 14);
+  if (S.flash > 0) S.flash -= dt * 1.6;
+}
+// The new zone's colour and weather come in over a few seconds instead of cutting.
+function updateTint(dt) {
+  const LV = curLevel();
+  if (S.tintLevel !== LV.idx) {
+    const f = S.tintFrom, t = S.tintTo, tp = S.tintP;
+    S.tintFrom = { col: f.col && t.col ? hexLerp(f.col, t.col, tp) : (t.col || f.col), amt: lerp(f.amt, t.amt, tp) };
+    S.tintTo = { col: LV.tint, amt: LV.tint ? LV.amt : 0 };
+    S.tintP = 0; S.tintLevel = LV.idx;
+  }
+  if (S.tintP < 1) S.tintP = Math.min(1, S.tintP + dt / 3.2);
+  if (S.fxCur !== LV.fx) {
+    S.fxMix -= dt / 1.4;
+    if (S.fxMix <= 0) { S.fxMix = 0; S.fxCur = LV.fx; }
+  } else if (S.fxMix < 1) S.fxMix = Math.min(1, S.fxMix + dt / 2.2);
+}
+// The title used to promise a cruise, but the water tile never scrolled and the world
+// was never drawn, so it was a still picture. This is a real ride around the real bay.
+function updateTitle(dt) {
+  S.titleT += dt;
+  S.spd = 46;
+  const home = Math.hypot(S.wx, S.wy) > 1400;
+  const want = home ? Math.atan2(-S.wx, S.wy) : S.h + Math.sin(T * 0.17) * 0.5;
+  const before = S.h;
+  S.h += clamp(wrapPi(want - S.h), -0.5 * dt, 0.5 * dt);
+  avoidLand(S, dt, 1.7, 190);
+  S.bank = lerp(S.bank, clamp((S.h - before) / Math.max(dt, 0.001) * 0.9, -1, 1), Math.min(1, dt * 3));
+  const fx = Math.sin(S.h), fy = -Math.cos(S.h), rx = Math.cos(S.h), ry = Math.sin(S.h);
+  S.velx = fx * S.spd; S.vely = fy * S.spd;
+  S.wx += S.velx * dt; S.wy += S.vely * dt; S.dist += S.spd * dt;
+  cosH = rx; sinH = ry;
+  S.tileOX -= (S.velx * cosH + S.vely * sinH) * dt;
+  S.tileOY -= (-S.velx * sinH + S.vely * cosH) * dt;
+  S.wake.push({ wx: S.wx, wy: S.wy, rx, ry, a: 1 });
+  if (S.wake.length > 46) S.wake.shift();
+  for (const w of S.wake) w.a -= dt * 0.55;
+  if (Math.random() < dt * 14) spray(S.wx + rnd(-5, 5), S.wy - fy * 8 + rnd(-3, 3), 1, FW, 34, true);
+  for (const e of S.ents) {
+    if (e.k !== 'boat' && e.k !== 'skiboat' && e.k !== 'sail') continue;
+    const spd = e.k === 'sail' ? 9 : e.k === 'boat' ? 80 : 90;
+    if (avoidLand(e, dt, 1.9, 90)) e.h += Math.PI;
+    if (Math.hypot(e.wx, e.wy) > 2250) e.h = Math.atan2(-e.wx, e.wy);
+    const bx = Math.sin(e.h), by = -Math.cos(e.h);
+    e.wx += bx * spd * dt; e.wy += by * spd * dt;
+    if (e.k === 'sail') continue;
+    if (e.k === 'skiboat') { e.skx = e.wx - bx * e.rope; e.sky = e.wy - by * e.rope; }
+    e.segT -= dt;
+    if (e.segT <= 0) {
+      e.segT = 0.12;
+      e.segs.push({ wx: e.wx - bx * 42, wy: e.wy - by * 42, t: 0, rx: Math.cos(e.h), ry: Math.sin(e.h) });
+      if (e.segs.length > 20) e.segs.shift();
+    }
+    for (const sg of e.segs) sg.t += dt;
+  }
+  for (const n of S.npcs) {
+    n.h += Math.sin(T * 0.4 + n.spd) * 0.5 * dt;
+    if (avoidLand(n, dt, 2, 80)) n.h += Math.PI;
+    if (Math.hypot(n.wx, n.wy) > 2200) n.h = Math.atan2(-n.wx, n.wy);
+    n.wx += Math.sin(n.h) * 95 * dt; n.wy += -Math.cos(n.h) * 95 * dt;
+  }
+  for (const p of S.beach) {
+    const dxp = p.wx - S.wx, dyp = p.wy - S.wy;
+    if (dxp * dxp + dyp * dyp < 700 * 700) updateBeach(p, dt);
+  }
+  tickParts(dt);
+  tickFx(dt);
+}
+// Game over no longer freezes the frame it happened on. The spray falls, the rings
+// spread and the screen settles while the results come up one line at a time. The
+// shake and flash only ever decayed during play, so a bomb left them stuck for good.
+const OVER_ROWS_AT = 0.55, OVER_ROW_STEP = 0.11;
+function updateOver(dt) {
+  S.overT += dt;
+  if (S.wipeT > 0) S.wipeT = Math.max(0, S.wipeT - dt);
+  tickParts(dt);
+  tickFx(dt);
+  for (const w of S.wake) w.a -= dt * 0.55;
+  S.velx *= 1 - Math.min(1, dt * 0.9); S.vely *= 1 - Math.min(1, dt * 0.9);
+  S.tileOX -= (S.velx * cosH + S.vely * sinH) * dt;
+  S.tileOY -= (-S.velx * sinH + S.vely * cosH) * dt;
+  const rows = Math.floor((S.overT - OVER_ROWS_AT) / OVER_ROW_STEP) + 1;
+  const total = overRows().length;
+  if (rows > S.overTicks && S.overTicks < total) {
+    S.overTicks = rows;
+    SFX.close();
+    if (S.overTicks === total && S.newHi) { SFX.reward(); buzz([20, 40, 20, 40, 60]); }
+  }
+  const q = clamp((S.overT - OVER_ROWS_AT) / 0.8, 0, 1);
+  S.overScore = S.score * (1 - Math.pow(1 - q, 3));
+}
+function lapBurst() {
+  const cols = [YL, CY, MG, AG, FW];
+  for (let i = 0; i < 46; i++) {
+    const a = rnd(TAU);
+    part(S.wx, S.wy, Math.cos(a) * rnd(40, 170), Math.sin(a) * rnd(40, 170), rnd(0, 18), rnd(50, 160), 190,
+         rnd(0.6, 1.2), cols[i % cols.length], Math.random() < 0.5 ? 2 : 1);
+  }
+  shockwave(S.wx, S.wy, 8, 80, 0.8, YL);
+  shockwave(S.wx, S.wy, 4, 50, 0.6, FW);
+  S.slow = Math.max(S.slow, 0.3);
+  S.flash = Math.max(S.flash, 0.16); S.flashCol = YL;
+  buzz([20, 40, 60]);
 }
 function updateNpc(n, dt) {
   if (n.td) { updateTakedown(n, dt); return; }
@@ -5165,7 +5546,7 @@ function updateNpc(n, dt) {
       n.passed = true;
       SFX.passBy(clamp(0.10 * (1 - Math.sqrt(dP2) / 150) + 0.03, 0.02, 0.13), 150, 1.1, true);
       if (dP2 < 95 * 95 && Math.random() < 0.65) {
-        setTimeout(() => SFX.shout(0.11, Math.random() < 0.5), 180);
+        later(0.18, () => SFX.shout(0.11, Math.random() < 0.5));
         pop(pick(['HEY!', 'YEAH!', 'WHOO!', 'NICE!']), n.wx, n.wy, pick([CY, YL, AG]), 1);
         addHeat(n.wx, n.wy);
       }
@@ -5227,6 +5608,7 @@ function advanceLevel() {
   const prevZone = levelCfg(Math.max(0, S.laps - 1)).zone;
   const newZone = LV.zone !== prevZone;
   S.quota = Math.max(S.quota, LV.quota);   // never eases off
+  if (S.rings < S.quota) S.meterFull = false;
   // The fuse is a WALL CLOCK now: advancing a level does not touch it. It used to
   // refill to a full cycle here, and a lap of the 8 flags is only ~6,150 units — about
   // 41s of riding — so a player could lap forever, never collect a ring, and never
@@ -5239,13 +5621,14 @@ function advanceLevel() {
   AU.step = 0;                                   // start the theme at bar 1
   SFX.lap();
   banner('LAP ' + S.laps + ' COMPLETE', YL, 2.2, '+' + fmt(10000 + (S.laps - 1) * 2500));
-  setTimeout(() => {
-    if (S.state !== 'play') return;
-    banner(LV.name, newZone ? MG : AG, 2.6,
-           'ACT ' + LV.act_ + '  -  LEVEL ' + (LV.idx + 1) + '/' + MAX_LEVEL);
+  later(2.3, () => {
     SFX.levelUp();
-    if (newZone) { S.flash = 0.3; S.flashCol = FW; S.shake = 3; }
-  }, 2300);
+    const sub = 'ACT ' + LV.act_ + '  -  LEVEL ' + (LV.idx + 1) + '/' + MAX_LEVEL;
+    if (newZone) {
+      S.zoneCard = { t: 0, dur: 3, name: LV.name, sub };
+      S.flash = Math.max(S.flash, 0.22); S.flashCol = FW; S.shake = Math.max(S.shake, 3);
+    } else banner(LV.name, AG, 2.6, sub);
+  });
 }
 
 // ---------- mystery crates ----------
@@ -5355,7 +5738,7 @@ function openCrate(e) {
   S.flash = 0.25; S.flashCol = roll.col;
   S.shake = Math.max(S.shake, 3);
   SFX.crate();
-  setTimeout(() => SFX.reward(), 260);
+  later(0.26, () => SFX.reward());
   // burst of light out of the box
   for (let i = 0; i < 40; i++) {
     const a = rnd(TAU);
@@ -5376,7 +5759,7 @@ function openCrate(e) {
       S.heat = 0;
       if (S.cops.length) {
         S.cops.forEach(c => { c.st = 'leave'; c.leaveT = 5; });
-        setTimeout(() => { if (S.state === 'play') banner('THEY LOST YOU', AG, 1.8, 'NEW COLOURS'); }, 900);
+        later(0.9, () => banner('THEY LOST YOU', AG, 1.8, 'NEW COLOURS'));
       }
       break;
     }
@@ -5417,6 +5800,9 @@ function updateLoot(dt) {
   }
   // crates appear rarely, and only one at a time
   S.crateCd -= dt;
+  // opened crates are dead weight in the list every system walks
+  const dead = e => (e.k === 'crate' && e.taken && !e.mine) || (e.temp && e.taken && S.shark.st === 'deep');
+  if (S.ents.some(dead)) S.ents = S.ents.filter(e => !dead(e));
   // her fakes must not count here — an unopened fake sitting on the water was
   // suppressing every real crate spawn in the run
   if (S.crateCd <= 0 && !S.ents.some(e => e.k === 'crate' && !e.taken && !e.fake)) {
@@ -5700,10 +6086,10 @@ function endPursuit(msg, sub, earnStar) {
   if (earnStar && S.stars < 9) {
     S.stars++;
     S.score += 5000;
-    setTimeout(() => { if (S.state === 'play') {
+    later(0.7, () => {
       banner('STAR EARNED', YL, 2.6, S.stars + (S.stars >= 4 ? ' - THE MILITARY IS COMING' : S.stars >= 3 ? ' - THEY BRING TWO BOATS NOW' : ' STAR' + (S.stars > 1 ? 'S' : '')));
       SFX.levelUp();
-    } }, 700);
+    });
   }
   if (msg) banner(msg, AG, 2.0, sub || '');
 }
@@ -6332,6 +6718,7 @@ function updateGator(g, dt) {
 function loseRings(n, wx, wy) {
   const lost = Math.min(n, S.rings);
   S.rings = Math.max(0, S.rings - n);
+  if (S.rings < S.quota) S.meterFull = false;
   S.cycleT = Math.max(4, S.cycleT - 6);              // the clock jumps toward FEEDING TIME
   SFX.loseRing();
   if (lost > 0) {
@@ -6352,6 +6739,14 @@ function collectRing(e) {
   e.taken = true; e.rT = Math.round(75 - curLevel().idx * 1.6);   // 75s -> 43s
   S.rings++; S.ringsTotal++;
   S.ringStreak++; S.ringStreakT = 1.4;
+  S.ringPulse = 1;
+  // the meter filling is the most important thing a ring can do, and nothing said so
+  if (S.rings >= S.quota && !S.meterFull && S.shark.st === 'deep') {
+    S.meterFull = true;
+    banner('METER FULL', AG, 1.8, 'THE SHARK WILL WAIT');
+    shockwave(S.wx, S.wy, 6, 60, 0.7, AG);
+    SFX.fed(); buzz([15, 30, 25]);
+  }
   const pts = (e.air ? 250 : 100) * (S.trickyT > 0 ? 3 : 1);
   S.score += pts;
   pop('+' + pts, e.wx, e.wy, YL, 1);
@@ -6377,21 +6772,21 @@ function flipXCached(img) {
 function draw() {
   const pal = phasePal(S.state === 'play' || S.state === 'pause' || S.state === 'over' ? S.runT : (T * 3) % 300);
   cosH = Math.cos(S.h); sinH = Math.sin(S.h);
-  const shx = S.shake > 0 ? Math.round(rnd(-S.shake, S.shake)) : 0;
-  const shy = S.shake > 0 ? Math.round(rnd(-S.shake, S.shake)) : 0;
+  FRAME++;
+  const shk = S.state === 'pause' ? 0 : S.shake * (REDUCED_MOTION ? 0.25 : 1);
+  const shx = shk > 0 ? Math.round(rnd(-shk, shk)) : 0;
+  const shy = shk > 0 ? Math.round(rnd(-shk, shk)) : 0;
   cx.save();
   cx.translate(shx, shy);
 
   // sky bands
-  const skyBands = 7;
-  for (let i = 0; i < skyBands; i++) {
-    const t = i / (skyBands - 1);
-    cx.fillStyle = hexLerp(pal.skyT, pal.skyM, t * t);
-    const y0 = -8 + Math.round(i * ((HOR - 10) / skyBands));
+  for (let i = 0; i < SKY_BANDS; i++) {
+    cx.fillStyle = pal.sky[i];
+    const y0 = -8 + Math.round(i * ((HOR - 10) / SKY_BANDS));
     cx.fillRect(-8, y0, W + 16, HOR - 14 - y0);
   }
   cx.fillStyle = pal.hor; cx.fillRect(-8, HOR - 14, W + 16, 8);
-  cx.fillStyle = hexLerp(pal.hor, pal.skyM, 0.45); cx.fillRect(-8, HOR - 18, W + 16, 4);
+  cx.fillStyle = pal.horHi; cx.fillRect(-8, HOR - 18, W + 16, 4);
   if (pal.night > 0.15) {
     cx.globalAlpha = pal.night;
     for (let i = 0; i < 26; i++) {
@@ -6422,7 +6817,7 @@ function draw() {
   if (pal.night < 0.95) drawOrb(SUN_AZ, false);
   if (pal.night > 0.25) drawOrb(SUN_AZ + Math.PI, true);
   // clouds
-  cx.fillStyle = hexLerp(pal.hor, FW, 0.25); cx.globalAlpha = 0.7;
+  cx.fillStyle = pal.cloud; cx.globalAlpha = 0.7;
   const cl1 = (T * 2.2) % (W + 90) - 60, cl2 = (T * 1.3 + 130) % (W + 120) - 70;
   cx.fillRect(cl1, 26, 34, 3); cx.fillRect(cl1 + 6, 23, 20, 3); cx.fillRect(cl1 - 6, 29, 22, 2);
   cx.fillRect(cl2, 44, 42, 3); cx.fillRect(cl2 + 8, 41, 24, 3);
@@ -6457,15 +6852,14 @@ function draw() {
   }
 
   // ---- water ----
-  const wBands = 8;
-  for (let i = 0; i < wBands; i++) {
-    const t = i / (wBands - 1);
-    cx.fillStyle = hexLerp(pal.wF, pal.wN, t);
+  for (let i = 0; i < WATER_BANDS; i++) {
+    const t = i / (WATER_BANDS - 1);
+    cx.fillStyle = pal.water[i];
     const y0 = HOR + Math.round(t * (H - HOR)) - 6;
     cx.fillRect(-8, y0, W + 16, H - y0 + 8);
   }
-  cx.fillStyle = hexLerp(pal.hor, pal.wF, 0.5); cx.fillRect(-8, HOR - 6, W + 16, 3);
-  cx.fillStyle = hexLerp(pal.gl, pal.wF, 0.3); cx.fillRect(-8, HOR - 3, W + 16, 1);
+  cx.fillStyle = pal.seam1; cx.fillRect(-8, HOR - 6, W + 16, 3);
+  cx.fillStyle = pal.seam2; cx.fillRect(-8, HOR - 3, W + 16, 1);
   // deep-water dread tint beyond the bay
   const rC = Math.hypot(S.wx, S.wy);
   if (rC > WORLD_R - 150 && S.state !== 'title') {
@@ -6495,8 +6889,6 @@ function draw() {
   cx.restore();
   cx.globalAlpha = 1;
 
-  if (S.state === 'title') { drawTitle(pal); cx.restore(); drawVignette(); return; }
-
   // everything on the sea is clipped below the horizon
   cx.save();
   cx.beginPath(); cx.rect(0, HOR - 2, W, H - HOR + 2); cx.clip();
@@ -6509,15 +6901,15 @@ function draw() {
     const age = 1 - wk.a;
     const spread = (3 + age * 14) * (0.75 + Math.min(0.5, S.spd / 500));
     const dxw = wk.wx - S.wx, dyw = wk.wy - S.wy;
-    const [lx, ly] = w2s(dxw - wk.rx * spread, dyw - wk.ry * spread);
-    const [rx2, ry2] = w2s(dxw + wk.rx * spread, dyw + wk.ry * spread);
+    // w2s written out in the two busiest loops: it returns a fresh array per call
+    const wsx = W / 2 + dxw * cosH + dyw * sinH, wsy = PY - dxw * sinH + dyw * cosH;
+    const wrx = (wk.rx * cosH + wk.ry * sinH) * spread, wry = (wk.ry * cosH - wk.rx * sinH) * spread;
     cx.globalAlpha = wk.a * (pal.night > 0.5 ? 0.7 : 0.55);
     cx.fillStyle = wakeCol;
-    cx.fillRect(Math.round(lx), Math.round(ly), 2, 1);
-    cx.fillRect(Math.round(rx2), Math.round(ry2), 2, 1);
+    cx.fillRect(Math.round(wsx - wrx), Math.round(wsy - wry), 2, 1);
+    cx.fillRect(Math.round(wsx + wrx), Math.round(wsy + wry), 2, 1);
     if (i % 3 === 0) {
-      const [mx2, my2] = w2s(dxw - wk.rx * spread * 0.5, dyw - wk.ry * spread * 0.5);
-      cx.fillStyle = CY; cx.fillRect(Math.round(mx2), Math.round(my2), 1, 1);
+      cx.fillStyle = CY; cx.fillRect(Math.round(wsx - wrx * 0.5), Math.round(wsy - wry * 0.5), 1, 1);
     }
   }
   cx.globalAlpha = 1;
@@ -6529,10 +6921,10 @@ function draw() {
     const d2 = dx * dx + dy * dy;
     const lim = e.k === 'island' ? (650 + e.r) * (650 + e.r) : e.k === 'wreck' ? 760 * 760 : VIEW2;
     if (d2 > lim) continue;
-    const [sx, sy] = w2s(dx, dy);
+    const sx = W / 2 + dx * cosH + dy * sinH, sy = PY - dx * sinH + dy * cosH;
     const m = e.k === 'island' ? e.r + 30 : 40;
     if (sx < -m || sx > W + m || sy < HOR - m || sy > H + m) continue;
-    e._sx = sx; e._sy = sy;
+    e._sx = sx; e._sy = sy; e._vis = FRAME;
     drawList.push(e);
   }
   drawList.sort((a, b) => a._sy - b._sy);
@@ -6654,7 +7046,6 @@ function draw() {
       if (blink) drawText('!', ex, ey - 26, { sc: 2, col: MG, align: 'c', out: '#05070c' });
     } else if (e.k === 'crate') {
       if (e.taken) continue;
-      e.t += 1 / 60;
       const bob = Math.round(Math.sin(T * 2.2 + e.wx) * 1.6);
       // beacon so a rare thing doesn't get missed
       cx.globalAlpha = 0.4 + Math.sin(T * 5) * 0.25;
@@ -6866,6 +7257,7 @@ function draw() {
 
   // barracudas — a dark dart under the surface, then a fish in the air
   for (const b of S.barras) {
+    if (S.state === 'title') break;       // they only swim during a run
     const dxb = b.wx - S.wx, dyb = b.wy - S.wy;
     if (dxb * dxb + dyb * dyb > VIEW2) continue;
     const [sx0, sy0] = w2s(dxb, dyb);
@@ -7273,13 +7665,35 @@ function draw() {
   for (const p of S.parts) {
     const dx = p.wx - S.wx, dy = p.wy - S.wy;
     if (dx * dx + dy * dy > VIEW2) continue;
-    const [sx, sy] = w2s(dx, dy);
+    const sx = W / 2 + dx * cosH + dy * sinH, sy = PY - dx * sinH + dy * cosH;
     cx.globalAlpha = clamp(p.life * 2.5, 0, 1);
     cx.fillStyle = p.col;
     cx.fillRect(Math.round(sx), Math.round(sy - p.z), p.sz, p.sz);
   }
   cx.globalAlpha = 1;
   cx.restore(); // sea clip
+
+  if (S.state === 'title') {
+    drawTitle(pal);
+    cx.restore();
+    drawVignette();
+    drawTrans();
+    return;
+  }
+
+  // on the turbo the water streaks past at the edges of the screen
+  if (S.boostT > 0 && S.wipeT <= 0) {
+    const k = clamp(S.boostT / 0.3, 0, 1);
+    cx.fillStyle = FW;
+    cx.globalAlpha = 0.3 * k;
+    for (let i = 0; i < 12; i++) {
+      const side = i % 2 ? 1 : -1;
+      const lx = W / 2 + side * (W / 2 - 6 - ((i * 37) % 46));
+      const ly = HOR + (T * (520 + i * 31) + i * 91) % (H - HOR);
+      cx.fillRect(Math.round(lx), Math.round(ly), 1, 6 + (i * 5) % 10);
+    }
+    cx.globalAlpha = 1;
+  }
 
   // popups (world-anchored)
   for (const p of S.pops) {
@@ -7307,7 +7721,7 @@ function draw() {
     }
   }
 
-  const LVfx = curLevel().fx;
+  const LVfx = S.fxCur, fxM = S.fxMix;
   // fog banks: drifting horizontal veils that eat the horizon
   if (LVfx === 'fog') {
     let fs = 7;
@@ -7316,11 +7730,11 @@ function draw() {
       const bandY = HOR + fr() * (H - HOR);
       const drift = (fr() * W + T * (8 + i * 3)) % (W + 120) - 60;
       const bw = 70 + fr() * 110, bh = 3 + fr() * 5;
-      cx.globalAlpha = 0.05 + fr() * 0.06;
+      cx.globalAlpha = (0.05 + fr() * 0.06) * fxM;
       cx.fillStyle = '#cfe0ea';
       cx.fillRect(Math.round(drift), Math.round(bandY), Math.round(bw), Math.round(bh));
     }
-    cx.globalAlpha = 0.16; cx.fillStyle = '#8fa8bd';
+    cx.globalAlpha = 0.16 * fxM; cx.fillStyle = '#8fa8bd';
     cx.fillRect(-8, HOR - 4, W + 16, 26);
     cx.globalAlpha = 1;
   }
@@ -7330,11 +7744,11 @@ function draw() {
       const seed = i * 37.1;
       const ex2 = (Math.sin(seed) * 0.5 + 0.5) * W + Math.sin(T * 0.6 + i) * 14;
       const ey2 = H - ((T * (16 + (i % 5) * 7) + seed * 23) % (H - HOR)) ;
-      cx.globalAlpha = 0.35 + Math.sin(T * 6 + i) * 0.3;
+      cx.globalAlpha = (0.35 + Math.sin(T * 6 + i) * 0.3) * fxM;
       cx.fillStyle = i % 3 === 0 ? YL : OR;
       cx.fillRect(Math.round(ex2), Math.round(ey2), 1, 2);
     }
-    cx.globalAlpha = 0.09; cx.fillStyle = '#ff5a1e';
+    cx.globalAlpha = 0.09 * fxM; cx.fillStyle = '#ff5a1e';
     cx.fillRect(-8, HOR, W + 16, H - HOR);
     cx.globalAlpha = 1;
   }
@@ -7344,7 +7758,7 @@ function draw() {
       const seed = i * 91.7;
       const gx2 = (Math.sin(seed) * 0.5 + 0.5) * W + Math.sin(T * 0.4 + i * 2) * 20;
       const gy2 = HOR + (Math.cos(seed) * 0.5 + 0.5) * (H - HOR);
-      cx.globalAlpha = 0.25 + Math.sin(T * 3 + i) * 0.25;
+      cx.globalAlpha = (0.25 + Math.sin(T * 3 + i) * 0.25) * fxM;
       cx.fillStyle = i % 4 === 0 ? MG : CY;
       cx.fillRect(Math.round(gx2), Math.round(gy2), 2, 1);
     }
@@ -7352,7 +7766,7 @@ function draw() {
   }
   // rain on the storm level — slanted streaks + darkened water
   if (LVfx === 'rain') {
-    cx.globalAlpha = 0.5;
+    cx.globalAlpha = 0.5 * fxM;
     cx.fillStyle = '#a8c4e0';
     let rs = S.rainSeed;
     const rr2 = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return (rs & 0xffff) / 0xffff; };
@@ -7365,11 +7779,21 @@ function draw() {
     cx.globalAlpha = 1;
   }
 
-  drawHUD(pal);
+  if (S.introHud > 0) {
+    // the HUD opens out from the centre as a run starts
+    const k = 1 - S.introHud;
+    cx.save();
+    cx.beginPath(); cx.rect(Math.round(W / 2 - W * k / 2) - 1, 0, Math.round(W * k) + 2, H); cx.clip();
+    drawHUD(pal);
+    cx.restore();
+  } else drawHUD(pal);
   cx.restore();
 
+  // A shark caught mid-leap by the end of the run is still drawn, and drawing it asks for
+  // more shake every frame. Once the results are coming up, the screen is allowed to settle.
+  if (S.state === 'over' && S.overT > 0.6) { S.shake = 0; S.flash = 0; }
   if (S.flash > 0) {
-    cx.globalAlpha = clamp(S.flash, 0, 0.5);
+    cx.globalAlpha = clamp(S.flash, 0, REDUCED_MOTION ? 0.12 : 0.5);
     cx.fillStyle = S.flashCol; cx.fillRect(0, 0, W, H);
     cx.globalAlpha = 1;
   }
@@ -7377,6 +7801,7 @@ function draw() {
   drawVignette();
   if (S.state === 'pause') drawPause();
   if (S.state === 'over') drawOver();
+  drawTrans();
 }
 function drawDrowsy() {
   if (!(S.drowsy > 0)) return;
@@ -7407,7 +7832,7 @@ function drawPlayer() {
   const px = Math.round(W / 2), base = PY;
   const bob = S.air ? 0 : Math.sin(T * 7 + S.dist * 0.02) * 1.4 + Math.sin(T * 11.3) * 0.6;
   const py = Math.round(base - S.hgt + bob - S.chop);
-  if (S.invT > 0 && S.wipeT <= 0 && Math.floor(T * 12) % 2 === 0) return;
+  if (S.invT > 0 && S.wipeT <= 0 && Math.floor(T * 12) % 2 === 0 && S.state === 'play') return;
   // pose picked up here so the cast shadow and the motion smear share the real
   // silhouette — a superman throws a completely different shadow from a tuck
   const poseNow = S.trick && TRICKS[S.trick.type] && TRICKS[S.trick.type].pose;
@@ -7468,16 +7893,29 @@ function drawPlayer() {
   cx.save();
   cx.translate(px, py);
   if (S.wipeT > 0) {
-    cx.rotate(S.wipeT * 9);
-    cx.globalAlpha = 0.9;
-    cx.scale(1.5, 1.5);
+    // Thrown clear in an arc, two full turns slowing as it comes down, then sat low in
+    // the water getting its breath back. It used to spin on the spot and pop upright.
+    const p = 1 - S.wipeT / 1.15, fly = clamp(p / 0.5, 0, 1);
+    const arc = Math.sin(fly * Math.PI) * 24;
+    if (arc > 1) {
+      cx.globalAlpha = 0.28; cx.fillStyle = '#000';
+      cx.fillRect(-7, 8, 15, 3);
+    }
+    cx.translate(0, -arc);
+    cx.rotate(S.wipeDir * (1 - Math.pow(1 - clamp(p / 0.62, 0, 1), 3)) * TAU * 2);
+    cx.globalAlpha = 0.95;
+    const sink = p > 0.5 ? 1 - Math.sin((p - 0.5) / 0.5 * Math.PI) * 0.14 : 1 + Math.sin(fly * Math.PI) * 0.2;
+    cx.scale(1.5 * sink, 1.5 * sink);
     cx.drawImage(sprSki, -7, -13);
     cx.globalAlpha = 1;
     cx.restore();
     return;
   }
-  const scale = (S.air ? 1 + Math.min(0.5, S.hgt / 190) : 1) * 1.5;
+  const scale = (S.air ? 1 + Math.min(0.5, S.hgt / 190) : 1) * 1.5 * (1 + 0.33 * S.intro);
   cx.scale(scale, scale);
+  // weight: it stretches off a ramp and slams flat on the way back down
+  if (S.stretch > 0.01) cx.scale(1 - 0.14 * S.stretch, 1 + 0.22 * S.stretch);
+  if (S.squash > 0.01) cx.scale(1 + 0.3 * S.squash, 1 - 0.28 * S.squash);
   if (S.boostT > 0 && !S.air) cx.scale(1, 0.94); // crouched tuck under boost
   if (S.spin !== 0) cx.rotate(S.spin);
   const paint = S.pw.paint;
@@ -8500,9 +8938,79 @@ function drawStar(x, y, col) {
   cx.fillRect(x + 3, y, 1, 6); cx.fillRect(x, y + 2, 7, 2);
   cx.fillRect(x + 1, y + 1, 5, 1); cx.fillRect(x + 1, y + 4, 2, 2); cx.fillRect(x + 4, y + 4, 2, 2);
 }
+const MAP = { c: document.createElement('canvas'), ready: false, base: null };
+function refreshMap(MR) {
+  const size = (MR + 3) * 2, c0 = MR + 3;
+  if (!MAP.base) {
+    MAP.c.width = MAP.c.height = size;
+    const b = MAP.base = document.createElement('canvas');
+    b.width = b.height = size;
+    const g0 = b.getContext('2d');
+    g0.globalAlpha = 0.78; g0.fillStyle = '#05070c';
+    for (let dy = -MR - 2; dy <= MR + 2; dy++) {
+      const hw = Math.round(Math.sqrt(Math.max(0, (MR + 2) * (MR + 2) - dy * dy)));
+      g0.fillRect(c0 - hw, c0 + dy, hw * 2, 1);
+    }
+    g0.globalAlpha = 1;
+    g0.fillStyle = 'rgba(0,245,255,0.5)';
+    for (let i = 0; i < 30; i++) {
+      const a = i / 30 * TAU;
+      g0.fillRect(Math.round(c0 + Math.cos(a) * (MR + 2)), Math.round(c0 + Math.sin(a) * (MR + 2)), 1, 1);
+    }
+    MAP.g = MAP.c.getContext('2d');
+    MAP.ready = true;
+  }
+  const g = MAP.g, K = S.shark;
+  g.clearRect(0, 0, size, size);
+  g.drawImage(MAP.base, 0, 0);
+  const mk = MR / 1150;
+  const plot = (wx, wy, col, sz, clampEdge) => {
+    let dx = (wx - S.wx) * mk, dy = (wy - S.wy) * mk;
+    const dd = dx * dx + dy * dy;
+    if (dd > (MR - 1) * (MR - 1)) {
+      if (!clampEdge) return;
+      const q = (MR - 1) / Math.sqrt(dd);
+      dx *= q; dy *= q;
+    }
+    g.fillStyle = col;
+    g.fillRect(Math.round(c0 + dx - sz / 2), Math.round(c0 + dy - sz / 2), sz, sz);
+  };
+  let nearRing = null, nd2 = 1600 * 1600, ringOnScreen = false;
+  for (const e of S.ents) {
+    if (e.k === 'ring') {
+      if (e.taken) continue;
+      if (Math.floor(e.wx + e.wy) % 3 === 0) plot(e.wx, e.wy, 'rgba(255,230,0,0.6)', 1, false);
+      if (e._vis === FRAME && e._sx > 10 && e._sx < W - 10 && e._sy > 100 && e._sy < H - 10) ringOnScreen = true;
+      if (e._d2 < nd2) { nd2 = e._d2; nearRing = e; }
+    }
+    else if (e.k === 'ramp') plot(e.wx, e.wy, e.mega ? MG : 'rgba(0,245,255,0.8)', 1, false);
+    else if (e.k === 'island') plot(e.wx, e.wy, '#2a1a4e', Math.max(2, Math.round(e.r * mk * 2)), false);
+    else if (e.k === 'cp') {
+      const act = e.idx === S.cpIdx;
+      if (!act || Math.floor(T * 3) % 2 === 0) plot(e.wx, e.wy, act ? YL : '#8a6a10', act ? 3 : 2, act);
+    }
+    else if (e.k === 'wreck') plot(e.wx, e.wy, '#f2b41d', 3, false);
+    else if (e.k === 'plane') plot(e.wx, e.wy, '#e9eff4', 3, false);
+    else if (e.k === 'sail') plot(e.wx, e.wy, FW, 1, false);
+    else if (e.k === 'boat') plot(e.wx, e.wy, FW, 2, false);
+    else if (e.k === 'skiboat') plot(e.wx, e.wy, CY, 2, false);
+  }
+  S.radarRing = ringOnScreen ? null : nearRing;
+  for (const n of S.npcs) plot(n.wx, n.wy, '#9fe8ff', 1, false);
+  for (const g2 of S.gators) if (g2.st !== 'bask') plot(g2.wx, g2.wy, AG, 2, false);
+  if (S.raider && Math.floor(T * 4) % 2 === 0) plot(S.raider.wx, S.raider.wy, '#39ff8a', 3, true);
+  for (const c of S.cops) plot(c.wx, c.wy, c.kind === 'heli' ? '#c8d0b8' : c.kind === 'military' ? '#8aff5a' : (Math.floor(T * 7) % 2 ? '#39b6ff' : '#ff2436'), 3, true);
+  for (const w of S.wires) plot(w.wx, w.wy, '#c8d4e0', 2, false);
+  for (const b of S.bombs) plot(b.wx, b.wy, OR, 2, false);
+  for (const b of S.barras) if (b.st !== 'patrol') plot(b.wx, b.wy, '#94c9ad', 1, false);
+  for (const e of S.ents) if (e.k === 'crate' && !e.taken && Math.floor(T * 3) % 2 === 0) plot(e.wx, e.wy, YL, 3, true);
+  if ((K.st === 'attack' || K.st === 'charge' || K.st === 'circle') && Math.floor(T * 4) % 2 === 0) plot(K.wx, K.wy, MG, 3, true);
+  if (K.rampage && Math.floor(T * 4) % 2 === 0) plot(K.rampage.wx, K.rampage.wy, MG, 2, false);
+}
 function drawHUD(pal) {
   const top = safeTop + 6;
-  drawText(fmt(S.score), W / 2, top, { sc: 2, col: FW, align: 'c', out: '#05070c' });
+  // the score counts up instead of snapping, and kicks on a big payout
+  drawText(fmt(Math.round(S.scoreShown)), W / 2, top - (S.scorePop > 0 ? 5 : 0), { sc: S.scorePop > 0 ? 3 : 2, col: S.scorePop > 0 ? YL : FW, align: 'c', out: '#05070c' });
   if (S.trickyT > 0) drawText('TRICKY X3', W / 2, top + 16, { sc: 1, col: AG, align: 'c', out: '#05070c', wave: 1 });
   else {
     const LV = curLevel();
@@ -8532,6 +9040,11 @@ function drawHUD(pal) {
     const prog = clamp(S.rings / S.quota, 0, 1);
     cx.fillStyle = done ? AG : (dire && Math.floor(T * 4) % 2 === 0 ? MG : hexLerp(YL, AG, prog));
     cx.fillRect(bx, by, Math.round(bw * prog), 6);
+    if (S.ringPulse > 0) {                          // the new ring lands in the bar
+      cx.globalAlpha = S.ringPulse;
+      cx.fillStyle = FW; cx.fillRect(Math.max(bx, bx + Math.round(bw * prog) - 5), by - 1, 5, 8);
+      cx.globalAlpha = 1;
+    }
     const fx2 = bx + Math.round(bw * elapsed) - 3;
     cx.fillStyle = 'rgba(255,0,128,0.5)';
     cx.fillRect(bx + Math.round(bw * elapsed), by, 1, 6);
@@ -8563,7 +9076,7 @@ function drawHUD(pal) {
     drawText(Math.round(d / 10) + 'M', W / 2 + 1, ty, { sc: 1, col: '#e8c840', out: '#05070c' });
 
     // optional edge marker pointing at the next flag (off by default)
-    const onScreen = cpe._sx !== undefined && cpe._sx > 16 && cpe._sx < W - 16 &&
+    const onScreen = cpe._vis === FRAME && cpe._sx > 16 && cpe._sx < W - 16 &&
                      cpe._sy > HOR + 10 && cpe._sy < H - 30 && d < 620;
     if (OPTS.guide && !onScreen) {
       const mx = clamp(W / 2 + Math.sin(del) * (W / 2 - 22), 18, W - 18);
@@ -8579,56 +9092,11 @@ function drawHUD(pal) {
     }
   }
 
-  // minimap (north-up, top-right)
+  // minimap (north-up, top-right): walking every object in the world and drawing it is
+  // the single most expensive thing in the HUD, and nobody can read it at 60 Hz
   const MR = 25, mcx = W - 8 - MR, mcy = top + 26 + MR;
-  const mk = MR / 1150;
-  cx.globalAlpha = 0.78;
-  cx.fillStyle = '#05070c';
-  for (let dy = -MR - 2; dy <= MR + 2; dy++) {
-    const hw = Math.round(Math.sqrt(Math.max(0, (MR + 2) * (MR + 2) - dy * dy)));
-    cx.fillRect(mcx - hw, mcy + dy, hw * 2, 1);
-  }
-  cx.globalAlpha = 1;
-  // rim
-  cx.fillStyle = 'rgba(0,245,255,0.5)';
-  for (let i = 0; i < 30; i++) {
-    const a = i / 30 * TAU;
-    cx.fillRect(Math.round(mcx + Math.cos(a) * (MR + 2)), Math.round(mcy + Math.sin(a) * (MR + 2)), 1, 1);
-  }
-  const plot = (wx, wy, col, sz, clampEdge) => {
-    let dx = (wx - S.wx) * mk, dy = (wy - S.wy) * mk;
-    const dd = Math.hypot(dx, dy);
-    if (dd > MR - 1) {
-      if (!clampEdge) return;
-      dx *= (MR - 1) / dd; dy *= (MR - 1) / dd;
-    }
-    cx.fillStyle = col;
-    cx.fillRect(Math.round(mcx + dx - sz / 2), Math.round(mcy + dy - sz / 2), sz, sz);
-  };
-  for (const e of S.ents) {
-    if (e.k === 'ring') { if (!e.taken && Math.floor((e.wx + e.wy)) % 3 === 0) plot(e.wx, e.wy, 'rgba(255,230,0,0.6)', 1, false); }
-    else if (e.k === 'ramp') plot(e.wx, e.wy, e.mega ? MG : 'rgba(0,245,255,0.8)', 1, false);
-    else if (e.k === 'island') plot(e.wx, e.wy, '#2a1a4e', Math.max(2, Math.round(e.r * mk * 2)), false);
-    else if (e.k === 'cp') {
-      const act = e.idx === S.cpIdx;
-      if (!act || Math.floor(T * 3) % 2 === 0) plot(e.wx, e.wy, act ? YL : '#8a6a10', act ? 3 : 2, act);
-    }
-    else if (e.k === 'wreck') plot(e.wx, e.wy, '#f2b41d', 3, false);
-    else if (e.k === 'plane') plot(e.wx, e.wy, '#e9eff4', 3, false);
-    else if (e.k === 'sail') plot(e.wx, e.wy, FW, 1, false);
-    else if (e.k === 'boat') plot(e.wx, e.wy, FW, 2, false);
-    else if (e.k === 'skiboat') plot(e.wx, e.wy, CY, 2, false);
-  }
-  for (const n of S.npcs) plot(n.wx, n.wy, '#9fe8ff', 1, false);
-  for (const g of S.gators) if (g.st !== 'bask') plot(g.wx, g.wy, AG, 2, false);
-  if (S.raider && Math.floor(T * 4) % 2 === 0) plot(S.raider.wx, S.raider.wy, '#39ff8a', 3, true);
-  for (const c of S.cops) plot(c.wx, c.wy, c.kind === 'heli' ? '#c8d0b8' : c.kind === 'military' ? '#8aff5a' : (Math.floor(T * 7) % 2 ? '#39b6ff' : '#ff2436'), 3, true);
-  for (const w of S.wires) plot(w.wx, w.wy, '#c8d4e0', 2, false);
-  for (const b of S.bombs) plot(b.wx, b.wy, OR, 2, false);
-  for (const b of S.barras) if (b.st !== 'patrol') plot(b.wx, b.wy, '#94c9ad', 1, false);
-  for (const e of S.ents) if (e.k === 'crate' && !e.taken && Math.floor(T * 3) % 2 === 0) plot(e.wx, e.wy, YL, 3, true);
-  if ((K.st === 'attack' || K.st === 'charge' || K.st === 'circle') && Math.floor(T * 4) % 2 === 0) plot(K.wx, K.wy, MG, 3, true);
-  if (K.rampage && Math.floor(T * 4) % 2 === 0) plot(K.rampage.wx, K.rampage.wy, MG, 2, false);
+  if (T >= S.mapT || !MAP.ready) { S.mapT = T + 0.12; refreshMap(MR); }
+  cx.drawImage(MAP.c, mcx - MR - 3, mcy - MR - 3);
   // player arrow
   const pax = Math.sin(S.h), pay = -Math.cos(S.h);
   cx.fillStyle = CY;
@@ -8637,15 +9105,9 @@ function drawHUD(pal) {
   cx.fillRect(Math.round(mcx), Math.round(mcy), 2, 2);
   drawText('N', mcx, mcy - MR - 8, { sc: 1, col: '#5a7a9a', align: 'c' });
 
-  // ring radar — edge chevron toward nearest ring when none on screen
-  let nearRing = null, nd2 = 1600 * 1600;
-  let ringOnScreen = false;
-  for (const e of S.ents) {
-    if (e.k !== 'ring' || e.taken) continue;
-    if (e._sx !== undefined && e._sx > 10 && e._sx < W - 10 && e._sy > 100 && e._sy < H - 10 && e._d2 < VIEW2) { ringOnScreen = true; break; }
-    if (e._d2 < nd2) { nd2 = e._d2; nearRing = e; }
-  }
-  if (!ringOnScreen && nearRing && (attacking || S.rings < S.quota)) {
+  // ring radar: edge chevron toward the nearest ring when none is on screen
+  const nearRing = S.radarRing;
+  if (nearRing && !nearRing.taken && (attacking || S.rings < S.quota)) {
     const del = wrapPi(bearingOf(nearRing.wx - S.wx, nearRing.wy - S.wy) - S.h);
     const ex = W / 2 + Math.sin(del) * (W / 2 - 18);
     const ey = (PY - 60) - Math.cos(del) * (H / 2 - 60);
@@ -8699,7 +9161,7 @@ function drawHUD(pal) {
 
   // speed (warm ramp: gold → hot pink like the old gauge)
   const sfrac = clamp((S.spd - 140) / 180, 0, 1);
-  const spdCol = hexLerp(YL, MG, sfrac);
+  const spdCol = hexLerp(YL, MG, Math.round(sfrac * 12) / 12);
   drawText(Math.round(S.spd * 0.3) + ' KN', 10, H - 14, { sc: sfrac > 0.8 && Math.floor(T * 6) % 2 === 0 ? 2 : 1, col: spdCol, out: sfrac > 0.6 ? '#05070c' : undefined });
   if (S.combo > 1) drawText('COMBO X' + S.combo, 10, H - 26, { sc: 1, col: MG });
 
@@ -8753,6 +9215,9 @@ function drawHUD(pal) {
     drawText(Math.round(S.hgt / 4) + 'FT', W / 2, hy2, { sc: 1, col: CY, align: 'c', out: '#05070c' });
     if (S.airTricks > 0) drawText('X' + S.airTricks + '  ' + fmt(S.trickPts * S.airTricks * (S.trickyT > 0 ? 3 : 1)), W / 2, hy2 - 10, { sc: 1, col: YL, align: 'c', out: '#05070c', wave: 1 });
   }
+  // the transient lines belong to the ride: over the pause and game-over screens they
+  // just show through as ghosts behind the real text
+  if (S.state !== 'play') { return; }
   if (S.hint.steer > 0) drawText('DRAG TO TURN - TAP TO HOP', W / 2, PY + 40, { sc: 1, col: FW, align: 'c', out: '#05070c' });
   // Seventeen tricks across eight directions and two flick strengths is nothing the
   // player can find by accident, so the in-air hint rotates through the vocabulary
@@ -8765,98 +9230,166 @@ function drawHUD(pal) {
   if (S.hint.ring > 0) drawText('RINGS KEEP THE SHARK AWAY', W / 2, PY + 40, { sc: 1, col: YL, align: 'c', out: '#05070c' });
 
   if (S.banner) {
-    const bn = S.banner;
-    const a = clamp(bn.life / 0.3, 0, 1) * clamp((bn.max - bn.life) / 0.12, 0, 1);
-    cx.globalAlpha = a;
-    const colCycle = [bn.col, FW][Math.floor(T * 6) % 2];
-    const sc = bn.t.length > 12 ? 2 : (bn.t.length > 7 ? 2 : 3);
-    drawText(bn.t, W / 2, H * 0.32, { sc, col: bn.t === '!!!' ? MG : colCycle, align: 'c', out: '#05070c' });
-    if (bn.sub) drawText(bn.sub, W / 2, H * 0.32 + sc * 8 + 4, { sc: 1, col: FW, align: 'c', out: '#05070c' });
+    const bn = S.banner, age = bn.max - bn.life;
+    // slides in fast, stamps for a beat, stops strobing so it can actually be read
+    const inP = clamp(age / 0.16, 0, 1), slide = Math.round((1 - inP) * (1 - inP) * -46);
+    cx.globalAlpha = clamp(bn.life / 0.3, 0, 1);
+    const col = bn.t === '!!!' ? MG : (age < 0.4 && Math.floor(T * 12) % 2 ? FW : bn.col);
+    let sc = bn.t.length > 7 ? 2 : 3;
+    if (age >= 0.16 && age < 0.24 && textW(bn.t, sc + 1) <= W - 8) sc++;
+    const lines = bannerLines(bn.t, sc), y0 = Math.round(H * 0.32);
+    lines.forEach((ln, i) => drawText(ln, W / 2 + slide, y0 + i * (sc * 8 + 2), { sc, col, align: 'c', out: '#05070c' }));
+    if (bn.sub) drawText(bn.sub, W / 2 - slide, y0 + lines.length * (sc * 8 + 2) + 2, { sc: 1, col: FW, align: 'c', out: '#05070c' });
     cx.globalAlpha = 1;
   }
+  drawZoneCard();
+}
+
+// A new zone gets its own moment: a band sweeps across with the name on it.
+function drawZoneCard() {
+  const zc = S.zoneCard;
+  if (!zc || S.banner) return;
+  const y0 = Math.round(H * 0.3);
+  const inP = clamp(zc.t / 0.3, 0, 1), outP = clamp((zc.dur - zc.t) / 0.3, 0, 1);
+  const ease = 1 - Math.pow(1 - inP, 3);
+  const wBand = Math.round(W * ease);
+  cx.globalAlpha = outP;
+  cx.fillStyle = 'rgba(4,7,12,0.82)'; cx.fillRect(0, y0, wBand, 36);
+  cx.fillStyle = MG; cx.fillRect(0, y0, wBand, 1); cx.fillRect(W - wBand, y0 + 35, wBand, 1);
+  if (zc.t > 0.18) {
+    const off = Math.round((1 - clamp((zc.t - 0.18) / 0.22, 0, 1)) * 24);
+    drawText(zc.name, W / 2 + off, y0 + 5, { sc: textW(zc.name, 2) <= W - 8 ? 2 : 1, col: FW, align: 'c', out: '#05070c' });
+    drawText(zc.sub, W / 2 - off, y0 + 24, { sc: 1, col: MG, align: 'c', out: '#05070c' });
+  }
+  cx.globalAlpha = 1;
 }
 
 // ---------- screens ----------
+const easeOutBack = t => { const u = t - 1; return 1 + u * u * (2.7 * u + 1.7); };
 function drawTitle(pal) {
-  const bob = Math.sin(T * 2.4) * 2;
-  cx.save();
-  cx.translate(W / 2, H * 0.62 + bob);
-  cx.rotate(Math.sin(T * 1.1) * 0.06);
-  cx.scale(2, 2);
-  cx.drawImage(sprSki, -7, -13);
-  cx.restore();
-  cx.fillStyle = 'rgba(232,244,255,0.8)';
-  for (let i = 0; i < 10; i++) cx.fillRect(W / 2 - 10 + i * 2, H * 0.62 + 27 + ((i + Math.floor(T * 10)) % 2), 2, 1);
-  drawText('FOR THE', W / 2, H * 0.15, { sc: 2, col: FW, align: 'c', out: '#05070c', wave: 1 });
-  drawText('WAVES', W / 2, H * 0.15 + 20, { sc: 4, col: CY, align: 'c', out: MG, wave: 2 });
-  drawText('OPEN WATER', W / 2, H * 0.15 + 58, { sc: 1, col: MG, align: 'c', out: '#05070c' });
-  if (Math.floor(T * 1.6) % 2 === 0) drawText('TAP TO RIDE', W / 2, H * 0.78, { sc: 2, col: YL, align: 'c', out: '#05070c' });
-  drawText('DRAG TURN - TAP HOP - SWIPE 8 WAYS FOR TRICKS', W / 2, H * 0.85, { sc: 1, col: '#7ab8d8', align: 'c' });
-  drawText('RIDE THE 8 FLAGS - FEED THE METER', W / 2, H * 0.885, { sc: 1, col: '#7ab8d8', align: 'c' });
-  drawText('BITES COST 5 RINGS', W / 2, H * 0.915, { sc: 1, col: MG, align: 'c' });
-  cx.drawImage(FLAG_F[Math.floor(T * 6) % 2], Math.round(W / 2 - 76), Math.round(H * 0.881));
-  if (S.hi > 0) drawText('BEST ' + fmt(S.hi), W / 2, H * 0.93, { sc: 1, col: YL, align: 'c' });
-  // options row — tapping this toggles instead of starting the run
-  const gy = Math.round(H * 0.955);
-  cx.fillStyle = '#05070c'; cx.fillRect(W / 2 - 62, gy - 3, 124, 13);
-  cx.fillStyle = OPTS.guide ? AG : '#3a4a5a'; cx.fillRect(W / 2 - 60, gy - 1, 2, 9);
-  drawText('FLAG GUIDE ' + (OPTS.guide ? 'ON' : 'OFF'), W / 2 + 2, gy, { sc: 1, col: OPTS.guide ? AG : '#6a7a8a', align: 'c' });
-  const fx3 = ((T * 14) % (W + 60)) - 30;
-  dLit(sprFin, Math.round(fx3), Math.round(H * 0.70) - 18, 30, 32);
+  const t = S.titleT;
+  const eIn = (at, dur) => easeOutBack(clamp((t - at) / dur, 0, 1));
+  // the logo drops in, one line at a time
+  const logoY = Math.max(safeTop + 8, Math.round(H * 0.13));
+  drawText('FOR THE', W / 2, logoY - (1 - eIn(0.1, 0.45)) * 70, { sc: 2, col: FW, align: 'c', out: '#05070c', wave: 1 });
+  drawText('WAVES', W / 2, logoY + 20 - (1 - eIn(0.22, 0.55)) * 100, { sc: 4, col: CY, align: 'c', out: MG, wave: 2 });
+  if (t > 0.6) drawText('OPEN WATER', W / 2, logoY + 58, { sc: 1, col: MG, align: 'c', out: '#05070c' });
+  // the shark is out there
+  const fx3 = ((T * 14) % (W + 60)) - 30, finY = Math.round(H * 0.68);
+  cx.globalAlpha = 0.85;
+  dLit(sprFin, Math.round(fx3), finY - 18, 30, 32);
   cx.globalAlpha = 0.4; cx.fillStyle = FW;
-  for (let i = 1; i < 8; i++) cx.fillRect(Math.round(fx3) + 14 - i * 2, Math.round(H * 0.70) + 14 + i, i * 3, 1);
+  for (let i = 1; i < 8; i++) cx.fillRect(Math.round(fx3) + 14 - i * 2, finY + 14 + i, i * 3, 1);
   cx.globalAlpha = 1;
+  const py0 = H - 104;
+  if (t > 0.8 && (Math.floor(T * 1.6) % 2 === 0 || t < 1.5)) drawText('TAP TO RIDE', W / 2, py0 - 24, { sc: 2, col: YL, align: 'c', out: '#05070c' });
+  // the instructions used to sit straight on the water and could not be read over it
+  cx.fillStyle = 'rgba(4,7,12,0.72)'; cx.fillRect(0, py0, W, H - py0);
+  cx.fillStyle = 'rgba(0,245,255,0.35)'; cx.fillRect(0, py0, W, 1);
+  drawText('DRAG TO TURN - TAP TO HOP', W / 2, py0 + 6, { sc: 1, col: '#9fd0e8', align: 'c' });
+  drawText('SWIPE IN THE AIR FOR TRICKS', W / 2, py0 + 16, { sc: 1, col: '#9fd0e8', align: 'c' });
+  drawText('RIDE THE 8 FLAGS - FEED THE METER', W / 2, py0 + 26, { sc: 1, col: '#9fd0e8', align: 'c' });
+  drawText('BITES COST 5 RINGS', W / 2, py0 + 36, { sc: 1, col: MG, align: 'c' });
+  if (S.hi > 0) drawText('BEST ' + fmt(S.hi), W / 2, py0 + 46, { sc: 1, col: YL, align: 'c' });
+  const tb = titleBtn();
+  optBox(tb.guideX, tb.y, 60, 'GUIDE ' + (OPTS.guide ? 'ON' : 'OFF'), OPTS.guide);
+  optBox(tb.soundX, tb.y, 60, 'SOUND ' + (AU.on ? 'ON' : 'OFF'), AU.on);
+}
+function optBox(x, y, w, label, on) {
+  cx.fillStyle = '#05070c'; cx.fillRect(Math.round(x - w / 2), y - 8, w, 16);
+  cx.fillStyle = on ? AG : '#3a4a5a';
+  cx.fillRect(Math.round(x - w / 2), y - 8, w, 1); cx.fillRect(Math.round(x - w / 2), y + 7, w, 1);
+  cx.fillRect(Math.round(x - w / 2), y - 8, 1, 16); cx.fillRect(Math.round(x + w / 2) - 1, y - 8, 1, 16);
+  drawText(label, x, y - 3, { sc: 1, col: on ? AG : '#7a8a9a', align: 'c' });
 }
 function drawPause() {
-  cx.fillStyle = 'rgba(4,7,12,0.72)'; cx.fillRect(0, 0, W, H);
-  drawText('PAUSED', W / 2, H * 0.4, { sc: 3, col: CY, align: 'c', out: '#05070c' });
+  const k = clamp(S.pauseT / 0.18, 0, 1);
+  cx.fillStyle = 'rgba(4,7,12,' + (0.72 * k).toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
+  if (S.resumeT > 0) {
+    const n = Math.ceil(S.resumeT / RESUME_BEAT);
+    const frac = S.resumeT / RESUME_BEAT - (n - 1);       // 1 → 0 within the beat
+    drawText(String(n), W / 2, H * 0.4 - (frac > 0.6 ? 4 : 0), { sc: frac > 0.6 ? 5 : 4, col: YL, align: 'c', out: '#05070c' });
+    return;
+  }
+  drawText('PAUSED', W / 2, H * 0.4 - (1 - k) * 12, { sc: 3, col: CY, align: 'c', out: '#05070c' });
   drawText('TAP TO RESUME', W / 2, H * 0.52, { sc: 1, col: FW, align: 'c' });
+  const pb = pauseBtn();
+  optBox(pb.soundX, pb.y, 76, 'SOUND ' + (AU.on ? 'ON' : 'OFF'), AU.on);
+  optBox(pb.quitX, pb.y, 76, 'QUIT RUN', false);
+}
+function overRows() {
+  const LV = curLevel();
+  const rows = [
+    ['SCORE', null, FW],
+    ['TIME', mmss(S.runT), FW],
+    ['DISTANCE', fmt(Math.round(S.dist / 10)) + 'M', FW],
+    ['RINGS', String(S.ringsTotal), YL],
+    ['FEEDINGS', String(S.fedBanks), CY],
+    ['REACHED', 'LV ' + (LV.idx + 1) + '/' + MAX_LEVEL, YL],
+    ['ZONE', LV.name + ' ' + LV.act_, AG],
+  ];
+  if (S.bestTrickName) rows.push(['BEST TRICK', S.bestTrickName, MG]);
+  if (S.stars) rows.push(['STARS', String(S.stars), YL]);
+  return rows;
 }
 function drawOver() {
-  S.overT += 1 / 60;
   const a = clamp(S.overT / 0.5, 0, 0.8);
-  cx.fillStyle = 'rgba(4,7,12,' + a + ')'; cx.fillRect(0, 0, W, H);
-  if (S.overT < 0.3) return;
-  const yy = H * 0.13;
+  cx.fillStyle = 'rgba(4,7,12,' + a.toFixed(3) + ')'; cx.fillRect(0, 0, W, H);
+  if (S.overT < 0.15) return;
+  const yy = Math.max(safeTop + 4, Math.round(H * 0.11));
+  const drop = (1 - easeOutBack(clamp((S.overT - 0.15) / 0.4, 0, 1))) * 80;
+  const showBig = clamp((S.overT - 0.3) / 0.25, 0, 1);
   if (S.overWhy === 'EATEN') {
-    drawText('EATEN', W / 2, yy, { sc: 4, col: MG, align: 'c', out: '#05070c' });
+    drawText('EATEN', W / 2, yy - drop, { sc: 4, col: MG, align: 'c', out: '#05070c' });
     drawText('THE OCEAN ALWAYS WINS', W / 2, yy + 34, { sc: 1, col: '#7ab8d8', align: 'c' });
-    dLit(sprJaw, W / 2 - 33, yy + 44, 66, 60);
+    cx.globalAlpha = showBig;
+    dLit(sprJaw, W / 2 - 33, yy + 44 + Math.round((1 - showBig) * 12), 66, 60);
+    cx.globalAlpha = 1;
   } else if (S.overWhy === 'BLOWN UP') {
-    drawText('BOOM', W / 2, yy, { sc: 4, col: OR, align: 'c', out: '#05070c' });
+    drawText('BOOM', W / 2, yy - drop, { sc: 4, col: OR, align: 'c', out: '#05070c' });
     drawText('THE RAIDER GOT YOU', W / 2, yy + 34, { sc: 1, col: '#7ab8d8', align: 'c' });
+    cx.globalAlpha = showBig;
     cx.save(); cx.translate(W / 2, yy + 74); cx.scale(2.2, 2.2);
     dLit(sprRaider, -7, -13); cx.restore();
+    cx.globalAlpha = 1;
   }
-  const sy = yy + 112;
-  const row = (label, val, col, i) => {
-    drawText(label, W / 2 - 52, sy + i * 14, { sc: 1, col: '#7ab8d8' });
-    drawText(val, W / 2 + 56, sy + i * 14, { sc: 1, col: col || FW, align: 'r' });
-  };
-  row('SCORE', fmt(S.score), FW, 0);
-  row('TIME', mmss(S.runT), FW, 1);
-  row('DISTANCE', fmt(Math.round(S.dist / 10)) + 'M', FW, 2);
-  row('RINGS', S.ringsTotal, YL, 3);
-  row('FEEDINGS', S.fedBanks, CY, 4);
-  row('REACHED', 'LV ' + (curLevel().idx + 1) + '/' + MAX_LEVEL, YL, 5);
-  row('ZONE', curLevel().name + ' ' + curLevel().act_, AG, 6);
-  if (S.stars) row('STARS', String(S.stars), YL, 8);
-  if (S.bestTrickName) row('BEST TRICK', S.bestTrickName, MG, 7);
-  if (S.newHi) drawText('NEW BEST!', W / 2, sy + 122, { sc: 2, col: YL, align: 'c', out: '#05070c', wave: 1 });
-  else drawText('BEST ' + fmt(S.hi), W / 2, sy + 122, { sc: 1, col: YL, align: 'c' });
+  // Rows run edge to edge now. On the old narrow column a long zone or trick name ran
+  // back over its own label.
+  const sy = yy + 112, step = 13, rows = overRows();
+  rows.forEach((r, i) => {
+    const age = S.overT - (OVER_ROWS_AT + i * OVER_ROW_STEP);
+    if (age < 0) return;
+    const off = Math.round((1 - clamp(age / 0.12, 0, 1)) * 14);
+    const val = i === 0 ? fmt(Math.round(S.overScore)) : r[1];
+    drawText(r[0], 16 - off, sy + i * step, { sc: 1, col: '#7ab8d8' });
+    drawText(val, W - 16 + off, sy + i * step, { sc: 1, col: r[2], align: 'r' });
+  });
+  const endY = sy + rows.length * step + 4;
+  const allIn = S.overT - (OVER_ROWS_AT + rows.length * OVER_ROW_STEP);
+  if (allIn > 0) {
+    if (S.newHi) drawText('NEW BEST!', W / 2, endY, { sc: allIn < 0.1 ? 3 : 2, col: YL, align: 'c', out: '#05070c', wave: 1 });
+    else drawText('BEST ' + fmt(S.hi), W / 2, endY, { sc: 1, col: YL, align: 'c' });
+  }
   if (S.overT > 0.8 && Math.floor(T * 1.8) % 2 === 0)
-    drawText('TAP TO RIDE AGAIN', W / 2, H * 0.83, { sc: 2, col: CY, align: 'c', out: '#05070c' });
+    drawText('TAP TO RIDE AGAIN', W / 2, Math.max(endY + 22, H * 0.83), { sc: 2, col: CY, align: 'c', out: '#05070c' });
 }
 
 // ---------- main loop ----------
 // offline play once installed to the home screen (no-ops where unavailable)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  // A new build used to wait for a second launch: the cached copy always opened first.
+  // It now swaps in the next time the title is showing, and never pulls a run out from
+  // under anyone. (The very first install also fires this, with nothing new to show.)
+  let hadSW = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) updateWaiting = true; hadSW = true; });
 }
 
 let last = performance.now();
+let updateWaiting = false;
 function loop(now) {
   requestAnimationFrame(loop);
+  if (updateWaiting && S.state === 'title' && !TRANS) { updateWaiting = false; location.reload(); return; }
   let frame = (now - last) / 1000;
   last = now;
   if (frame > 0.25) frame = 0.25; // cap catch-up after long stalls
@@ -8868,8 +9401,21 @@ function loop(now) {
     update(step);
     acc -= step;
   }
-  if (AU.ready && AU.on && (S.state === 'play')) musicTick();
+  if (AU.ready && AU.on && (S.state === 'play' || (S.state === 'over' && S.overT > 1.6))) musicTick();
+  // the pause screen is a still: a third of the frames keeps the phone cool
+  if (S.state === 'pause' && S.resumeT <= 0 && S.pauseT > 0.3 && !TRANS && (loopN++ % 3)) return;
   draw();
+  if (PREBAKE.i < PREBAKE.imgs.length * LIGHT_N) {
+    // shade one sprite angle per frame, from the title on, so the first time something
+    // turns to a new angle mid-run it doesn't cost a burst of them at once
+    const n = PREBAKE.i++;
+    lit(PREBAKE.imgs[Math.floor(n / LIGHT_N)], LIGHT_A0 + (n % LIGHT_N) * TAU / LIGHT_N);
+  }
 }
+let loopN = 0;
+const PREBAKE = { i: 0, imgs: [sprSki, sprSkiBelly, sprSkiNac, sprSkiSuper, sprSkiTuck, sprSkiOneHand, sprFin, sprJaw,
+  sprRaider, sprGator, sprGatorLurk, sprCrate, sprBuoy, sprBoatBig, sprSkiBoat, sprSailBig, sprBarra, sprBarraSide,
+  sprDolphinBig, sprLog, sprHeli, sprCP, sprPink, sprWreck, sprPlaneA, sprPlaneB, sprPolice, sprMilitary,
+  sprLeapBig, sprLeapScar, sprGape, sprJawShut, ...NPC_SKINS, ...MAW_F, ...MAW_S, ...ROLL_F, ...ROLL_S] };
 requestAnimationFrame(loop);
 </script>
