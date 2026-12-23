@@ -10,7 +10,7 @@ import type { Game, Run } from './types';
 export const curLevel = (g: Game): Level => level(g.run.laps);
 
 /** Points for lap number `n` (1 = the first). */
-export const lapBonus = (n: number): number => 10000 + (n - 1) * 2500;
+const lapBonus = (n: number): number => 10000 + (n - 1) * 2500;
 
 /** The eighth flag: a lap is a level. */
 export function completeLap(g: Game): void {

@@ -2,7 +2,7 @@ import { AG, CY, FW, MG, OR, YL } from '../core/palette';
 import { TAU, clamp, fmt, follow, lerp } from '../core/math';
 import { banner, buzz, noise, part, pop, sfx, shake, shockwave, splashCrown, spray } from './fx';
 import { GRAVITY, TRICKS, clearTricks, hangTime, stepTricks } from './tricks';
-import { hopOff } from './grind';
+import { fallOff, hopOff } from './grind';
 import { sharkOnBoost, sharkOnTricks, sharkOnWipeout } from './shark';
 import type { Game, Rider } from './types';
 
@@ -22,10 +22,13 @@ const down = (v: number, dt: number): number => (v > 0 ? Math.max(0, v - dt) : v
 
 /* ---------- what the player can do ---------- */
 
+/** Not on the menus, and not once the jaws have you. */
+const inControl = (g: Game): boolean => g.mode === 'play' && g.shark.st !== 'eat';
+
 export function hop(g: Game): void {
   const r = g.rider;
-  if (g.mode === 'play' && hopOff(g)) return;
-  if (r.air || r.wipeT > 0 || g.mode !== 'play') return;
+  if (!inControl(g) || hopOff(g)) return;
+  if (r.air || r.wipeT > 0) return;
   r.stretch = 0.4;
   r.air = true; r.airT = 0; r.hgt = 0.01; r.vh = 112; r.hangDone = false;
   spray(g, r.wx, r.wy, 8, FW, 60, true);
@@ -34,7 +37,7 @@ export function hop(g: Game): void {
 
 export function boost(g: Game): void {
   const r = g.rider;
-  if (g.mode !== 'play' || r.wipeT > 0) return;
+  if (!inControl(g) || r.wipeT > 0) return;
   if (r.boostCd > 0 && r.turbo <= 0) return;
   r.boostT = 1.6;
   r.boostCd = r.turbo > 0 ? 0 : 5.5;
@@ -60,7 +63,7 @@ export function launch(g: Game, mega: boolean, label?: string): void {
 
 export function wipeout(g: Game, why = 'WIPEOUT!'): void {
   const r = g.rider;
-  if (r.grind) { r.grind.on.cd = 1.2; r.grind = null; r.air = false; r.hgt = 0; r.vh = 0; }
+  fallOff(g);
   if (r.invT > 0 || r.wipeT > 0) return;
   r.wipeT = WIPE_TIME; r.invT = 2.2;
   r.wipeDir = g.crng.sign(); r.wipeSplash = false;

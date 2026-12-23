@@ -232,7 +232,7 @@ export interface Bomb extends Pt {
 /** `slime`: riding at your shoulder with the slime. `plant`: out of sight, laying fake crates. */
 export type PinkState = 'come' | 'flyby' | 'admire' | 'slip' | 'plant' | 'slime';
 export interface Pink extends Heading {
-  spd: number; st: PinkState; t: number; passes: number;
+  spd: number; st: PinkState; t: number;
   /** Until her next heart or shout, and her next fake crate. */
   cooCd: number; plantCd: number;
   /** 0..6; decides which side she paces you on. */
@@ -446,7 +446,7 @@ export interface Game {
   mode: Mode;
   /** Clock that never stops while the game is on screen; drives blinking and bobbing. */
   t: number;
-  /** Bumped by reset(), so views can tell a new run from an old one. */
+  /** Different for every run, so views can tell a new one from an old one. */
   runId: number;
   rng: Rng;
   crng: Rng;
@@ -463,7 +463,7 @@ export interface Game {
 
   npcs: Npc[];
   beach: BeachPerson[]; gators: Gator[]; barras: Barra[];
-  cops: Cop[]; wires: Wire[]; sirenT: number; pursuitT: number;
+  cops: Cop[]; wires: Wire[]; sirenT: number;
   raider: Raider | null; raiderCd: number; bombs: Bomb[];
   pink: Pink | null; pinkCd: number; hearts: Heart[];
   crateCd: number; loot: LootReveal | null; sac: Sacrifice | null; comp: Companion | null;

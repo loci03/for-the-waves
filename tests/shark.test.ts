@@ -4,7 +4,9 @@ import { MAX_LEVEL } from '../src/core/levels';
 import { advance, startRun, step } from '../src/sim/game';
 import { boost, hop, launch, wipeout } from '../src/sim/rider';
 import { queueOffSki, queueTrick, trickForSwipe } from '../src/sim/tricks';
+import { throwBomb } from '../src/sim/raider';
 import { dread, newShark, sharkOnRing, startAttack, startCharge } from '../src/sim/shark';
+import { bite } from '../src/sim/shark/common';
 import type { ChargeMode, Game, Raider } from '../src/sim/types';
 
 const ride = (g: Game, secs: number, each?: (g: Game) => void): void => {
@@ -83,6 +85,41 @@ describe('feeding time', () => {
     expect(g.run.score).toBeGreaterThan(score + 2500);
     expect(g.run).toMatchObject({ rings: 0, cycle: 2, fedBanks: 1, quota: quota + 15 });
     expect(g.run.cycleT).toBeGreaterThan(110);
+  });
+});
+
+describe('in its jaws', () => {
+  const HANDS = ['hop', 'boost', 'trick', 'trickDone', 'grind', 'land'];
+  it('nothing you press does anything any more', () => {
+    const g = hunted(100);
+    bite(g);
+    g.cues.length = 0;
+    const score = g.run.score;
+    ride(g, 4, () => { hop(g); boost(g); queueTrick(g, 'spinR'); });
+    expect(g.over.why).toBe('EATEN');
+    expect(HANDS.filter((id) => saw(g, id))).toEqual([]);
+    expect(g.run.score - score).toBeLessThan(20);
+  });
+  it('a slide along a rail is over', () => {
+    const g = startRun({ seed: 1 }), [a, b] = g.bay.rails[0]!.pts, h = Math.atan2(b!.x - a!.x, a!.y - b!.y);
+    Object.assign(g.rider, { wx: a!.x, wy: a!.y, h, spd: 200, velx: Math.sin(h) * 200, vely: -Math.cos(h) * 200, air: true, hgt: 12 });
+    ride(g, 0.2);
+    expect(g.rider.grind).not.toBeNull();
+    startAttack(g, 'FEEDING TIME', '');
+    bite(g);
+    g.cues.length = 0;
+    ride(g, 1);
+    expect(g.shark.st).toBe('eat');
+    expect(saw(g, 'grind')).toBe(0);
+  });
+  it('a bomb cannot kill you a second time', () => {
+    const g = hunted(100);
+    bite(g);
+    throwBomb(g, g.rider.wx, g.rider.wy, g.rider.wx, g.rider.wy);
+    Object.assign(g.bombs[0]!, { st: 'fuse', t: 1.1 });
+    ride(g, 4);
+    expect(g.bombs).toHaveLength(0);
+    expect(g.over.why).toBe('EATEN');
   });
 });
 

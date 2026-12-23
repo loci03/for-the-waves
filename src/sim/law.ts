@@ -15,7 +15,7 @@ const BLUE = '#39b6ff', RED = '#ff2436';
 /* ---------- complaints ---------- */
 
 /** Somebody saw that. Ten of these and the harbour patrol comes out. */
-export function addHeat(g: Game, _wx: number, _wy: number): void {
+export function addHeat(g: Game): void {
   if (g.cops.length || g.mode !== 'play') return;
   g.run.heat++;
   if (g.run.heat === HEAT_LIMIT - 3) banner(g, 'PEOPLE ARE COMPLAINING', OR, 1.6, 'EASE OFF OR THEY COME');
@@ -36,7 +36,6 @@ export function startPursuit(g: Game): void {
     banner(g, 'HARBOUR PATROL', BLUE, 2.4, 'LOSE THEM AND EARN A STAR');
   }
   g.run.heat = 0;
-  g.pursuitT = 0;
   sfx(g, 'siren');
   sfx(g, 'hail');
 }
@@ -80,7 +79,6 @@ type Fate = 'on' | 'out' | 'caught';
 
 export function stepCops(g: Game, dt: number): void {
   if (!g.cops.length) return;
-  g.pursuitT += dt;
   g.sirenT -= dt;
   if (g.sirenT <= 0) { g.sirenT = 0.9; sfx(g, 'siren'); }
   for (let i = g.cops.length - 1; i >= 0; i--) {

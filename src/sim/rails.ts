@@ -3,7 +3,6 @@ import { sfx } from './fx';
 import { finishGrind, linedUp, rideGrind, seat, startGrind } from './grind';
 import type { Game, Grind, Rail } from './types';
 
-export { hopOff } from './grind';
 export { seedRails } from './railmap';
 
 /* Teal pipes on posts. Come down on one from the air and it carries you round its bends to the far end. */

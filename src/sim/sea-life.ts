@@ -63,7 +63,7 @@ function stepSwimmer(g: Game, s: Swimmer, dt: number): void {
       s.said = true;
       pop(g, 'HEY!', s.wx, s.wy, OR, 1);
       shout(g, 0.13, true);
-      addHeat(g, s.wx, s.wy);
+      addHeat(g);
     }
     if (c.chance(dt * 9 * s.panic)) {
       part(g, s.wx + c.rnd(-3, 3), s.wy + c.rnd(-3, 3), c.rnd(-16, 16), c.rnd(-16, 16), 0, 16, 80, 0.35, '#9fc8d8', 1);

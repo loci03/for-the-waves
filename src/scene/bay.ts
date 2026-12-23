@@ -1,4 +1,4 @@
-import { FW, OR, YL } from '../core/palette';
+import { FW, INK, OR, YL } from '../core/palette';
 import { TAU, clamp, hypot2, lerp } from '../core/math';
 import {
   FLAG_F, GULL_F, KLP_F, SKIER_ROWS, sprBoatBig, sprBuoy, sprCP, sprKicker, sprLH, sprLog, sprMega, sprPalm, sprPlaneA, sprPlaneB,
@@ -9,12 +9,12 @@ import type { Px } from '../gfx/px';
 import { coastR } from '../sim/land';
 import type { Boat, Buoy, Checkpoint, Game, Isle, Log, Palm, Plane, Ramp, Sail, SkiBoat, WakeSeg, Wreck } from '../sim/types';
 import { text } from '../ui/text';
+import { TREES, TREE_TALL } from './life/shore';
 import { drawRail, drawRailShadow, railReach } from './rails';
 import type { View } from './view';
 
 /* Everything in the bay that was there before you came: palms, flags, ramps, floats, wrecks, boats and rails. */
 
-const INK = '#05070c';
 /** 0 by day, 1 in the dead of night: the clock the sky is painted by. */
 function nightOf(g: Game): number {
   const t = (g.mode === 'title' ? (g.t * 3) % 300 : g.run.t) % 600;
@@ -78,12 +78,10 @@ export function queueBay(v: View, g: Game): void {
   const next = bay.cps[g.run.cpIdx];
   if (next) v.light(next.wx, next.wy, 46, YL, 0.1 + nightOf(g) * 0.2);
 }
+/** Nothing that stands in the bay is ever drawn above the ski. */
 export function overBay(_p: Painter, _v: View, _g: Game): void {}
 
 /* ---------- islands ---------- */
-
-/** The jungle floor is drawn this much above the sand. */
-const JUNGLE = 6;
 
 function queueIsle(v: View, g: Game, isle: Isle): void {
   for (const palm of isle.palms) {
@@ -99,9 +97,9 @@ function queueIsle(v: View, g: Game, isle: Isle): void {
     v.light(isle.wx + (bx * v.cos - by * v.sin) * way, isle.wy + (bx * v.sin + by * v.cos) * way, 36, YL, night * 0.4);
   }
 }
-const inJungle = (isle: Isle, o: Palm): boolean => hypot2(o.x, o.y) < (coastR(isle, o.x, o.y) * 0.62) ** 2;
+const inJungle = (isle: Isle, o: Palm): boolean => hypot2(o.x, o.y) < (coastR(isle, o.x, o.y) * TREES) ** 2;
 const drawJunglePalm = (p: Painter, _v: View, g: Game, palm: Palm, x: number, y: number): void =>
-  drawPalmAt(p, g, palm, x, y - JUNGLE);
+  drawPalmAt(p, g, palm, x, y - TREE_TALL);
 const drawPalm = (p: Painter, _v: View, g: Game, palm: Palm, x: number, y: number): void => drawPalmAt(p, g, palm, x, y);
 
 /** Rows of the palm sprite: the crown swings, the top of the trunk follows, the foot stays put. */
@@ -131,7 +129,7 @@ function shade(p: Painter, x: number, y: number, s: number): void {
 
 const BEAM_TURN = 0.9, BEAM_FLAT = 0.4;
 function drawLighthouse(p: Painter, _v: View, g: Game, _e: Isle, x: number, y: number): void {
-  y -= JUNGLE;
+  y -= TREE_TALL;
   p.rect(x + 1, y - 1, 9, 2, '#000', 0.24);
   p.rect(x + 4, y + 1, 9, 2, '#000', 0.24);
   p.img(sprLH, x - 4, y - sprLH.h + 1);

@@ -1,5 +1,5 @@
 import { FW, MG } from '../../core/palette';
-import { clamp } from '../../core/math';
+import { bearingOf, clamp } from '../../core/math';
 import { banner, flash, plume, sfx, shake, slowmo, splashCrown } from '../fx';
 import { endPursuit } from '../law';
 import { curLevel } from '../progress';
@@ -37,7 +37,7 @@ function startFeast(g: Game, o: Pt, kind: FeastKind): void {
   const K = g.shark, { wx, wy } = o, label = LABEL[kind];
   g.feast = {
     wx, wy, t: 0, dur: 2.6, kind, label, phase: 'rise', rise: 0, roll: -0.5, scale: 1.4, chomp: false,
-    ang: Math.atan2(wx - g.rider.wx, -(wy - g.rider.wy)) + Math.PI, // it comes up facing you
+    ang: bearingOf(wx - g.rider.wx, wy - g.rider.wy) + Math.PI, // it comes up facing you
   };
   // whatever it had planned for you is off
   K.st = 'attack';

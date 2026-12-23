@@ -70,7 +70,7 @@ export function scareBeach(g: Game, wx: number, wy: number, radius: number, hard
     if (p.scare <= 0 && g.rng.chance(0.5)) {
       shout(g, 0.09, true);
       pop(g, 'AAH!', p.wx, p.wy, OR, 1);
-      if (!hard) addHeat(g, p.wx, p.wy);
+      if (!hard) addHeat(g);
     }
     p.scare = Math.max(p.scare, hard ? 4 : 2.4);
   }

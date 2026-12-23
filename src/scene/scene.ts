@@ -55,7 +55,7 @@ export class Scene {
       drawRider(p, v, g);
       overBay(p, v, g); overLife(p, v, g); overLoot(p, v, g); overRivals(p, v, g); overShark(p, v, g);
       overFx(p, v, g);
-      overWeather(p, v, g, pal, this.calm);
+      overWeather(p, v, g, this.calm);
     });
   }
 }

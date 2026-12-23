@@ -43,7 +43,7 @@ function emergencyDrop(g: Game): void {
 const newRing = (wx: number, wy: number, kind: Partial<Ring>): Ring =>
   ({ k: 'ring', wx, wy, air: false, taken: false, rT: 0, bloom: false, temp: false, ...kind });
 
-export function collectRing(g: Game, ring: Ring): void {
+function collectRing(g: Game, ring: Ring): void {
   const run = g.run, r = g.rider, c = g.crng, { wx, wy } = ring;
   ring.taken = true;
   // they grow back faster as the quota climbs; an emergency ring never does
@@ -83,7 +83,8 @@ export function loseRings(g: Game, n: number, wx: number, wy: number): void {
   const run = g.run, c = g.crng, lost = Math.min(n, run.rings);
   run.rings -= lost;
   if (run.rings < run.quota) run.meterFull = false;
-  run.cycleT = Math.max(4, run.cycleT - 6);
+  // the cut never leaves less than four seconds, and never gives any back
+  run.cycleT = Math.min(run.cycleT, Math.max(4, run.cycleT - 6));
   sfx(g, 'loseRing');
   if (lost > 0) pop(g, '-' + lost + ' RINGS', wx, wy, MG, 2);
   else pop(g, 'NOTHING LEFT TO LOSE', wx, wy, MG, 1);

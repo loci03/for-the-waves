@@ -103,6 +103,9 @@ describe('rings', () => {
     g.run.cycleT = 5;
     loseRings(g, 5, 0, 0);
     expect(g.run.cycleT, 'never quite now').toBe(4);
+    g.run.cycleT = 2;
+    loseRings(g, 5, 0, 0);
+    expect(g.run.cycleT, 'and never later').toBe(2);
   });
   it('turn up ahead of you when you are hunted with nothing around, and go when it does', () => {
     const g = empty();
@@ -274,6 +277,15 @@ describe('the hunters', () => {
     ride(g, 6, stay(0, 400));
     expect(a.st).toBe('bask');
     expect([a.wx, a.wy]).toEqual([150, 0]);
+  });
+  it('a gator finds its way home from any side', () => {
+    const g = empty();
+    for (let i = 0; i < 24; i++) {
+      const a = gatorAt(g, 3000, 0);
+      Object.assign(a, { st: 'return', wx: 3000 + 8 + i * 4, h: i, cd: 99 });
+      ride(g, 9, stay());
+      expect(a.st, `from ${8 + i * 4} away, heading ${i}`).toBe('bask');
+    }
   });
   it('a gator can be jumped', () => {
     const g = empty();

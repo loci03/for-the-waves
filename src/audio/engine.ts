@@ -18,8 +18,10 @@ const FULL_MUSIC = 0.5;
 const DUCK: Partial<Record<SfxId, number>> = { boom: 0.35, roar: 0.45, chomp: 0.5 };
 /** Every change is an event on the audio thread, so a dial moves 20 times a second at most. */
 const DIAL_GAP = 0.05;
-/** Frames in a row that the clock may stand still before we call it stuck. */
+/** Frames in a row that the clock may stand still, or the sound may refuse to start, before we call it stuck. */
 const STUCK = 60;
+/** Sounds wait this many frames for the audio to wake up. Any later they are old news, and would all go off at once. */
+const FRESH = 30;
 
 /** An audio parameter steered from the frame loop: it only hears about changes worth hearing. */
 class Dial {
@@ -110,13 +112,16 @@ export class GameAudio {
   private waking = false;
   private clock = -1;
   private still = 0;
+  /** Frames for which the context has not been running, and how many of them we put up with before we take a new one. */
+  private silent = 0;
+  private patience = STUCK;
 
   constructor(storageOn: boolean) { this.sound = storageOn; }
 
   /** Call from every touch and key press: only a user gesture may start sound, or bring it back after a phone call. */
   unlock(): void {
     this.away = false;
-    if (!this.rig || this.rig.ctx.state === 'closed') this.open();
+    if (!this.rig || this.rig.ctx.state === 'closed' || this.silent > this.patience) this.open();
     this.wake();
   }
 
@@ -127,7 +132,7 @@ export class GameAudio {
   }
   resume(): void {
     this.away = false;
-    if (this.sound) this.wake();
+    this.wake();
   }
 
   get on(): boolean { return this.sound; }
@@ -147,7 +152,7 @@ export class GameAudio {
       this.mixNow.song = song;
       return;
     }
-    if (cue.k === 'buzz' || !this.sound || (rig.ctx.state !== 'running' && !this.waking)) return;
+    if (cue.k === 'buzz' || !this.sound || (rig.ctx.state !== 'running' && !(this.waking && this.silent < FRESH))) return;
     const now = rig.ctx.currentTime, kit = new Kit(rig.voices, rig.sfx, now, song);
     if (cue.k === 'noise') kit.noise(0, cue.dur, cue.vol, cue.f0, cue.f1);
     else if (cue.k === 'tone') kit.tone(0, cue.f, cue.dur, cue.wave, cue.vol);
@@ -174,16 +179,30 @@ export class GameAudio {
   /** Call every frame, after mix(): keeps the music scheduled a little ahead. */
   tick(): void {
     const rig = this.rig;
-    if (!rig || rig.ctx.state !== 'running') return;
+    if (!rig) return;
+    if (rig.ctx.state !== 'running') { this.silent++; return; }
+    this.silent = 0;
+    this.patience = STUCK;
     const now = rig.ctx.currentTime;
     this.still = now === this.clock ? this.still + 1 : 0;
     this.clock = now;
     if (this.sound && this.mixNow.running) rig.seq.run(rig, now, this.mixNow);
   }
 
+  /**
+   * Starts afresh. After a call or a visit to another app iOS can leave a context 'interrupted' for good, with resume()
+   * never answering (WebKit bugs 273511, 276016 and 281566): only a new one brings the sound back. A call may also just
+   * be going on, so every try waits twice as long as the last.
+   */
   private open(): void {
-    const ctx = newContext();
+    const ctx = newContext(), old = this.rig?.ctx;
     if (!ctx) return;
+    if (old && old.state !== 'closed') {
+      old.onstatechange = null;
+      old.close().catch(() => {});
+      this.patience *= 2;
+    }
+    this.silent = 0;
     this.rig = buildRig(ctx, this.sound);
     // iOS takes the sound away for a call or Siri ('interrupted') and often hands it back merely 'suspended'
     ctx.onstatechange = () => {

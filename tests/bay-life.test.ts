@@ -4,7 +4,8 @@ import { buildBay } from '../src/sim/bay';
 import { createGame, startRun, step } from '../src/sim/game';
 import { coastR } from '../src/sim/land';
 import { hop } from '../src/sim/rider';
-import { hopOff, seedRails } from '../src/sim/rails';
+import { hopOff } from '../src/sim/grind';
+import { seedRails } from '../src/sim/rails';
 import type { Bay, Game, Pt, Rail } from '../src/sim/types';
 
 const DT = 1 / 120;

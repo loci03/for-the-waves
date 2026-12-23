@@ -24,11 +24,12 @@ export async function bundle({ dev = false } = {}) {
   return readFileSync(at('src/app/page.html'), 'utf8').replace('/*GAME*/', () => js);
 }
 
+/** The offline cache is named after the page in it: a new build replaces the old one, and sw.js can tell which it got. */
+export const buildId = (html) => createHash('sha256').update(html).digest('hex').slice(0, 12);
+
 async function ship() {
-  const html = await bundle();
+  const html = await bundle(), id = buildId(html);
   writeFileSync(at('index.html'), html);
-  // the offline cache is named after what is in it, so every new build replaces the old one
-  const id = createHash('sha256').update(html).digest('hex').slice(0, 12);
   writeFileSync(at('sw.js'), readFileSync(at('sw.js'), 'utf8').replace(/const CACHE = '[^']*'/, `const CACHE = 'ftw-${id}'`));
   console.log(`index.html ${(html.length / 1024).toFixed(0)} KB, build ${id}`);
 }

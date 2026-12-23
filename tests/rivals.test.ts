@@ -101,11 +101,11 @@ describe('rivals', () => {
 describe('the harbour patrol', () => {
   it('comes out after ten complaints, with a warning at seven', () => {
     const g = openWater();
-    for (let i = 0; i < 7; i++) addHeat(g, 0, 0);
+    for (let i = 0; i < 7; i++) addHeat(g);
     expect(banners(g)).toContain('PEOPLE ARE COMPLAINING');
-    for (let i = 0; i < 2; i++) addHeat(g, 0, 0);
+    for (let i = 0; i < 2; i++) addHeat(g);
     expect(g.cops).toHaveLength(0);
-    addHeat(g, 0, 0);
+    addHeat(g);
     expect(g.cops.map((c) => c.kind)).toEqual(['police']);
   });
   it('sends worse company for every star', () => {
@@ -235,6 +235,22 @@ describe('the pink rider', () => {
     expect(banners(g)).toContain('SLIMED!');
     expect(until(g, () => g.rider.drowsy === 0, 15)).toBeGreaterThan(9);
   });
+  it('lines you up for a drive-by even if her last one was cut short', () => {
+    const g = openWater();
+    sendPinkToSlime(g);
+    Object.assign(g.pink!, { st: 'flyby', passedClose: true, hooted: true });
+    sendPinkToSlime(g);
+    Object.assign(g.pink!, { st: 'come', wx: g.rider.wx + 240, wy: g.rider.wy });
+    g.rng.chance = () => true;
+    let nearest = Infinity, passed = false;
+    until(g, () => passed && g.pink!.st !== 'flyby', 12, () => {
+      const p = g.pink!;
+      if (p.st !== 'flyby') return;
+      passed = true;
+      nearest = Math.min(nearest, Math.hypot(p.wx - g.rider.wx, p.wy - g.rider.wy));
+    });
+    expect(nearest).toBeLessThan(62);
+  });
   it('gives up if you keep her off for ten seconds', () => {
     const g = openWater();
     sendPinkToSlime(g);
@@ -290,7 +306,7 @@ describe('everybody at once', () => {
         if (hand.chance(0.02)) boost(g);
         if (hand.chance(0.02)) hop(g);
         if (hand.chance(0.004)) launch(g, true);
-        if (hand.chance(0.02)) addHeat(g, 0, 0);
+        if (hand.chance(0.02)) addHeat(g);
         if (Math.hypot(g.rider.wx, g.rider.wy) > 2300) g.rider.h = Math.atan2(-g.rider.wx, g.rider.wy);
         if (g.cops.length) pursuits++;
         step(g, 1 / 30); // coarse steps: harsher than the real thing, and four times as quick

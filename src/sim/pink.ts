@@ -19,7 +19,7 @@ const COOS = ['HI THERE!', 'NICE ONE!', 'SO COOL!', 'DO IT AGAIN!', 'WOW!', 'MY 
 function newPink(g: Game, dist: number, spd: number, plantCd: number): Pink {
   const r = g.rng, a = r.angle();
   return {
-    wx: g.rider.wx + Math.sin(a) * dist, wy: g.rider.wy - Math.cos(a) * dist, h: a + Math.PI, spd, st: 'come', t: 0, passes: 0,
+    wx: g.rider.wx + Math.sin(a) * dist, wy: g.rider.wy - Math.cos(a) * dist, h: a + Math.PI, spd, st: 'come', t: 0,
     cooCd: 0, plantCd, bob: r.rnd(6), passedClose: false, hooted: false, slimeT: 0, dose: 0,
   };
 }
@@ -56,7 +56,10 @@ function waitForPink(g: Game, dt: number): void {
   shout(g, 0.1, true);
 }
 
-function begin(p: Pink, st: Pink['st']): void { p.st = st; p.t = 0; }
+function begin(p: Pink, st: Pink['st']): void {
+  p.st = st; p.t = 0;
+  p.passedClose = false; p.hooted = false;
+}
 
 function scheme(g: Game, p: Pink, toYou: number, d: number, dt: number): void {
   const r = g.rng;
@@ -102,10 +105,7 @@ function driveBy(g: Game, p: Pink, toYou: number, d: number, dt: number): void {
     pop(g, g.crng.pick(COOS), p.wx, p.wy, PINK, 2);
     sfx(g, 'passBy', 0.1, 170, 1, true);
   }
-  if ((p.passedClose && d > 200) || p.t > 6) {
-    begin(p, 'slip');
-    p.hooted = false; p.passedClose = false; p.passes++;
-  }
+  if ((p.passedClose && d > 200) || p.t > 6) begin(p, 'slip');
 }
 
 /** Paces you, throwing hearts. She loves an audience, and tricks get her going. */
@@ -163,7 +163,6 @@ function slimeRider(g: Game, p: Pink, toYou: number, d: number, dt: number): voi
   }
 }
 
-
 const PINK_WRECK: Wreckage = {
   crown: 26, pow: 150, plume: 20, chips: 16, spread: 10, push: 90, z: 16, rise: 70, life: 0.8, col: PINK, paint: 1, chunky: 1,
 };
@@ -179,8 +178,8 @@ function takeDownPink(g: Game, p: Pink): void {
   banner(g, 'TOOK HER MK3!', PINK, 2, LOAN + ' SECONDS  +' + fmt(pts));
   pop(g, g.crng.pick(['RUDE!', 'MY HAIR!', 'I LIKED YOU!']), p.wx, p.wy, MG, 2);
   wreckage(g, p.wx, p.wy, PINK_WRECK);
-  addHeat(g, p.wx, p.wy);
-  addHeat(g, p.wx, p.wy);
+  addHeat(g);
+  addHeat(g);
   sfx(g, 'bump');
   shout(g, 0.14, true);
   g.pink = null;

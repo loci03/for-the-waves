@@ -1,3 +1,4 @@
+import { bearingOf } from '../../core/math';
 import { OR } from '../../core/palette';
 import { pop, sfx } from '../fx';
 import { scareBeach } from '../wild';
@@ -35,7 +36,7 @@ export function spreadTerror(g: Game, dt: number): void {
   for (const u of g.gulls) {
     if (u.spook > 0 || !near(u, 210)) continue;
     u.spook = 1.8;
-    u.dir = Math.atan2(u.wx - wx, -(u.wy - wy));
+    u.dir = bearingOf(u.wx - wx, u.wy - wy);
     if (g.crng.chance(0.5)) sfx(g, 'gull');
   }
 }

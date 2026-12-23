@@ -1,6 +1,7 @@
 import { CY, FW, MG, YL } from '../core/palette';
 import type { Game } from '../sim/types';
 import type { Kit } from './kit';
+import { wrap } from './text';
 
 /* Teaching the controls: what app/input.ts really does, in as few words as the classic used. */
 
@@ -18,10 +19,17 @@ export const HOW_TO: readonly HowTo[] = [
   { s: 'GRIND THE RAILS - TAP TO HOP OFF', col: YL },
 ];
 const PAGE_SECS = 4.5;
-/** The `rows` lines that are up right now, and which page that is. */
-export function page(t: number, rows: number): { lines: readonly HowTo[]; at: number; of: number } {
-  const of = Math.ceil(HOW_TO.length / rows), at = Math.floor(t / PAGE_SECS) % of;
-  return { lines: HOW_TO.slice(at * rows, (at + 1) * rows), at, of };
+/** The lines that are up right now where there is room for `rows` of them, and which page that is. */
+export function page(k: Kit, rows: number): { lines: readonly HowTo[]; at: number; of: number } {
+  const pages: HowTo[][] = [[]];
+  for (const { s, col } of HOW_TO) {
+    // on a narrow phone the longest ones take two lines, which stay together
+    const lines = wrap(s, k.u, k.L.clear.w - 8).map((ln) => ({ s: ln, col }));
+    if (pages[pages.length - 1]!.length + lines.length > rows) pages.push([]);
+    pages[pages.length - 1]!.push(...lines);
+  }
+  const at = Math.floor(k.t / PAGE_SECS) % pages.length;
+  return { lines: pages[at]!, at, of: pages.length };
 }
 /** One mark per page, so that nobody misses that there is another. */
 export function pips(k: Kit, cx: number, y: number, at: number, of: number): void {

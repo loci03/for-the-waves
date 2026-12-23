@@ -98,7 +98,9 @@ function leaveOff(a: Gator, cd: number): void {
   a.st = 'return'; a.cd = cd; a.prey = null;
 }
 function goHome(a: Gator, dt: number): void {
-  turnTo(a, bearingOf(a.hx - a.wx, a.hy - a.wy), 2, dt);
+  const d = Math.hypot(a.wx - a.hx, a.wy - a.hy);
+  // it turns tighter the nearer it is, or a home inside its turning circle would keep it swimming round for ever
+  turnTo(a, bearingOf(a.hx - a.wx, a.hy - a.wy), Math.max(2, 280 / d), dt);
   rideOn(a, 70, dt);
   if (hypot2(a.wx - a.hx, a.wy - a.hy) >= 6 * 6) return;
   a.st = 'bask'; a.wx = a.hx; a.wy = a.hy;

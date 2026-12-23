@@ -174,8 +174,8 @@ function takeDownRaider(g: Game, R: Raider): void {
   shout(g, 0.15, true);
   buzz(g, [50, 60, 110]);
   // the harbour hears about that one too
-  addHeat(g, R.wx, R.wy);
-  addHeat(g, R.wx, R.wy);
+  addHeat(g);
+  addHeat(g);
   sendOff(g, 1.1, 1.6);
 }
 
@@ -234,7 +234,8 @@ function explode(g: Game, b: Bomb): void {
   for (const cop of g.cops) {
     if (cop.kind !== 'heli' && Math.hypot(cop.wx - b.wx, cop.wy - b.wy) < BLAST_R * 0.8) cop.st = 'search';
   }
-  if (Math.hypot(g.rider.wx - b.wx, g.rider.wy - b.wy) < BLAST_R && g.mode === 'play') {
+  // a rider already in the shark's jaws has met his end
+  if (Math.hypot(g.rider.wx - b.wx, g.rider.wy - b.wy) < BLAST_R && g.mode === 'play' && g.shark.st !== 'eat') {
     slowmo(g, 0.8);
     endRun(g, 'BLOWN UP');
   }

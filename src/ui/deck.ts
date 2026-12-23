@@ -68,9 +68,9 @@ function book(k: Kit, a: Rect): void {
   const x1 = a.x + half + GAP, w1 = right(a) - x1, heat = 34;
   heatPanel(k, { x: x1, y: y0, w: w1, h: heat });
   perkPanel(k, { x: x1, y: y0 + heat + GAP, w: w1, h: dials - heat - GAP });
-  const b = (half - GAP) / 2;
+  const b = Math.floor((half - GAP) / 2);
   pauseButton(k, { x: a.x, y: y1, w: b, h: foot });
-  soundButton(k, { x: a.x + b + GAP, y: y1, w: b, h: foot });
+  soundButton(k, { x: a.x + b + GAP, y: y1, w: half - b - GAP, h: foot });
   turbo(k, { x: x1, y: y1, w: w1, h: foot });
 }
 

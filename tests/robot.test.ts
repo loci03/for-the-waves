@@ -85,10 +85,9 @@ describe('the same seed is the same run', () => {
     expect(all(b) === all(a)).toBe(true);
   });
   it('does not care how often the screen refreshes', () => {
-    // up to the first slow motion, which runs out by the frame
     const at = (hz: number): string[] => {
       const g = start(6, 5), seen: string[] = [];
-      for (let i = 0; i < 30 * hz && g.fx.slow === 0; i++) {
+      for (let i = 0; i < 30 * hz; i++) {
         g.in.steer = Math.sin(Math.floor((i * 30) / hz) * 0.05) * 0.5;
         advance(g, 1 / hz);
         g.cues.length = 0;
@@ -96,10 +95,10 @@ describe('the same seed is the same run', () => {
       }
       return seen;
     };
-    const slow = at(30), n = slow.length;
-    expect(n).toBeGreaterThan(3);
-    expect(at(60).slice(0, n).every((s, i) => s === slow[i])).toBe(true);
-    expect(at(120).slice(0, n).every((s, i) => s === slow[i])).toBe(true);
+    const slow = at(30);
+    expect(slow).toHaveLength(30);
+    expect(at(60).every((s, i) => s === slow[i])).toBe(true);
+    expect(at(120).every((s, i) => s === slow[i])).toBe(true);
   });
   it('is not touched by another game on the table', () => {
     const alone = play('rammer', 17, 7, 20, steady(60))[0];

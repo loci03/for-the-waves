@@ -1,4 +1,4 @@
-import { CY, FW, type Pal } from '../core/palette';
+import { CY, FW, INK, type Pal } from '../core/palette';
 import { TAU, clamp } from '../core/math';
 import type { Painter } from '../gfx/painter';
 import type { Game, Plume, Pop, Shockwave } from '../sim/types';
@@ -78,7 +78,6 @@ function drawPlume(p: Painter, v: View, pl: Plume): void {
 
 /* ---------- words ---------- */
 
-const INK = '#05070c';
 /** Clear of the frame, and of the gauges in the sky. */
 const MARGIN = 4;
 /** Where the words drawn so far went: x, y, width and height of each. */

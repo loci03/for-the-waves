@@ -1,9 +1,10 @@
 import { CY, FW, MG, OR } from '../core/palette';
-import { bearingOf, clamp, follow, hypot2, wrapPi } from '../core/math';
+import { bearingOf, clamp, follow, hypot2 } from '../core/math';
 import { banner, part, pop, sfx } from './fx';
-import { boardOrSmash, keepInBay, keepOffLand, sail, trailWake, type HullShape } from './hull';
+import { boardOrSmash, keepInBay, keepOffLand, trailWake, type HullShape } from './hull';
 import { landAhead } from './land';
 import { addHeat } from './law';
+import { rideOn, turnTo } from './npc';
 import { wipeout } from './rider';
 import type { Game, SkiBoat } from './types';
 
@@ -22,7 +23,7 @@ export function stepTowBoat(g: Game, e: SkiBoat, dt: number): void {
   if (e.hop > 0) e.hop -= dt;
   if (e.down <= 0) {
     keepOffLand(g, e, dt, 1.9, 90);
-    sail(e, 108, dt);
+    rideOn(e, 108, dt);
     keepInBay(g, e, 2250, 0.3);
   } else pickUp(g, e, dt);
   // cut loose, he stays where he fell until the boat has come back for him
@@ -47,9 +48,9 @@ function pickUp(g: Game, e: SkiBoat, dt: number): void {
     }
     const back = bearingOf(e.skx - e.wx, e.sky - e.wy);
     if (!landAhead(g, e.wx + Math.sin(back) * 90, e.wy - Math.cos(back) * 90, 40)) {
-      e.h += clamp(wrapPi(back - e.h), -1.5 * dt, 1.5 * dt);
+      turnTo(e, back, 1.5, dt);
     }
-    sail(e, 70, dt);
+    rideOn(e, 70, dt);
     if (c.chance(dt * 3)) {
       part(g, e.skx + c.rnd(-5, 5), e.sky + c.rnd(-5, 5), c.rnd(-14, 14), c.rnd(-14, 14), 0, 12, 90, 0.4, FW, 1);
     }
@@ -135,5 +136,5 @@ function cutLine(g: Game, e: SkiBoat): void {
 }
 function dump(g: Game, e: SkiBoat, secs: number): void {
   e.down = secs; e.cut = true; e.hop = 0; e.air = 0;
-  addHeat(g, e.skx, e.sky);
+  addHeat(g);
 }

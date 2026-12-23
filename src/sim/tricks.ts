@@ -43,7 +43,7 @@ const SPINS = [
 const isSpin = (t: TrickId): boolean => t === 'spinL' || t === 'spinR';
 
 /** Swipe up and hold. They take turns, so a session shows you all four. */
-export const OFF_SKI: readonly TrickId[] = ['skydive', 'cancan', 'heel', 'nothing'];
+const OFF_SKI: readonly TrickId[] = ['skydive', 'cancan', 'heel', 'nothing'];
 const isOffSki = (t: TrickId): boolean => OFF_SKI.includes(t);
 /** Points for each second spent off the ski, on top of the trick itself. */
 const HANG_PAY = 1500;
@@ -72,7 +72,7 @@ export function trickForSwipe(dx: number, dy: number, mag: number, held: boolean
 }
 
 /** Seconds until the ski touches down. */
-export function airLeft(g: Game): number {
+function airLeft(g: Game): number {
   const { vh, hgt } = g.rider;
   return (vh + Math.sqrt(Math.max(0, vh * vh + 2 * GRAVITY * hgt))) / GRAVITY;
 }
@@ -80,7 +80,7 @@ export function airLeft(g: Game): number {
 /** Queues the first trick of the list that fits. Returns what was picked, if anything. */
 export function queueTrick(g: Game, wish: TrickId | readonly TrickId[]): TrickId | null {
   const r = g.rider;
-  if (!r.air || r.wipeT > 0 || r.grind) return null;
+  if (!r.air || r.wipeT > 0 || r.grind || g.shark.st === 'eat') return null;
   let room = airLeft(g);
   if (r.trick) room -= Math.max(0, r.trick.dur - r.trick.t);
   for (const q of r.trickQ) room -= TRICKS[q].dur;
@@ -126,7 +126,9 @@ export function stepTricks(g: Game, dt: number): void {
 function stepOffSki(g: Game, tr: ActiveTrick, dt: number): number {
   const half = tr.dur / 2;
   if (!tr.back && tr.t >= half) {
-    const mustReturn = airLeft(g) <= half + 0.06;
+    // whatever was flicked in the meantime still has to fit in after it
+    const queued = g.rider.trickQ.reduce((secs, q) => secs + TRICKS[q].dur, 0);
+    const mustReturn = airLeft(g) <= half + queued + 0.06;
     if (g.in.hold && !mustReturn) { tr.held += dt; tr.t = half; return 0.5; }
     tr.back = true;
   }

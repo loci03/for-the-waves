@@ -145,7 +145,7 @@ function openFake(g: Game, crate: Crate): void {
     g.hearts.push({ wx, wy, t: 0, dur: 1.6, vx: c.rnd(-50, 50), vy: c.rnd(-50, 50), big: false, ph: c.rnd(6) });
   }
   shout(g, 0.12, true);
-  addHeat(g, wx, wy);
+  addHeat(g);
 }
 /** On top of the fourteen rings, every fake has one of these in it. */
 const NASTIES: readonly ((g: Game, crate: Crate) => void)[] = [

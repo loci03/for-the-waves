@@ -103,6 +103,7 @@ class FakeContext {
     this.become('running');
   }
   async suspend(): Promise<void> { this.become('suspended'); }
+  async close(): Promise<void> { this.become('closed'); }
   become(state: string): void {
     if (state === this.state) return;
     this.state = state;
@@ -409,6 +410,38 @@ describe('on a phone', () => {
     await Promise.resolve();
     expect(r.ctx.resumes).toBe(before + 1);
     expect(r.ctx.state).toBe('running');
+  });
+  it('takes a new context when iOS never gives the old one back, but not over and over', async () => {
+    const r = await rig(), wait = (n: number): void => { for (let i = 0; i < n; i++) r.audio.tick(); };
+    let made = 0;
+    class Stuck extends FakeContext {
+      constructor() { super(); made++; }
+      override resume(): Promise<void> { return new Promise(() => {}); }
+    }
+    vi.stubGlobal('AudioContext', Stuck);
+    r.ctx.resume = () => new Promise(() => {});
+    r.ctx.become('interrupted');
+    wait(30); r.audio.unlock();
+    expect(FakeContext.last, 'it gets a moment to come back by itself').toBe(r.ctx);
+    for (let i = 0; i < 60; i++) { wait(60); r.audio.unlock(); }
+    expect(r.ctx.state).toBe('closed');
+    expect(made, 'a long call').toBeGreaterThan(1);
+    expect(made).toBeLessThan(7);
+    vi.stubGlobal('AudioContext', FakeContext);
+    wait(60 * 60); r.audio.unlock();
+    await Promise.resolve();
+    frames({ ...r, ctx: FakeContext.last }, 1, mixOf());
+    expect(FakeContext.last.started.length, 'music again').toBeGreaterThan(10);
+  });
+  it('does not save up the sounds of a ride for when the first finger is lifted', async () => {
+    vi.stubGlobal('AudioContext', class extends FakeContext { override resume(): Promise<void> { return new Promise(() => {}); } });
+    const audio = new GameAudio(true);
+    audio.unlock();
+    audio.play(sfx('cp'), 0);
+    const first = FakeContext.last.started.length;
+    expect(first, 'the very first one may wait for the sound to come on').toBeGreaterThan(0);
+    for (let i = 0; i < 600; i++) { audio.tick(); if (i % 60 === 40) audio.play(sfx('hop'), 0); }
+    expect(FakeContext.last.started.length).toBe(first);
   });
   it('works on an old Safari, and without any Web Audio at all', async () => {
     vi.stubGlobal('AudioContext', undefined);

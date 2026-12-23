@@ -169,7 +169,7 @@ export class Painter {
     this.frame = null;
     this.backFbo = gl.createFramebuffer()!;
     this.back = null; this.backW = 0;
-    this.atlas = new Atlas(gl);
+    this.atlas = new Atlas(gl, () => this.submit());
     this.white = { x: this.atlas.white.x + 1, y: this.atlas.white.y + 1 };
     this.n = this.nRuns = 0;
   }

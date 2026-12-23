@@ -105,6 +105,7 @@ function wait(): void {
   pauseGame(g);
   g.pause.resume = 0;
   waitThen = wash.busy;
+  keepRecords();
 }
 window.__ftwPause = wait;
 
@@ -167,7 +168,7 @@ const input = new Input(canvas, {
 });
 
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { wait(); keepRecords(); audio.suspend(); } else audio.resume();
+  if (document.hidden) { wait(); audio.suspend(); } else audio.resume();
 });
 addEventListener('pagehide', keepRecords);
 

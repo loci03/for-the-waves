@@ -2,7 +2,8 @@ import { CY } from '../core/palette';
 import { bearingOf, clamp, hypot2 } from '../core/math';
 import { pop, sfx } from './fx';
 import { finishGrind, linedUp, rideGrind, seat, startGrind } from './grind';
-import { ahead, aside, boardOrSmash, headHome, keepInBay, keepOffLand, sail, trailWake, type HullShape } from './hull';
+import { ahead, aside, boardOrSmash, headHome, keepInBay, keepOffLand, trailWake, type HullShape } from './hull';
+import { rideOn } from './npc';
 import { stepRails } from './rails';
 import { wipeout } from './rider';
 import { TOW_WAKE_LIFE, stepTowBoat } from './towboat';
@@ -55,7 +56,7 @@ function stepSail(g: Game, e: Sail, dt: number): void {
   const r = g.rider;
   if (e.cd > 0) e.cd -= dt;
   keepOffLand(g, e, dt, 0.9, 70);
-  sail(e, 9, dt);
+  rideOn(e, 9, dt);
   keepInBay(g, e, 2250, 0);
   if (r.grind) { if (r.grind.on === e) rideDeck(g, r.grind, GUNWALE, e.h, dt); return; }
   const dx = r.wx - e.wx, dy = r.wy - e.wy;
@@ -85,7 +86,7 @@ function stepBoat(g: Game, e: Boat, dt: number): void {
   const r = g.rider;
   if (e.cd > 0) e.cd -= dt;
   if (e.rampCd > 0) e.rampCd -= dt;
-  sail(e, 95, dt);
+  rideOn(e, 95, dt);
   keepInBay(g, e, 2300, 0.4);
   for (const isle of g.bay.isles) {
     const dx = e.wx - isle.wx, dy = e.wy - isle.wy, r0 = isle.r + 90;
@@ -133,5 +134,5 @@ export function stepTitleTraffic(g: Game, dt: number): void {
 function cruise(g: Game, e: Sail | Boat | Game['bay']['skiboats'][number], spd: number, dt: number): void {
   keepOffLand(g, e, dt, 1.9, 90);
   headHome(e, 2250);
-  sail(e, spd, dt);
+  rideOn(e, spd, dt);
 }

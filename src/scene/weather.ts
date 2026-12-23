@@ -1,4 +1,4 @@
-import { CY, FW, MG, OR, YL, type Pal } from '../core/palette';
+import { CY, FW, INK, MG, OR, YL } from '../core/palette';
 import { clamp, lerp } from '../core/math';
 import type { Painter } from '../gfx/painter';
 import type { Game } from '../sim/types';
@@ -10,7 +10,7 @@ import type { View } from './view';
 /** The classic's counts were for a sea this size. Everything here is as dense on a bigger one. */
 const SEA_AREA = 270 * 388, SKY_AND_SEA = 270 * 480;
 
-export function overWeather(p: Painter, v: View, g: Game, _pal: Pal, calm: boolean): void {
+export function overWeather(p: Painter, v: View, g: Game, calm: boolean): void {
   const mix = g.fx.weatherMix, t = calm ? 0 : g.t;
   switch (g.mode === 'title' ? null : g.fx.weather) {
     case 'fog': fog(p, v, t, mix); break;
@@ -124,6 +124,6 @@ function drowsy(p: Painter, v: View, g: Game, calm: boolean): void {
     p.rect(0, Math.round(y), v.w, 2, '#9fe8b4', 0.22 * q);
   }
   if (calm || Math.floor(g.t * 2) % 2 === 0) {
-    text(p, 'DROWSY  ' + Math.ceil(g.rider.drowsy) + 'S', v.px, v.hor + 26, { col: '#9fe8b4', align: 'c', out: '#05070c' });
+    text(p, 'DROWSY  ' + Math.ceil(g.rider.drowsy) + 'S', v.px, v.hor + 26, { col: '#9fe8b4', align: 'c', out: INK });
   }
 }

@@ -45,6 +45,14 @@ export function seat(g: Game, gr: Grind, x: number, y: number): void {
   g.rider.wy = y + gr.oy;
 }
 
+/** Knocked off it, onto the water and without a point for the ride. */
+export function fallOff(g: Game): void {
+  const r = g.rider;
+  if (!r.grind) return;
+  r.grind.on.cd = REST;
+  r.grind = null;
+  r.air = false; r.hgt = 0; r.vh = 0;
+}
 function cashIn(g: Game, gr: Grind): number {
   const r = g.rider, won = Math.round(gr.score);
   g.run.score += won;

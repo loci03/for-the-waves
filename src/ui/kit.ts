@@ -109,9 +109,9 @@ const FIN = Px.rows([
 ], { K: INK, S: '#8fa8bd', s: '#5d7488' });
 
 export function pauseIcon(p: Painter, cx: number, cy: number, s: number, col: string = FW): void {
-  const y = Math.round(cy - 3.5 * s);
-  p.rect(cx - 4 * s, y - 1, 3 * s + 2, 7 * s + 2, INK, 0.6); p.rect(cx, y - 1, 3 * s + 2, 7 * s + 2, INK, 0.6);
-  p.rect(cx - 3 * s, y, 2 * s, 7 * s, col); p.rect(cx + s, y, 2 * s, 7 * s, col);
+  const x = Math.round(cx - 3 * s), y = Math.round(cy - 3.5 * s);
+  p.rect(x - s, y - 1, 3 * s + 2, 7 * s + 2, INK, 0.6); p.rect(x + 3 * s, y - 1, 3 * s + 2, 7 * s + 2, INK, 0.6);
+  p.rect(x, y, 2 * s, 7 * s, col); p.rect(x + 4 * s, y, 2 * s, 7 * s, col);
 }
 const HORN = [[0, 2, 2, 3], [2, 1, 1, 5], [3, 0, 2, 7]] as const;
 const WAVES = [[6, 2, 1, 3], [7, 1, 1, 1], [8, 2, 1, 3], [7, 5, 1, 1]] as const;

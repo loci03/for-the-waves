@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, createGame, startRun } from '../src/sim/game';
+import { advance, createGame, pauseGame, resumeGame, startRun } from '../src/sim/game';
 import { boost, hop, launch } from '../src/sim/rider';
 import { queueOffSki, queueTrick, trickForSwipe } from '../src/sim/tricks';
 import type { Game } from '../src/sim/types';
@@ -76,6 +76,19 @@ describe('riding', () => {
     };
     expect(score(true)).toBeGreaterThan(score(false) + 700);
   });
+  it('gets back on in time for a flick made while the other thumb still holds', () => {
+    const g = openWater();
+    ride(g, 2);
+    launch(g, true);
+    queueOffSki(g);
+    g.in.hold = true;
+    ride(g, 0.45);
+    expect(queueTrick(g, 'back')).toBe('back');
+    let tricks = 0;
+    ride(g, 2, () => { tricks = Math.max(tricks, g.rider.airTricks); });
+    expect(tricks).toBe(2);
+    expect(g.rider.wipeT, 'never a slam').toBe(0);
+  });
   it('shows all four off-the-ski tricks in turn', () => {
     const g = openWater();
     const seen = [0, 1, 2, 3].map(() => { launch(g, true); g.rider.vh = 240; const t = queueOffSki(g); ride(g, 2.5); return t; });
@@ -92,5 +105,20 @@ describe('riding', () => {
     const t = g.rider.boostT;
     boost(g);
     expect(g.rider.boostT).toBe(t);
+  });
+});
+
+describe('pausing', () => {
+  it('in slow motion keeps it for later and still counts you back in at the usual pace', () => {
+    const g = openWater();
+    g.fx.slow = 1;
+    pauseGame(g);
+    ride(g, 3);
+    expect(g.fx.slow).toBe(1);
+    resumeGame(g);
+    ride(g, 0.8);
+    expect(g.mode).toBe('pause');
+    ride(g, 0.2);
+    expect(g.mode).toBe('play');
   });
 });

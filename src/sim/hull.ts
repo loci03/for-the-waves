@@ -9,10 +9,6 @@ import type { Boat, Game, Heading, SkiBoat } from './types';
 export const ahead = (h: number, dx: number, dy: number): number => dx * Math.sin(h) - dy * Math.cos(h);
 export const aside = (h: number, dx: number, dy: number): number => dx * Math.cos(h) + dy * Math.sin(h);
 
-export function sail(e: Heading, spd: number, dt: number): void {
-  e.wx += Math.sin(e.h) * spd * dt;
-  e.wy -= Math.cos(e.h) * spd * dt;
-}
 /** Turns away from a beach in good time, and right round if it is already on one. */
 export function keepOffLand(g: Game, e: Heading, dt: number, turnRate: number, lookahead: number): void {
   if (!avoidLand(g, e, dt, turnRate, lookahead)) return;

@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { bundle } from './build.mjs';
+import { buildId, bundle } from './build.mjs';
 import { DEVICES } from './devices.mjs';
 
 const { values: opt } = parseArgs({ options: { only: { type: 'string' }, verbose: { type: 'boolean', default: false } } });
@@ -728,6 +728,10 @@ async function keeping(html) {
     await ph.hit('pause'); await ph.tap(...ph.spots.free); await ph.until('g.pause.resume > 0', 300);
     await ph.look('window.__ftwPause(); return 1'); await sleep(1100);
     check('a call in the countdown stops it', await ph.mode() === 'pause');
+    // from the app switcher the app can be thrown away without ever being told that it was hidden
+    await ph.look('g.run.score = 25000; window.__ftwPause(); return 1');
+    check('and saves, in case it is the last thing we hear', await ph.look('localStorage.ftw_hi') === '25000',
+      await ph.look('localStorage.ftw_hi'));
     await ph.look(`g.run.score = 30000; dispatchEvent(new PageTransitionEvent('pagehide')); return 1`);
     check('closing the page saves too', await ph.look('localStorage.ftw_hi') === '30000', await ph.look('localStorage.ftw_hi'));
     await ph.page.reload(); await ph.ready();
@@ -835,10 +839,11 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/p
   '.webmanifest': 'application/manifest+json' };
 /** A web server that can publish a new version, lose its connection, or not know what it wants. */
 async function site(html) {
-  const version = (n) => ({
-    '/index.html': html.replace('<title>', `<meta name="build" content="${n}"><title>`),
-    '/sw.js': readFileSync(join(root, 'sw.js'), 'utf8').replace(/const CACHE = '[^']*'/, `const CACHE = 'ftw-e2e-${n}'`),
-  });
+  const version = (n) => {
+    const page = html.replace('<title>', `<meta name="build" content="${n}"><title>`), id = buildId(page);
+    return { '/index.html': page,
+      '/sw.js': readFileSync(join(root, 'sw.js'), 'utf8').replace(/const CACHE = '[^']*'/, `const CACHE = 'ftw-${id}'`) };
+  };
   const s = { now: version(1), up: true, flip: null, asked: 0, publish(n) { s.now = version(n); }, version };
   const server = createServer((req, res) => {
     if (!s.up) { req.socket.destroy(); return; }
@@ -921,9 +926,20 @@ async function offline() {
     await sleep(900);
     check('the next visit gets the new version by itself', (await now()).build === '3', s);
 
+    /* right after a release the host can hand out the new sw.js with the old page: that must not be kept as the new one */
+    web.now = { ...web.version(3), '/sw.js': web.version(4)['/sw.js'] };
+    await page.goto(web.url); await sleep(1500);
+    s = await until((it) => it.ready);
+    check('a new sw.js with the old page changes nothing yet', s.build === '3', s);
+    web.publish(4);
+    await page.goto(web.url);
+    s = await until((it) => it.build === '4' && it.ready);
+    check('and the whole new version still arrives', s.build === '4', s);
+    await sleep(900);
+
     /* right after a release a big host can go back and forth between two versions for some minutes */
     const from = (await now()).opened;
-    web.flip = [web.version(4), web.version(5)];
+    web.flip = [web.version(5), web.version(6)];
     await page.goto(web.url); await sleep(4500);
     s = await until((it) => it.ready);
     check('while there was something new to be had', web.asked > 1, web.asked);

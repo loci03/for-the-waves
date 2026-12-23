@@ -12,7 +12,7 @@ const LANE = 44;
  * `x0` and `x1` are the edges of the band behind a zone's name.
  */
 export interface Stage { cx: number; y: number; w: number; side: -1 | 0 | 1; x0: number; x1: number }
-export interface Under { left: number; right: number }
+export interface Under { left: number; mid: number; right: number }
 export function stage(k: Kit, under: Under): Stage {
   const { L, u } = k, c = L.clear, ski = L.ride.x + L.ride.px, hor = L.ride.y + L.ride.hor;
   if (L.shape !== 'wide') {

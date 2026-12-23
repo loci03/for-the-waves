@@ -52,12 +52,13 @@ export function demand(g: Game): string {
   return K.st === 'deep' || K.st === 'eat' ? '' : 'FEED IT ' + Math.max(0, K.need) + ' RINGS!';
 }
 
+export const alarmW = (ask: string, u: number): number => textW(ask, u) + 12 * u;
 /** The alarm that takes the place of the ring bar while it hunts you: a plate that blinks, to be read against any sky. */
-export function alarm(k: Kit, ask: string, x: number, y: number, align: 'l' | 'c'): void {
-  const { p, u } = k, w = textW(ask, u) + 12 * u, left = align === 'c' ? Math.round(x - w / 2) : x, col = blink(k.t, 4) ? MG : YL;
-  p.rect(left, y, w, 15 * u, INK, 0.85);
-  outline(p, { x: left, y, w, h: 15 * u }, u, col);
-  text(p, ask, left + w / 2, y + 4 * u, { sc: u, col, align: 'c' });
+export function alarm(k: Kit, ask: string, x: number, y: number): void {
+  const { p, u } = k, w = alarmW(ask, u), col = blink(k.t, 4) ? MG : YL;
+  p.rect(x, y, w, 15 * u, INK, 0.85);
+  outline(p, { x, y, w, h: 15 * u }, u, col);
+  text(p, ask, x + w / 2, y + 4 * u, { sc: u, col, align: 'c' });
 }
 
 export function levelLine(g: Game): { s: string; col: string } {

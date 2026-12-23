@@ -71,8 +71,8 @@ export function takedown(g: Game, n: Npc): void {
   sfx(g, 'bump');
   shout(g, 0.14, true);
   buzz(g, [40, 50, 90]);
-  addHeat(g, n.wx, n.wy);
-  addHeat(g, n.wx, n.wy);
+  addHeat(g);
+  addHeat(g);
 }
 
 /** Cartwheels a wrecked rival across the water until he comes up and rides off. */

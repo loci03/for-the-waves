@@ -8,7 +8,7 @@ import { View } from '../src/scene/view';
 import { overWeather } from '../src/scene/weather';
 import { pop } from '../src/sim/fx';
 import { startRun } from '../src/sim/game';
-import { buildPal, type Pal } from '../src/core/palette';
+import { buildPal } from '../src/core/palette';
 
 interface Rect { x: number; y: number; w: number; h: number; col: string }
 /** A painter that only remembers which rectangles and letters it was asked for. */
@@ -73,7 +73,7 @@ describe('weather', () => {
     const per = (weather: 'rain' | 'fog' | 'ember' | 'glow', w: number, h: number): number => {
       const g = startRun({ seed: 1 }), v = look(w, h), { p, rects } = recorder();
       g.fx.weather = weather;
-      overWeather(p, v, g, {} as Pal, false);
+      overWeather(p, v, g, false);
       return rects.length / (w * h);
     };
     for (const weather of ['rain', 'fog', 'ember', 'glow'] as const) {

@@ -1,6 +1,7 @@
 import { FW, MG, YL } from '../../core/palette';
-import { clamp, fmt, wrapPi } from '../../core/math';
+import { bearingOf, clamp, fmt, wrapPi } from '../../core/math';
 import { banner, buzz, flash, part, sfx, shake, slowmo } from '../fx';
+import { fallOff } from '../grind';
 import { landAhead } from '../land';
 import { companionSaves } from '../loot';
 import { curLevel } from '../progress';
@@ -17,7 +18,7 @@ export function inView(g: Game, wx: number, wy: number): boolean {
 
 /** Turns a frightened boat away from (wx, wy), but never onto a beach. */
 export function turnAway(g: Game, o: Heading, wx: number, wy: number, rate: number, look: number, dt: number): void {
-  const away = Math.atan2(o.wx - wx, -(o.wy - wy));
+  const away = bearingOf(o.wx - wx, o.wy - wy);
   if (landAhead(g, o.wx + Math.sin(away) * look, o.wy - Math.cos(away) * look, 40)) return;
   o.h += clamp(wrapPi(away - o.h), -rate * dt, rate * dt);
 }
@@ -62,6 +63,7 @@ function kill(g: Game): void {
   K.charge = null;
   K.jawRise = 30; K.jawShut = false;
   g.deathJaw = { t: 0 };
+  fallOff(g);
   slowmo(g, 1.4);
   flash(g, 0.3, MG);
   shake(g, 8);

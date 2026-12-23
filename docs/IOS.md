@@ -13,7 +13,7 @@ the web page.
 | `ios/App/Haptics.swift` | Vibration lengths to Taptic Engine hits |
 | `ios/App/StatusProbe.swift` | Debug builds only: lets the tests read the page's state |
 | `ios/UITests/PoseTests.swift` | Runs the app in every pose and keeps screenshots |
-| `ios/ci/` | Two helper scripts for the cloud checks |
+| `ios/ci/` | Helper scripts for the cloud checks |
 
 It runs on iOS 17 and later, on iPhone and iPad. Building needs Xcode 27.1 or later, because the app has to be built with
 the iOS 27.1 SDK to fill the iPhone Duo's screens. The project takes `index.html` and `icons/` straight from the
@@ -92,8 +92,10 @@ The page must keep `viewport-fit=cover` and `user-scalable=no` in its viewport t
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `main` and `claude/**`.
 
 1. **Web game**: types, tests, build, and that the committed `index.html` and `sw.js` match the source.
-2. **iPhone app**: builds without signing, then runs `PoseTests` on an iPhone Duo and an ordinary iPhone. The
-   `screenshots` artifact holds the pictures. The run's summary page lists the size, fold and safe area seen in each pose.
+2. **iPhone app**: builds the app, its tests and the App Store version, without signing.
+3. **Every pose on the iPhone Duo** and **Every turn on an ordinary iPhone**: each on a machine of its own, runs that app
+   through `PoseTests`. The `screenshots-…` artifacts hold the pictures. The run's summary page lists the size, fold and
+   safe area seen in each pose.
 
 The tests fold the Duo with `XCUIHinge`, which came with Xcode 27.3, and turn it with `XCUIDevice.orientation`. A pose
 the simulator would not take shows as a `MISSING` line and a warning. It does not fail the check, so look for those lines.

@@ -49,7 +49,9 @@ export function wrap(s: string, sc: number, max: number): string[] {
   const mid = s.length / 2;
   let cut = -1;
   for (let i = 0; i < s.length; i++) if (s[i] === ' ' && (cut < 0 || Math.abs(i - mid) < Math.abs(cut - mid))) cut = i;
-  return cut < 0 ? [s] : [...wrap(s.slice(0, cut), sc, max), ...wrap(s.slice(cut + 1), sc, max)];
+  if (cut < 0) return [s];
+  // a dash that ends up at the break has done its job
+  return [s.slice(0, cut), s.slice(cut + 1)].flatMap((part) => wrap(part.replace(/^- | -$/g, ''), sc, max));
 }
 
 export interface Fitted { lines: string[]; sc: number }

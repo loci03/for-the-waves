@@ -32,7 +32,7 @@ export function createGame(opts: GameOptions = {}): Game {
     mode: 'title', t: 0, runId: opts.runId ?? 1, rng, crng, in: { steer: 0, hold: false },
     rider: newRider(), run: newRun(opts), bay: buildBay(rng), fx: newFx(),
     shark: newShark(rng), feast: null, debris: [], deathJaw: null,
-    npcs: [], beach: [], gators: [], barras: [], cops: [], wires: [], sirenT: 0, pursuitT: 0,
+    npcs: [], beach: [], gators: [], barras: [], cops: [], wires: [], sirenT: 0,
     raider: null, raiderCd: rng.rnd(22, 40), bombs: [], pink: null, pinkCd: rng.rnd(10, 20), hearts: [],
     crateCd: rng.rnd(38, 62), loot: null, sac: null, comp: null,
     gulls: [], gullCd: 6, flock: null, flockCd: rng.rnd(8, 16), leap: null, leapCd: rng.rnd(14, 24),
@@ -78,7 +78,8 @@ export function startRun(opts: GameOptions): Game {
 /* ---------- pausing ---------- */
 
 /** Three quick beats before the ride goes on, so nobody restarts at full speed under a thumb that just landed. */
-export const RESUME_BEATS = 3, RESUME_BEAT = 0.3;
+const RESUME_BEATS = 3;
+export const RESUME_BEAT = 0.3;
 export function pauseGame(g: Game): void {
   if (g.mode !== 'play') return;
   g.mode = 'pause';
@@ -103,12 +104,12 @@ function stepPause(g: Game, dt: number): void {
 
 /**
  * Moves the game on by `real` seconds of wall time, in steps no longer than STEP.
- * Slow motion stretches game time but runs out in real time.
+ * Slow motion stretches game time but runs out in real time. Behind the pause screen it waits.
  */
 export function advance(g: Game, real: number): void {
   const n = Math.max(1, Math.ceil(real / STEP - 1e-6)), dt = real / n;
   for (let i = 0; i < n; i++) {
-    const slow = g.fx.slow > 0;
+    const slow = g.fx.slow > 0 && g.mode !== 'pause';
     if (slow) g.fx.slow = Math.max(0, g.fx.slow - dt);
     step(g, slow ? dt * 0.3 : dt);
   }

@@ -9,16 +9,24 @@ const GRID = 4;
 
 /** Every sprite in use, packed on three textures: colours, relief and keyline tints. */
 export class Atlas {
-  readonly size = SIZE;
   readonly white: Spot;
   private spots = new Map<Px, Spot>();
   private shelves: { y: number; h: number; x: number }[] = [];
   private bottom = 0;
-  readonly tex: [WebGLTexture, WebGLTexture, WebGLTexture];
+  private tex: WebGLTexture[] = [];
+  private blank = new Px(4, 4).fill(0, 0, 4, 4, '#ffffff');
 
-  constructor(private gl: GL) {
-    this.tex = [texture(gl, SIZE, SIZE), texture(gl, SIZE, SIZE), texture(gl, SIZE, SIZE)];
-    this.white = this.spot(new Px(4, 4).fill(0, 0, 4, 4, '#ffffff'));
+  /** `onFull` has to draw all that waits for the sprites on it, because they are about to go. */
+  constructor(private gl: GL, private onFull: () => void) {
+    this.white = this.wipe();
+  }
+  /** Starts with nothing but the white square, which is always in the same place. */
+  private wipe(): Spot {
+    for (const t of this.tex) this.gl.deleteTexture(t);
+    this.tex = [0, 1, 2].map(() => texture(this.gl, SIZE, SIZE));
+    this.spots.clear();
+    this.shelves = []; this.bottom = 0;
+    return this.add(this.blank);
   }
   /** Where a sprite lives; the first time, it is worked out and uploaded. */
   spot(px: Px): Spot {
@@ -29,7 +37,12 @@ export class Atlas {
     let shelf = this.shelves.filter((s) => s.h >= h && s.x + w <= SIZE).sort((a, b) => a.h - b.h)[0];
     if (!shelf || shelf.h > h * 1.6) {
       if (this.bottom + h <= SIZE) { shelf = { y: this.bottom, h, x: 0 }; this.shelves.push(shelf); this.bottom += h; }
-      else if (!shelf) throw new Error('sprite atlas is full');
+      else if (!shelf) {
+        // every size of letter this window has ever had is on here: start over with what is in use now
+        this.onFull();
+        this.wipe();
+        return this.add(px);
+      }
     }
     const at: Spot = { x: shelf.x, y: shelf.y, w: px.w, h: px.h };
     shelf.x += w;

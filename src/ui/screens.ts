@@ -102,7 +102,7 @@ function wideFoot(k: Kit): number {
   return top;
 }
 function instructions(k: Kit, cx: number, y: number, rows: number): void {
-  const { u } = k, pg = page(k.t, rows);
+  const { u } = k, pg = page(k, rows);
   pg.lines.forEach((ln, i) => text(k.p, ln.s, cx, y + i * 11 * u, { sc: u, col: ln.col, align: 'c' }));
   pips(k, cx, y + rows * 11 * u, pg.at, pg.of);
 }
@@ -155,7 +155,7 @@ export function resultRows(g: Game): Row[] {
   if (run.stars) rows.push({ name: 'STARS', val: String(run.stars), col: YL });
   return rows;
 }
-const LINE = 13, RESULTS_H = 9 * LINE + 26, EPITAPH_W = 126;
+const LINE = 13, BEST_H = 26, RESULTS_H = 9 * LINE + BEST_H, EPITAPH_W = 126;
 
 /** Before this a tap could still be meant for the ride. */
 const AGAIN_AT = 0.8;
@@ -169,9 +169,9 @@ export function drawOver(k: Kit): void {
     // what happened on the left, how you did on the right (wide enough for the longest trick), the pair in the middle
     const w = clamp(c.w - EPITAPH_W * u - 40 * u, 156 * u, 200 * u), gap = clamp(c.w - EPITAPH_W * u - w - 16 * u, 8 * u, 48 * u);
     const from = Math.round(mid - (EPITAPH_W * u + gap + w) / 2), x = from + EPITAPH_W * u + gap;
-    const cy = Math.round(c.y + (c.h - 34 * u) / 2);
+    const cy = Math.round(c.y + (c.h - 34 * u) / 2), h = Math.min(RESULTS_H * u, c.h - 40 * u);
     epitaph(k, Math.round(from + (EPITAPH_W * u) / 2), Math.max(c.y + 8, cy - 70 * u));
-    results(k, { x, y: Math.round(cy - (RESULTS_H * u) / 2), w, h: RESULTS_H * u });
+    results(k, { x, y: Math.round(cy - h / 2), w, h });
     if (again) text(p, 'TAP TO RIDE AGAIN', mid, bottom(c) - 26 * u, { sc: 2 * u, col: CY, align: 'c', out: INK });
     return;
   }
@@ -202,17 +202,17 @@ function epitaph(k: Kit, cx: number, y: number): number {
   p.lit(spr, Math.round(cx - w / 2), Math.round(y + 46 * u + (room - h) / 2 + (1 - show) * 12), w, h, show);
   return 46 * u + room;
 }
-/** The rows run from edge to edge of `a`, then the best score. */
+/** The rows run from edge to edge of `a`, closer together if it is low, then the best score. */
 function results(k: Kit, a: Rect): void {
-  const { p, g, u } = k, rows = resultRows(g), t = g.over.t;
+  const { p, g, u } = k, rows = resultRows(g), t = g.over.t, line = Math.floor((a.h - BEST_H * u) / 9);
   rows.forEach((r, i) => {
     const age = t - (ROWS_AT + i * ROW_STEP);
     if (age < 0) return;
-    const off = Math.round((1 - clamp(age / 0.12, 0, 1)) * 14), y = a.y + i * LINE * u;
+    const off = Math.round((1 - clamp(age / 0.12, 0, 1)) * 14), y = a.y + i * line;
     text(p, r.name, a.x - off, y, { sc: u, col: '#7ab8d8' });
     text(p, r.val, right(a) + off, y, { sc: u, col: r.col, align: 'r' });
   });
-  const end = a.y + rows.length * LINE * u + 6 * u, allIn = t - (ROWS_AT + rows.length * ROW_STEP), cx = a.x + a.w / 2;
+  const end = a.y + rows.length * line + 6 * u, allIn = t - (ROWS_AT + rows.length * ROW_STEP), cx = a.x + a.w / 2;
   const sc = (allIn < 0.1 ? 3 : 2) * u;
   if (allIn > 0 && g.run.newHi) text(p, 'NEW BEST!', cx, end, { sc, col: YL, align: 'c', out: INK, wave: 1, t: k.t });
   else if (allIn > 0) text(p, 'BEST ' + fmt(g.run.hi), cx, end + 4 * u, { sc: u, col: YL, align: 'c' });

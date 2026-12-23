@@ -17,6 +17,16 @@ import { DEVICES } from '../tools/devices.mjs';
 /* Every screen, and the iPhone Duo once more with its table option on. */
 const screens: [string, Layout][] = Object.entries(DEVICES).map(([name, d]) => [name, screen(d, false)]);
 for (const name of ['duoWide', 'duoTall']) screens.push([name + ' on a table', screen(DEVICES[name]!, true)]);
+/* Phones that are lower or narrower than those: in a browser, with everything zoomed, an old one, and one with big letters. */
+const none = { t: 0, r: 0, b: 0, l: 0 };
+screens.push(
+  ['pro15 sideways in Safari', screen({ w: 852, h: 340, dpr: 3, safe: { t: 0, r: 59, b: 21, l: 59 } }, false)],
+  ['zoomed', screen({ w: 320, h: 693, dpr: 3, safe: { t: 47, r: 0, b: 34, l: 0 } }, false)],
+  ['zoomed sideways', screen({ w: 693, h: 320, dpr: 3, safe: { t: 0, r: 47, b: 21, l: 47 } }, false)],
+  ['iPhone SE', screen({ w: 375, h: 667, dpr: 2, safe: { ...none, t: 20 } }, false)],
+  ['iPhone SE sideways', screen({ w: 667, h: 375, dpr: 2, safe: none }, false)],
+  ['Pixel', screen({ w: 412, h: 915, dpr: 2.625, safe: none }, false)],
+);
 function screen(d: (typeof DEVICES)[string], table: boolean): Layout {
   return layout({ w: d.w, h: d.h, dpr: d.dpr, safe: d.safe, fold: (d.fold ?? null) as Fold | null, table });
 }
@@ -28,14 +38,19 @@ const LETTERS = new Map<Px, string>();
 for (const ch of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!?.,:-+/=\'%') {
   for (let sc = 1; sc <= 12; sc++) LETTERS.set(glyph(ch, sc).face, ch);
 }
-/** Writes down where every letter goes, and lets the rest pass. */
-function recorder(): { p: Painter; letters: Letter[] } {
-  const letters: Letter[] = [], skip = (): void => {};
+interface Seen { letters: Letter[]; crooked: string[]; covered: Set<string> }
+/** Writes down where every letter goes, which are painted over later, and what is not on whole pixels. */
+function recorder(): Seen & { p: Painter } {
+  const letters: Letter[] = [], crooked: string[] = [], covered = new Set<string>(), skip = (): void => {};
+  const check = (x: number, y: number, w: number, h: number): void => {
+    if (![x, y, w, h].every(Number.isInteger)) crooked.push([x, y, w, h].join());
+    for (const a of letters) if (meet(a, { x, y, w, h })) covered.add(`${a.ch} at ${say(a)}`);
+  };
   let window: Rect | null = null;
   const p = {
     alpha: 1, push: skip, pop: skip, translate: skip, rotate: skip, scale: skip,
     clip: (x: number, y: number, w: number, h: number) => { window = { x, y, w, h }; }, unclip: () => { window = null; },
-    rect: skip, img: skip, lit: skip, part: skip, line: skip,
+    rect: check, img: (_: Px, x: number, y: number, w: number, h: number) => check(x, y, w, h), lit: skip, part: skip, line: skip,
     sil: (px: Px, x: number, y: number) => {
       const ch = LETTERS.get(px);
       // a letter's picture has room for its outline all round
@@ -44,7 +59,7 @@ function recorder(): { p: Painter; letters: Letter[] } {
       if (!window || inside(at, window)) letters.push(at);
     },
   };
-  return { p: p as unknown as Painter, letters };
+  return { p: p as unknown as Painter, letters, crooked, covered };
 }
 
 const inside = (r: Rect, a: Rect): boolean => r.x >= a.x && r.y >= a.y && r.x + r.w <= a.x + a.w && r.y + r.h <= a.y + a.h;
@@ -78,11 +93,11 @@ function make(scene: Scene): Game {
 }
 /** One of each for all the screens: drawing never changes a game. */
 const GAMES = Object.fromEntries(SCENES.map((s) => [s, make(s)])) as Record<Scene, Game>;
-function show(L: Layout, g: Game, table = false, guide = false): { ui: Ui; letters: Letter[] } {
-  const ui = new Ui(), { p, letters } = recorder();
+function show(L: Layout, g: Game, table = false, guide = false): Seen & { ui: Ui } {
+  const ui = new Ui(), { p, ...seen } = recorder();
   ui.opts = { sound: true, guide, table };
   ui.draw(p, g, L, PAL, 1 / 60);
-  return { ui, letters };
+  return { ui, ...seen };
 }
 
 /** The longest things the game has to say. */
@@ -115,9 +130,10 @@ describe.each(screens)('%s', (name, L) => {
     expect(buttons.map((b) => b.act).sort()).toEqual(acts.sort());
   });
   it.each(SCENES)('has nothing cut off or on top of something else: %s', (scene) => {
-    const { letters } = show(L, GAMES[scene], table);
+    const { letters, crooked } = show(L, GAMES[scene], table);
     expect(letters.length).toBeGreaterThan(10);
     expect(faults(letters, rooms)).toEqual([]);
+    expect(crooked, 'between two pixels').toEqual([]);
     expect(Math.min(...letters.map((a) => a.h / L.perPt)), 'smallest letter in points').toBeGreaterThanOrEqual(6.9);
   });
   it('shows every banner whole, beside the way ahead or far down it', () => {
@@ -147,13 +163,44 @@ describe.each(screens)('%s', (name, L) => {
 describe('the interface', () => {
   it('points at the next flag without covering anything, whichever way it is', () => {
     const g = make('busy'), bad: string[] = [];
-    g.fx.banner = null;
+    g.fx.banner = null; g.bay.rings = [];
     for (const [name, L] of screens) for (let i = 0; i < 16; i++) {
       g.rider.h = (i / 16) * TAU;
-      const lost = faults(show(L, g, false, true).letters, L.deck ? [L.clear, L.deck] : [L.clear]);
+      const { letters, covered } = show(L, g, false, true);
+      const lost = [...faults(letters, L.deck ? [L.clear, L.deck] : [L.clear]), ...(L.deck ? [] : covered)];
       if (lost.length) bad.push(`${name}, ${i * 22.5} degrees: ${lost[0]}`);
     }
     expect(bad).toEqual([]);
+  });
+  it('teaches everything on every screen, a page at a time', () => {
+    const all = HOW_TO.flatMap((h) => h.s.split(' ')).filter((w) => w !== '-');
+    for (const [name, L] of screens) {
+      const g = make('title'), rooms = L.deck ? [L.clear, L.deck] : [L.clear];
+      let said = '';
+      for (g.t = 2; g.t < 30; g.t += 4.5) {
+        const { letters } = show(L, g);
+        expect(faults(letters, rooms), name).toEqual([]);
+        said += words(letters);
+      }
+      for (const w of all) expect(said, name).toContain(w);
+    }
+  });
+  it('keeps a long score that kicks clear of the alarm', () => {
+    const g = make('busy');
+    g.fx.banner = null;
+    Object.assign(g.run, { trickyT: 0, scorePop: 0.1 });
+    Object.assign(g.shark, { st: 'attack', need: 20 });
+    for (const [name, L] of screens) expect(faults(show(L, g).letters, L.deck ? [L.clear, L.deck] : [L.clear]), name).toEqual([]);
+  });
+  it('can still be read at the top of the highest jump', () => {
+    const g = make('busy');
+    g.fx.banner = null; g.cops = [];
+    Object.assign(g.rider, { air: true, hgt: 122, airTricks: 3, trickPts: 800 });
+    for (const [name, L] of screens) {
+      const { letters } = show(L, g);
+      expect(words(letters), name).toContain('X37,200');
+      expect(faults(letters, L.deck ? [L.clear, L.deck] : [L.clear]), name).toEqual([]);
+    }
   });
   it('stands its name on the horizon and in the water', () => {
     for (const [name, L] of screens) {
