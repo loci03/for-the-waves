@@ -13,6 +13,7 @@ import { Input } from './input';
 import { mood } from './mood';
 import { browserFold, nativeState, tellMode, vibrate } from './native';
 import { KEYS, load, loadNumber, save } from './storage';
+import { keepOffline, swapIn, updateReady } from './updates';
 import { Wash } from './wash';
 
 declare const __DEV__: boolean;
@@ -210,7 +211,7 @@ function tick(dt: number): void {
   const want = g.mode === 'title' ? titleLift() : 0;
   lift = Math.abs(want - lift) < 0.5 ? want : lift + (want - lift) * Math.min(1, dt * 7);
   if (told !== g.mode) tellMode((told = g.mode));
-  if (updateReady && g.mode === 'title' && !wash.busy) swapIn();
+  if (updateReady() && g.mode === 'title' && !wash.busy) swapIn();
 }
 function render(dt = 1 / 60): void {
   const shake = g.mode === 'pause' ? 0 : g.fx.shake * (scene.calm ? 0.25 : 1);
@@ -222,34 +223,9 @@ function render(dt = 1 / 60): void {
   painter.end();
 }
 
-/* ---------- playing offline ---------- */
+/* ---------- off we go ---------- */
 
-// a new version swaps in the next time the title is showing, never in the middle of a run
-let updateReady = false;
-if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !__DEV__) {
-  let had = !!navigator.serviceWorker.controller;
-  const returning = had;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { updateReady = had; had = true; });
-  addEventListener('load', async () => {
-    try {
-      const reg = await navigator.serviceWorker.register('sw.js');
-      if (returning) await reg.update(); // left to itself, the browser may not look while the game keeps it busy
-    } catch { /* no connection: the copy we have is fine */ }
-  });
-}
-/**
- * For some minutes after a release a big host can hand out the old and the new version by turns. A page that has only just
- * reloaded itself stays, or it would go on for ever: the next launch gets the new version anyway.
- */
-const justSwapped = (history.state as { swapped?: boolean } | null)?.swapped === true;
-if (justSwapped) history.replaceState(null, '');
-function swapIn(): void {
-  updateReady = false;
-  if (justSwapped && performance.now() < 600_000) return;
-  history.replaceState({ swapped: true }, '');
-  location.reload();
-}
-
+if (!__DEV__) keepOffline();
 if (query.has('autoplay')) { g = startRun(options()); lift = 0; }
 if (__DEV__) {
   // lets tools/shot.mjs set up a moment and look at it

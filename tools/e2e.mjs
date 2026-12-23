@@ -954,6 +954,24 @@ async function offline() {
     check('no errors', !ph.errors.length, ph.errors.slice(0, 3));
   } finally { await browser.close(); await web.close(); }
 }
+/** Shut in somebody else's page the game may not save, play offline or ask why. It has to work anyway. */
+async function embedded() {
+  const check = checker('embedded'), web = await site(await bundle()),
+    browser = await playwright.chromium.launch({ args: GL_ARGS });
+  try {
+    const { w, h } = DEVICES.pro15, page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: true, isMobile: true });
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.route('**/host', (r) => r.fulfill({ contentType: 'text/html',
+      body: '<body style="margin:0"><iframe sandbox="allow-scripts" src="/" style="border:0;width:100vw;height:100vh"></iframe>' }));
+    await page.goto(web.url + 'host');
+    const game = page.frames().find((f) => f.parentFrame());
+    const ready = await game.waitForFunction(() => window.__ftwReady, null, { timeout: 8000 }).then(() => true, () => false);
+    check('it starts inside a page that allows it nothing', ready && !errors.length, errors.slice(0, 3));
+    await page.touchscreen.tap(w / 2, h * 0.45); await sleep(1500);
+    check('and takes a touch without a complaint', !errors.length, errors.slice(0, 3));
+  } finally { await browser.close(); await web.close(); }
+}
 /** QUIT RUN is right of the middle, a little under it. Tries the places where the layout can put it. */
 async function quitByHand(ph) {
   const { w, h } = ph.d;
@@ -972,7 +990,7 @@ async function quitByHand(ph) {
 const started = Date.now(), html = await bundle({ dev: true });
 const suites = {
   ...Object.fromEntries(HANDS.map((name) => [name, () => hands(name, html)])),
-  fold: () => folding(html), keep: () => keeping(html), offline,
+  fold: () => folding(html), keep: () => keeping(html), offline, embedded,
 };
 const names = opt.only ? opt.only.split(',') : Object.keys(suites);
 for (const n of names) {
