@@ -4,6 +4,8 @@ Open-water neon pixel wave racer. Ride the bay, chain tricks, feed the meter, or
 
 **Play:** https://loci03.github.io/for-the-waves/
 
+![The rebuilt game on every position of the iPhone Duo](docs/pictures/duo-every-pose.png)
+
 Plays on any phone, tablet or computer, held or folded any way you like. Add it to your home screen and it runs
 full-screen and offline.
 
