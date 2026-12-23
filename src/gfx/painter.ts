@@ -214,9 +214,9 @@ export class Painter {
     this.clip(0, 0, v.w, v.h);
     scene();
     this.flush();
+    this.ride = null;
     this.unclip();
     this.pop();
-    this.ride = null;
   }
   /**
    * Runs a shader pass of someone else's over a view at one pixel per game pixel, which

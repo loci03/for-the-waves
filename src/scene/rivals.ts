@@ -184,9 +184,9 @@ const hot = (g: Game, b: Bomb): boolean => beat(g, 8 + clamp(b.t / b.fuse, 0, 1)
 function blastRing(p: Painter, v: View, g: Game, b: Bomb): void {
   const x = Math.round(v.sx(b.wx, b.wy)), y = Math.round(v.sy(b.wx, b.wy));
   const col = hot(g, b) ? OR : b.t / b.fuse > 0.6 ? '#ff2030' : YL;
-  for (let i = 0; i < 22; i++) {
-    const a = (i / 22) * TAU;
-    p.rect(Math.round(x + Math.cos(a) * BLAST_R), Math.round(y + Math.sin(a) * BLAST_R * 0.6), 2, 1, col);
+  for (let i = 0; i < 28; i++) {
+    const a = (i / 28) * TAU;
+    p.rect(Math.round(x + Math.cos(a) * BLAST_R), Math.round(y + Math.sin(a) * BLAST_R), 2, 1, col);
   }
 }
 function drawBomb(p: Painter, _v: View, g: Game, b: Bomb, x: number, y: number): void {
@@ -203,8 +203,8 @@ function drawBomb(p: Painter, _v: View, g: Game, b: Bomb, x: number, y: number):
 const RANGE = 1007, EDGE = 10;
 const inRange = (v: View, c: Cop): boolean => hypot2(c.wx - v.wx, c.wy - v.wy) < RANGE * RANGE;
 const offScreen = (v: View, c: Cop): boolean => !v.sees(c.wx, c.wy, -EDGE);
-const pinX = (v: View, c: Cop): number => Math.round(clamp(v.sx(c.wx, c.wy), EDGE, v.w - EDGE));
-const pinY = (v: View, c: Cop): number => Math.round(clamp(v.sy(c.wx, c.wy), v.hor + 6, v.h - EDGE));
+const pinX = (v: View, c: Cop): number => Math.round(clamp(v.sx(c.wx, c.wy), v.padL + EDGE, v.w - v.padR - EDGE));
+const pinY = (v: View, c: Cop): number => Math.round(clamp(v.sy(c.wx, c.wy), v.hor + 6, v.h - v.padB - EDGE));
 const DIM = 0.75;
 
 const WAKE: Fan = { r0: 14, r1: 22, w0: 2, open: 1, step: 2, rows: 1 };

@@ -3,7 +3,7 @@ import { bearingOf, clamp, follow, wrapPi } from '../core/math';
 import { Rng } from '../core/rng';
 import { level } from '../core/levels';
 import { DEEP_R, WORLD_R, buildBay } from './bay';
-import { banner, sfx, spray, tickFx, tickParts, tickTimers } from './fx';
+import { banner, buzz, sfx, spray, tickFx, tickParts, tickTimers } from './fx';
 import { avoidLand } from './land';
 import { newRider, stepRider, stepWake, tickRider, tickScore } from './rider';
 import { stepProps } from './props';
@@ -17,10 +17,10 @@ import { stepHearts, stepPink } from './pink';
 import { stepLoot } from './loot';
 import { seedBarras, seedBeach, seedGators, stepTitleWild, stepWild } from './wild';
 import { newShark, startAttack, stepShark } from './shark';
-import { stepZoneLook } from './progress';
+import { resultCount, resultsIn, stepZoneLook } from './progress';
 import type { Fx, Game, Run } from './types';
 
-/** The sim is tuned and tested at this step; app/loop.ts never takes a bigger one. */
+/** The sim is tuned and tested at this step; app/main.ts never takes a bigger one. */
 export const STEP = 1 / 120;
 
 export interface GameOptions { seed?: number; hi?: number; bestT?: number; runId?: number }
@@ -53,7 +53,7 @@ function newRun(o: GameOptions): Run {
     ringStreak: 0, ringStreakT: 0, cycleT: 120, cycle: 1, fedBanks: 0, laps: 0, cpIdx: 0, cpNag: 26,
     combo: 0, streak: 0, trickyT: 0, bestTrick: 0, bestTrickName: '', tdChain: 0, tdChainT: 0,
     heat: 0, stars: 0, tickets: 0, emergCd: 0, deepWarnCd: 0,
-    hint: { steer: 3.5, trick: 0, ring: 0, cp: 0, hold: 0 }, hi: o.hi ?? 0, bestT: o.bestT ?? 0, newHi: false,
+    hint: { steer: 3.5, trick: 0, ring: 0, cp: 0 }, hi: o.hi ?? 0, bestT: o.bestT ?? 0, newHi: false,
   };
 }
 function newFx(): Fx {
@@ -207,8 +207,12 @@ function stepTitle(g: Game, dt: number): void {
 
 /** After the bite the water settles behind the results. */
 function stepOver(g: Game, dt: number): void {
-  const r = g.rider;
+  const r = g.rider, before = resultsIn(g);
   g.over.t += dt;
+  if (resultsIn(g) > before) {
+    sfx(g, 'close');
+    if (g.run.newHi && resultsIn(g) === resultCount(g.run)) { sfx(g, 'reward'); buzz(g, [20, 40, 20, 40, 60]); }
+  }
   if (r.wipeT > 0) r.wipeT = Math.max(0, r.wipeT - dt);
   const drag = 1 - Math.min(1, dt * 0.9);
   r.velx *= drag; r.vely *= drag;

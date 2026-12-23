@@ -1,11 +1,11 @@
 import { AG, FW, YL } from '../core/palette';
-import { fmt, lerp } from '../core/math';
+import { clamp, fmt, lerp } from '../core/math';
 import { hexLerp } from '../core/color';
 import { MAX_LEVEL, level, type Level } from '../core/levels';
 import { banner, buzz, flash, lapBurst, later, sfx, shake } from './fx';
 import { seedRingBloom } from './rings';
 import { seedBarras, seedGators } from './wild';
-import type { Game } from './types';
+import type { Game, Run } from './types';
 
 export const curLevel = (g: Game): Level => level(g.run.laps);
 
@@ -78,3 +78,9 @@ export function endRun(g: Game, why: string): void {
   sfx(g, 'over');
   buzz(g, [40, 60, 120]);
 }
+
+/** The results come up one line at a time, a beat apart. */
+export const ROWS_AT = 0.55, ROW_STEP = 0.11;
+/** How many lines the results have: some are only there if you earned them. */
+export const resultCount = (run: Run): number => 7 + (run.bestTrickName ? 1 : 0) + (run.stars ? 1 : 0);
+export const resultsIn = (g: Game): number => clamp(Math.floor((g.over.t - ROWS_AT) / ROW_STEP) + 1, 0, resultCount(g.run));

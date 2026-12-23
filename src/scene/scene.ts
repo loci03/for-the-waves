@@ -33,6 +33,7 @@ export class Scene {
     const v = this.view, { ride } = L, r = g.rider;
     v.x = ride.x; v.y = ride.y; v.w = ride.w; v.h = ride.h; v.hor = ride.hor;
     v.px = ride.px + camera.dx; v.py = ride.py - Math.round(camera.lift) + camera.dy;
+    v.padL = L.clear.x - ride.x; v.padR = ride.x + ride.w - L.clear.x - L.clear.w; v.padB = ride.y + ride.h - L.clear.y - L.clear.h;
     v.aim(r.wx, r.wy, r.h);
     // on the title the day runs by quickly behind the logo
     this.pal = buildPal(g.mode === 'title' ? (g.t * 3) % 300 : g.run.t, g.fx.tintFrom, g.fx.tintTo, g.fx.tintP);

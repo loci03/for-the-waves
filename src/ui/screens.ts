@@ -3,7 +3,7 @@ import { clamp, easeOutBack, fmt, mmss } from '../core/math';
 import { MAX_LEVEL } from '../core/levels';
 import { sprFin, sprJaw, sprRaider } from '../art';
 import { RESUME_BEAT } from '../sim/game';
-import { curLevel } from '../sim/progress';
+import { ROWS_AT, ROW_STEP, curLevel } from '../sim/progress';
 import type { Game } from '../sim/types';
 import { drawMenuDeck } from './deck';
 import { HOW_TO, page, pips } from './hints';
@@ -132,8 +132,6 @@ export function drawPauseDeck(k: Kit): void {
 
 /* ---------- the end ---------- */
 
-/** The results come up one line at a time. */
-const ROWS_AT = 0.55, ROW_STEP = 0.11;
 interface Row { name: string; val: string; col: string }
 export function resultRows(g: Game): Row[] {
   const { run } = g, lv = curLevel(g), counted = 1 - Math.pow(1 - clamp((g.over.t - ROWS_AT) / 0.8, 0, 1), 3);

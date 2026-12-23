@@ -75,7 +75,7 @@ export interface Run {
   tdChain: number; tdChainT: number;
   heat: number; stars: number; tickets: number;
   emergCd: number; deepWarnCd: number;
-  hint: { steer: number; trick: number; ring: number; cp: number; hold: number };
+  hint: { steer: number; trick: number; ring: number; cp: number };
   /** Best of all runs, loaded by the app and written back on game over. */
   hi: number; bestT: number; newHi: boolean;
 }

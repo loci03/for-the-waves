@@ -10,7 +10,7 @@ import {
 } from './gauges';
 import { rideHint } from './hints';
 import { arrow, blink, bottom, finger, pauseIcon, right, speaker, tap, type Kit } from './kit';
-import { text } from './text';
+import { text, wrap } from './text';
 
 /** The gauges on top of the ride. */
 export function drawHud(k: Kit): void {
@@ -208,7 +208,9 @@ function nearestUnseen(k: Kit, g: Game): Ring | null {
 /** Whatever has to be said right where you are looking, stacked under the ski. */
 function underSki(k: Kit): void {
   const { p, g, L, u } = k, say = L.deck ? [] : wanted(k), hint = g.mode === 'play' ? rideHint(g) : null;
-  if (hint) say.unshift(hint);
+  // a long tip is broken so that it stays clear of the boost button
+  const span = L.deck ? L.clear.w - 8 : 2 * (right(L.clear) - 56 * u - k.mid);
+  if (hint) say.unshift(...wrap(hint.s, u, span).map((s) => ({ s, col: hint.col })));
   const step = 10 * u, room = bottom(L.clear) - say.length * step;
   let y = Math.min(L.ride.y + L.ride.py + 40, room);
   for (const it of say) { text(p, it.s, k.mid, y, { sc: u, col: it.col, align: 'c', out: INK }); y += step; }

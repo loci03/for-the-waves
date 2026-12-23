@@ -15,6 +15,8 @@ export class View {
   x = 0; y = 0; w = 270; h = 480;
   /** Row where the sea starts, and where the rider sits. */
   hor = 92; px = 135; py = 362;
+  /** How much of each side a camera bar or a rounded corner covers. */
+  padL = 0; padR = 0; padB = 0;
   /** The rider's place in the world and the way it faces. */
   wx = 0; wy = 0; head = 0; cos = 1; sin = 0;
   readonly lights: Light[] = [];

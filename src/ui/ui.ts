@@ -23,8 +23,6 @@ export class Ui {
     eye.x = ride.x; eye.y = ride.y; eye.w = ride.w; eye.h = ride.h; eye.hor = ride.hor; eye.px = ride.px; eye.py = ride.py;
     eye.aim(r.wx, r.wy, r.h);
     const k: Kit = { p, g, L, opts: this.opts, buttons: this.buttons, t: g.t, u: smallPrint(L), mid: ride.x + ride.px, eye };
-    // the ride keeps its scissors on after it is drawn, and the deck lies outside it
-    p.unclip();
     switch (g.mode) {
       case 'title': drawTitle(k); break;
       case 'play':
