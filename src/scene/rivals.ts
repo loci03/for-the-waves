@@ -1,11 +1,11 @@
 import { AG, FW, INK, OR, YL } from '../core/palette';
 import { TAU, clamp, hypot2 } from '../core/math';
-import { HEART_F, NPC_SKINS, sprHeli, sprMilitary, sprPink, sprPolice, sprRaider, sprWire } from '../art';
+import { HEART_F, NPC_BOX, PINK_BOX, RAIDER_BOX, sprHeli, sprMilitary, sprPolice, sprWire } from '../art';
 import type { Painter } from '../gfx/painter';
-import type { Px } from '../gfx/px';
 import { BLAST_R } from '../sim/raider';
 import type { Bomb, Cop, Game, Heart, Npc, Pink, Raider, Takedown, Wire } from '../sim/types';
 import { text, textW } from '../ui/text';
+import { shootOther } from './ski';
 import type { View } from './view';
 
 const FOAM = 'rgba(232,244,255,0.7)', BEAM = '#fff6c0', RED = '#ff2436', BLUE = '#39b6ff', ARMY = '#8aff5a';
@@ -73,18 +73,6 @@ function shadow(p: Painter, v: View, wx: number, wy: number, drop: number, w: nu
   if (v.sees(wx, wy)) p.rect(Math.round(v.sx(wx, wy)) - (w >> 1), Math.round(v.sy(wx, wy)) + drop, w, h, '#000', alpha);
 }
 
-/** A sprite turned to its heading; (ox, oy) is where its top left corner sits from the middle. */
-function turned(p: Painter, s: Px, x: number, y: number, turn: number, scale: number, ox: number, oy: number): void {
-  p.push();
-  p.translate(x, y);
-  p.rotate(turn);
-  p.scale(scale, scale);
-  p.lit(s, ox, oy);
-  p.pop();
-}
-const ski = (p: Painter, s: Px, x: number, y: number, turn: number, scale: number): void =>
-  turned(p, s, x, y, turn, scale, -7, -13);
-
 /** A word over a pixel of the view, moved in from the edges if it would be cut off. */
 function label(p: Painter, v: View, s: string, x: number, y: number, col: string, sc = 1): void {
   const half = Math.ceil(textW(s, sc) / 2) + 2;
@@ -123,21 +111,23 @@ function fan(p: Painter, x: number, y: number, ang: number, f: Fan, col: string,
 
 /* ---------- rivals ---------- */
 
+const RIVAL = 1.3;
 function drawNpc(p: Painter, v: View, g: Game, n: Npc, x: number, y: number): void {
-  const img = NPC_SKINS[n.skin]!, turn = n.h - v.head;
-  if (n.td) { drawWrecked(p, g, n.td, img, x, y, turn); return; }
+  const box = NPC_BOX[n.skin]!, turn = n.h - v.head;
+  if (n.td) { drawWrecked(p, g, n, n.td, box, x, y, turn); return; }
   if (n.air) {
-    ski(p, img, x, Math.round(y - n.hgt), turn + n.spin, 1.3 * (1 + Math.min(0.4, n.hgt / 220)));
+    p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.4, n.hgt / 220)), turn + n.spin), x, Math.round(y - n.hgt));
     return;
   }
   p.rect(x - 3, y + 8, 7, 1, FOAM);
-  ski(p, img, x, y + bob(g, n.skin * 1.7), turn, 1.3);
+  p.live(shootOther(n, box, RIVAL, turn), x, y + bob(g, n.skin * 1.7));
 }
 const bob = (g: Game, phase: number): number => Math.round(Math.sin(g.t * 6 + phase) * 1.2);
 
-/** The ski cartwheels; its rider comes up beside it, dazed and without his helmet. */
-function drawWrecked(p: Painter, g: Game, td: Takedown, img: Px, x: number, y: number, turn: number): void {
-  ski(p, img, x, Math.round(y - td.hgt), turn, 1.3 * (1 + Math.min(0.45, td.hgt / 200)));
+/** The ski cartwheels and comes to rest upright; its rider comes up beside it, dazed and without his helmet. */
+function drawWrecked(p: Painter, g: Game, n: Npc, td: Takedown, box: Uint32Array, x: number, y: number, turn: number): void {
+  const roll = TAU * 2 * (1 - Math.exp(-3 * td.t));
+  p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.45, td.hgt / 200)), turn, roll, !td.surfaced), x, Math.round(y - td.hgt));
   if (!td.surfaced) return;
   p.rect(x - 1, y + Math.round(Math.sin(g.t * 5)), 3, 3, '#e8a878');
   p.rect(x - 4, y + 4, 9, 1, FW);
@@ -153,7 +143,7 @@ function drawHelmet(p: Painter, _v: View, _g: Game, lid: NonNullable<Takedown['l
 
 function drawPink(p: Painter, v: View, g: Game, k: Pink, x: number, y: number): void {
   p.rect(x - 3, y + 8, 7, 1, FOAM);
-  ski(p, sprPink, x, y + bob(g, k.bob), k.h - v.head, 1.3);
+  p.live(shootOther(k, PINK_BOX, RIVAL, k.h - v.head), x, y + bob(g, k.bob));
   if (k.st === 'admire' && beat(g, 2)) p.img(HEART_F[0]!, x - 3, y - 22);
 }
 function drawHeart(p: Painter, _v: View, g: Game, h: Heart, x: number, y: number): void {
@@ -169,7 +159,7 @@ function drawHeart(p: Painter, _v: View, g: Game, h: Heart, x: number, y: number
 
 function drawRaider(p: Painter, v: View, g: Game, R: Raider, x: number, y: number): void {
   p.rect(x - 4, y + 9, 9, 1, FOAM);
-  ski(p, sprRaider, x, y + bob(g, R.bob), R.h - v.head, 1.45);
+  p.live(shootOther(R, RAIDER_BOX, 1.45, R.h - v.head), x, y + bob(g, R.bob));
 }
 
 function drawFlyingBomb(p: Painter, v: View, g: Game, b: Bomb): void {

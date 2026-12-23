@@ -1,10 +1,13 @@
 import { FW } from '../../core/palette';
 import { TAU, clamp } from '../../core/math';
-import { BEACH_SWM, FISH_F, NPC_SKINS, SKIER_ROWS, sprBoatBig, sprDolphinBig, sprGator, sprJaw, sprJawShut, sprPolice,
-  sprRaider, sprSki } from '../../art';
+import {
+  BEACH_SWM, FISH_F, NPC_BOX, NPC_SKINS, RAIDER_BOX, SKIER_ROWS, sprBoatBig, sprDolphinBig, sprGator, sprJaw, sprJawShut, sprPolice,
+  sprRaider, sprSki,
+} from '../../art';
 import type { Painter } from '../../gfx/painter';
 import type { Px } from '../../gfx/px';
 import type { Game, MealStyle, Prey, Rampage } from '../../sim/types';
+import { shootOther } from '../ski';
 import type { View } from '../view';
 import { beast, circleOf, front, rear, rolling, settle } from './common';
 
@@ -67,11 +70,17 @@ function crosswise(p: Painter, _g: Game, R: Rampage, q: number, rise: number): v
   p.pop();
   if (q <= 0.2) return;
   const fly = (q - 0.2) / 0.8;
+  const x = Math.round(fly * 44), y = Math.round(-rise * 0.6 + fly * fly * 30 - 14);
+  if (R.type === 'npc' || R.type === 'raider') {
+    const box = R.type === 'npc' ? NPC_BOX[R.tgt.skin]! : RAIDER_BOX;
+    p.live(shootOther(R, box, 1.2, fly * 4, fly * 7.5, false), x, y, 1, 1, 1 - fly);
+    return;
+  }
   p.push();
-  p.translate(fly * 44, -rise * 0.6 + fly * fly * 30 - 14);
+  p.translate(x, y);
   p.rotate(fly * 7.5);
   p.scale(1.1, 1.1);
-  p.img(R.type === 'npc' ? sprSki : picture(R), -7, -13, undefined, undefined, 1 - fly);
+  p.img(picture(R), -7, -13, undefined, undefined, 1 - fly);
   p.pop();
 }
 

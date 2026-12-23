@@ -13,6 +13,7 @@ import { overLoot, queueLoot, underLoot } from './loot';
 import { overRivals, queueRivals, underRivals } from './rivals';
 import { overShark, queueShark, underShark } from './shark';
 import { drawRider, underRider } from './rider';
+import { nextFrame } from './ski';
 import { overFx, underFx } from './fx';
 import { overWeather } from './weather';
 
@@ -35,6 +36,7 @@ export class Scene {
     v.px = ride.px + camera.dx; v.py = ride.py - Math.round(camera.lift) + camera.dy;
     v.padL = L.clear.x - ride.x; v.padR = ride.x + ride.w - L.clear.x - L.clear.w; v.padB = ride.y + ride.h - L.clear.y - L.clear.h;
     v.aim(r.wx, r.wy, r.h);
+    nextFrame();
     // on the title the day runs by quickly behind the logo
     this.pal = buildPal(g.mode === 'title' ? (g.t * 3) % 300 : g.run.t, g.fx.tintFrom, g.fx.tintTo, g.fx.tintP);
     const pal = this.pal, orb = orbs(v, pal);

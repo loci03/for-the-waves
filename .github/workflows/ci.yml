@@ -134,6 +134,7 @@ jobs:
           uptime; vm_stat | head -8; top -l 1 -n 12 -o cpu | tail -13
           $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
       - name: The title in every pose
+        if: ${{ !cancelled() && env.SIM != '' }}
         timeout-minutes: 8
         run: ios/ci/run-test.sh ${{ matrix.device }} testTitleInEveryPose
       - name: Playing in every pose

@@ -2,7 +2,7 @@ import { parseColor } from '../core/color';
 import { MAX_LIGHTS, type View } from '../scene/view';
 import { Atlas } from './atlas';
 import { BAYER, LIGHTS, program, putRgb, texture, uniforms, type GL } from './gl';
-import type { Px } from './px';
+import type { Live, Px } from './px';
 
 const enum Mode { Flat = 0, Img = 1, Lit = 2, Sil = 3 }
 const MAX_QUADS = 6000, FLOATS = 6;
@@ -309,6 +309,14 @@ export class Painter {
   sil(s: Px, x: number, y: number, w = s.w, h = s.h, col = '#000', alpha = 1): void {
     this.dip(col, alpha);
     this.sprite(s, x, y, w, h, Mode.Sil);
+  }
+  /** A live picture with its middle at (x, y), or just its shape in one colour. */
+  live(s: Live, x: number, y: number, kx = 1, ky = kx, alpha = 1, col = ''): void {
+    const b = s.box;
+    if (!b.w) return;
+    const a = this.atlas.live(s), mid = s.w >> 1, u = a.x + b.x, v = a.y + b.y;
+    this.dip(col || WHITE, alpha);
+    this.quad(x + (b.x - mid) * kx, y + (b.y - mid) * ky, b.w * kx, b.h * ky, u, v, u + b.w, v + b.h, col ? Mode.Sil : Mode.Lit);
   }
   part(s: Px, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w = sw, h = sh, alpha = 1): void {
     const a = this.atlas.spot(s);

@@ -54,6 +54,9 @@ copy the classic's structure, comments or global state: write clean TypeScript o
   `push pop translate rotate scale rect img lit sil part line clip unclip` and `alpha`.
   `cx.drawImage` is `p.img`, `dLit` is `p.lit`, `cx.fillStyle` + `fillRect` is `p.rect(x, y, w, h, col, alpha)`.
   Sprites are `Px` pictures (`src/gfx/px.ts`); the painter puts them on the GPU the first time they are used.
+- Skis and riders are solids: little cubes in `src/art/ski3d.ts`, photographed by `src/gfx/voxel.ts` at the game's own pixel
+  size, from the camera's angle, into a `Live` picture. `src/scene/ski.ts` has a function for each case (`shootSki`,
+  `shootOther`, `shootEmpty`, `shootRider`); draw what it returns with `p.live`. A pose is a set of joints in `BODIES`.
 - Scene functions get `(p, v, g)`: painter, `View` (`src/scene/view.ts`) and game.
   `v.sx(wx, wy)`, `v.sy(wx, wy)` or `v.to(wx, wy)` place a world point on screen.
   `v.w v.h v.hor v.px v.py` are the view size, horizon row and rider's place on screen.

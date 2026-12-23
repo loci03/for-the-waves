@@ -1,5 +1,6 @@
 import { Px } from '../gfx/px';
 import { P_SKI, SKI_ROWS } from './ski';
+import { paintBox } from './ski3d';
 
 /* ---------- other people on skis: the player's rows in their own colours ---------- */
 
@@ -10,34 +11,37 @@ const NPC_BASE: Colours = {
 const onSki = (own: Colours): Px => Px.rows(SKI_ROWS, { ...P_SKI, ...own });
 
 /** The rivals: VIPER, ACID, SOL and GHOST. Dark hulls; helmet, visor, shirt and skin tell them apart. */
-export const NPC_SKINS = [
-  onSki({
+const NPC_COLOURS: readonly Colours[] = [
+  {
     ...NPC_BASE, R: '#FF0080', r: '#ff6ab8', C: '#FF0080', M: '#FFE600', m: '#9a8a10',
     B: '#1d7a4a', S: '#8d5a34', V: '#2a0a18',
-  }),
-  onSki({
+  },
+  {
     ...NPC_BASE, R: '#00FF85', r: '#7dffc0', C: '#00FF85', M: '#FF6B00', m: '#963e05',
     B: '#7a1d5a', S: '#f0c49a', V: '#04241a',
-  }),
-  onSki({
+  },
+  {
     ...NPC_BASE, R: '#FFE600', r: '#fff29a', C: '#FFE600', M: '#00F5FF', m: '#0a89a8',
     B: '#1d3a7a', S: '#6b4224', V: '#2a2404',
-  }),
-  onSki({
+  },
+  {
     ...NPC_BASE, R: '#E8F4FF', r: '#ffffff', C: '#c9d4e0', M: '#FF0080', m: '#96054e',
     B: '#7a3a1d', S: '#c98a5a', V: '#3a4048',
-  }),
+  },
 ];
 /** The mischief rider: hot pink hull, blonde, white top. All smiles to your face. */
-export const sprPink = onSki({
+const PINK_COLOURS: Colours = {
   ...NPC_BASE, P: '#ff4fa3', u: '#8d1a4e', R: '#ffe600', r: '#fff29a', C: '#ff9ed2',
   B: '#f2f7fa', M: '#00F5FF', m: '#0a89a8', S: '#f0c49a',
-});
+};
 /** The Raider: green hull, black rider, a green stripe on the helmet. */
-export const sprRaider = onSki({
+const RAIDER_COLOURS: Colours = {
   P: '#1f8a42', u: '#0d3f1f', C: '#39ff8a', M: '#39ff8a', m: '#0a6a3a',
   R: '#12171c', r: '#39ff8a', B: '#171d22', N: '#10151a', S: '#c9986a', G: '#2c3240',
-});
+};
+/** Flat pictures of them, for the results and the shark's meals; and their paint boxes for the ski made of cubes. */
+export const NPC_SKINS = NPC_COLOURS.map(onSki), sprPink = onSki(PINK_COLOURS), sprRaider = onSki(RAIDER_COLOURS);
+export const NPC_BOX = NPC_COLOURS.map(paintBox), PINK_BOX = paintBox(PINK_COLOURS), RAIDER_BOX = paintBox(RAIDER_COLOURS);
 
 const HEART = [
   '.MM.MM.',

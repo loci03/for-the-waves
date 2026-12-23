@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Painter } from '../src/gfx/painter';
-import { Px } from '../src/gfx/px';
+import { Live, Px } from '../src/gfx/px';
 
 /* The one thing about the painter that no picture shows: what it does once more has been drawn than fits in its textures. */
 
@@ -45,6 +45,24 @@ describe('the painter', () => {
       sprites.forEach((s, i) => { p.img(s, i, 0); p.rect(i, 0, 1, 1, '#fff'); });
       p.end();
       expect(got).toEqual(sprites.flatMap((_, i) => [[i, `${i + 1},0,0`], [i, '255,255,255']]));
+    }
+  });
+  it('always shows the newest version of a live picture, also after its textures were full', () => {
+    const got: string[] = [], gl = fakeGL((_, col) => got.push(col));
+    const p = new Painter({ width: 0, height: 0, getContext: () => gl, addEventListener: () => {} } as unknown as HTMLCanvasElement);
+    p.resize(300, 300, 1, 1);
+    const live = new Live(20, 20);
+    Object.assign(live.box, { x: 0, y: 4, w: 20, h: 10 });
+    for (let frame = 1; frame < 30; frame++) {
+      if (frame % 3) { live.fill(0, 0, 20, 20, `rgb(${frame},0,0)`); live.rev++; }
+      got.length = 0;
+      p.begin();
+      p.live(live, 50, 50);
+      p.img(new Px(250, 250).fill(0, 0, 250, 250, '#00f'), 0, 0);
+      p.live(live, 80, 80);
+      p.end();
+      const now = `${frame % 3 ? frame : frame - 1},0,0`;
+      expect(got).toEqual([now, '0,0,255', now]);
     }
   });
 });

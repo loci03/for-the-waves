@@ -68,6 +68,13 @@ export class Px {
   scaled(w: number, h: number): Px { return new Px(w, h).draw(this, 0, 0, w, h); }
 }
 
+/** A picture that is made anew all the time, with its light already on it. Only what is inside `box` counts. */
+export class Live extends Px {
+  /** Goes up with every new version. */
+  rev = 0;
+  readonly box = { x: 0, y: 0, w: 0, h: 0 };
+}
+
 function over(dst: number, src: number): number {
   const sa = (src >>> 24) / 255, da = (dst >>> 24) / 255, oa = sa + da * (1 - sa);
   if (oa <= 0) return 0;

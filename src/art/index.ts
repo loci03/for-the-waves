@@ -1,9 +1,6 @@
 /** Every sprite in the game, under the name it has in the classic. */
-export {
-  sprSki, sprSkiBelly, sprSkiSuper, sprSkiTuck, sprSkiOneHand, sprSkiNac, sprSkiCele, PAINTS, PAINT_SPR, PAINT_BELLY,
-  sprSkiSkydive, sprSkiCancan, sprSkiHeel, sprSkiNothing, sprSkiEmpty, sprRiderNothing, RIDER_OUT, RIDER_SEAT,
-} from './ski';
-export { NPC_SKINS, sprPink, sprRaider, HEART_F, sprPolice, sprMilitary, sprHeli, sprWire } from './crew';
+export { sprSki, PAINTS } from './ski';
+export { NPC_SKINS, sprPink, sprRaider, HEART_F, sprPolice, sprMilitary, sprHeli, sprWire, NPC_BOX, PINK_BOX, RAIDER_BOX } from './crew';
 export { sprFin, sprJaw, sprJawShut, sprGape, sprLeapBig, sprLeapScar, ROLL_F, ROLL_S, MAW_F, MAW_S } from './shark';
 export {
   sprBarra, sprBarraSide, sprGator, sprGatorLurk, sprDolphinBig, sprDolphinFlip, DOL_F, FISH_F, GULL_F,
