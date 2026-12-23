@@ -2,6 +2,7 @@ import { AG, CY, FW, MG, OR, YL } from '../core/palette';
 import { TAU, clamp, fmt, follow, lerp } from '../core/math';
 import { banner, buzz, noise, part, pop, sfx, shake, shockwave, splashCrown, spray } from './fx';
 import { GRAVITY, TRICKS, clearTricks, hangTime, stepTricks } from './tricks';
+import { hopOff } from './grind';
 import { sharkOnBoost, sharkOnTricks, sharkOnWipeout } from './shark';
 import type { Game, Rider } from './types';
 
@@ -23,6 +24,7 @@ const down = (v: number, dt: number): number => (v > 0 ? Math.max(0, v - dt) : v
 
 export function hop(g: Game): void {
   const r = g.rider;
+  if (g.mode === 'play' && hopOff(g)) return;
   if (r.air || r.wipeT > 0 || g.mode !== 'play') return;
   r.stretch = 0.4;
   r.air = true; r.airT = 0; r.hgt = 0.01; r.vh = 112; r.hangDone = false;

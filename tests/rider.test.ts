@@ -8,6 +8,14 @@ const ride = (g: Game, secs: number, each?: (g: Game) => void): void => {
   for (let i = 0; i < Math.round(secs * 60); i++) { each?.(g); advance(g, 1 / 60); }
 };
 
+/** The ride without the furniture, so only the rider decides what happens. */
+const openWater = (): Game => {
+  const g = startRun({ seed: 1 });
+  Object.assign(g.bay, { isles: [], ramps: [], rails: [], buoys: [], logs: [], kelp: [], swimmers: [], sails: [], boats: [], skiboats: [] });
+  Object.assign(g, { npcs: [], barras: [], gators: [], beach: [], crateCd: 999, pinkCd: 999, raiderCd: 999 });
+  return g;
+};
+
 describe('riding', () => {
   it('cruises on the title without anyone touching it', () => {
     const g = createGame({ seed: 5 });
@@ -16,7 +24,7 @@ describe('riding', () => {
     expect(g.mode).toBe('title');
   });
   it('gets up to cruising speed and turns where you steer', () => {
-    const g = startRun({ seed: 1 });
+    const g = openWater();
     ride(g, 3);
     expect(g.rider.spd).toBeGreaterThan(145);
     const h = g.rider.h;
@@ -26,7 +34,7 @@ describe('riding', () => {
   });
   it('rides the same at 60 and 120 frames a second', () => {
     const at = (hz: number): Game => {
-      const g = startRun({ seed: 1 });
+      const g = openWater();
       for (let i = 0; i < 8 * hz; i++) { g.in.steer = Math.sin((i / hz) * 0.9) * 0.8; advance(g, 1 / hz); }
       return g;
     };
@@ -34,7 +42,7 @@ describe('riding', () => {
     expect(Math.hypot(a.wx - b.wx, a.wy - b.wy)).toBeLessThan(12);
   });
   it('lands a backflip off a mega ramp and banks it', () => {
-    const g = startRun({ seed: 1 });
+    const g = openWater();
     ride(g, 2);
     launch(g, true);
     expect(queueTrick(g, trickForSwipe(0, -40, 40, false))).toBe('back');
@@ -45,7 +53,7 @@ describe('riding', () => {
     expect(g.run.score).toBeGreaterThan(before + 800);
   });
   it('never lets a hop pay for a trick there is no air for', () => {
-    const g = startRun({ seed: 1 });
+    const g = openWater();
     ride(g, 2);
     hop(g);
     ride(g, 0.4);
@@ -55,7 +63,7 @@ describe('riding', () => {
   });
   it('holds an off-the-ski trick for as long as the finger does, and always gets back on', () => {
     const score = (hold: boolean): number => {
-      const g = startRun({ seed: 1 });
+      const g = openWater();
       ride(g, 2);
       launch(g, true);
       expect(queueOffSki(g)).toBe('skydive');
@@ -69,12 +77,12 @@ describe('riding', () => {
     expect(score(true)).toBeGreaterThan(score(false) + 700);
   });
   it('shows all four off-the-ski tricks in turn', () => {
-    const g = startRun({ seed: 1 });
+    const g = openWater();
     const seen = [0, 1, 2, 3].map(() => { launch(g, true); g.rider.vh = 240; const t = queueOffSki(g); ride(g, 2.5); return t; });
     expect(new Set(seen).size).toBe(4);
   });
   it('makes the turbo recharge', () => {
-    const g = startRun({ seed: 1 });
+    const g = openWater();
     ride(g, 2);
     const v = g.rider.spd;
     boost(g);

@@ -32,6 +32,8 @@ export interface Grind {
   along: number;
   dir: 1 | -1;
   score: number;
+  /** How far off the middle the rider touched down, eased out so nobody is yanked onto the rail. */
+  ox: number; oy: number;
 }
 
 export interface Rider extends Heading {
@@ -94,9 +96,14 @@ export interface Buoy extends Pt { k: 'buoy'; nm: boolean }
 export interface Log extends Pt { k: 'log'; nm: boolean }
 export interface Kelp extends Pt { k: 'kelp'; v: 0 | 1 }
 export interface Checkpoint extends Pt { k: 'cp'; idx: number }
+/** Dolphins at play. They fade in with `active` (0..1) as you come near, and `t` only runs while you watch. */
 export interface Pod extends Pt { k: 'pod'; t: number; active: number }
+/** A school of `n` baitfish: `scatter` is seconds of panic left (from 1.8), `gone` seconds until it is back after being eaten. */
 export interface Fish extends Heading { k: 'fish'; t: number; n: number; scatter: number; seed: number; gone: number }
-export interface Swimmer extends Pt { k: 'swim'; hx: number; hy: number; ph: number; cd: number; look: number; panic: number; said: boolean; hide: number }
+/** (hx, hy) is where they like to swim. `panic` 0..1 speeds up the paddling; nobody is there while `hide` > 0. */
+export interface Swimmer extends Pt {
+  k: 'swim'; hx: number; hy: number; ph: number; cd: number; look: number; panic: number; said: boolean; hide: number;
+}
 export interface Wreck extends Pt { k: 'wreck'; ang: number }
 export interface Plane extends Pt { k: 'plane'; ang: number; variant: 0 | 1; cd: number }
 export interface Sail extends Heading { k: 'sail'; cd: number }
@@ -108,7 +115,10 @@ export interface SkiBoat extends Heading {
   /** Seconds the skier stays in the water; > 0 means he is off the rope. */
   down: number; lean: number; skx: number; sky: number; jumped: boolean;
 }
-/** A free-standing rail on posts: a polyline you can jump onto and grind. */
+/**
+ * A free-standing rail on posts: a polyline you can jump onto and grind.
+ * (wx, wy) is its middle, never more than half its length from any point of the pipe.
+ */
 export interface Rail extends Pt {
   k: 'rail'; id: number;
   /** World points along the pipe, at least two; bends are just extra points. */
@@ -117,8 +127,10 @@ export interface Rail extends Pt {
   cum: number[];
   len: number; cd: number;
 }
-export interface Mine { t: number; fuse: number; r: number; [k: string]: unknown }
-export interface Crate extends Pt { k: 'crate'; t: number; taken: boolean; fake: boolean; armed: number; mine: Mine | null }
+/** A sprung mine: it blows when `t` reaches `fuse`, and takes everything within `r`. */
+export interface Mine { t: number; fuse: number; r: number }
+/** `fake` ones are the pink rider's. */
+export interface Crate extends Pt { k: 'crate'; taken: boolean; fake: boolean; mine: Mine | null }
 
 export interface Bay {
   isles: Isle[]; cps: Checkpoint[];
@@ -130,74 +142,249 @@ export interface Bay {
 
 /* ---------------------------------------------------------------- the crowd */
 
+/** A rival who has been wrecked, cartwheeling until `t` reaches `dur`. */
 export interface Takedown {
-  t: number; dur: number; vx: number; vy: number; spin: number; hgt: number; vh: number;
-  yelled: boolean; surfaced: boolean;
+  t: number; dur: number; vx: number; vy: number;
+  /** Turn rate of the loose ski, and its height above the water. */
+  spin: number; hgt: number; vh: number;
+  /** The rider's head is up and he has had his say. */
+  surfaced: boolean;
+  /** His helmet, on its own arc: `z` is height, it has turned by `t * spin`. */
   lid: { x: number; y: number; vx: number; vy: number; z: number; vz: number; spin: number; t: number } | null;
 }
 export interface Npc extends Heading {
-  spd: number; tx: number; ty: number; ret: number; after: Ramp | null;
+  spd: number;
+  /** Where he is off to, seconds until he changes his mind, and the ramp he is lining up for. */
+  tx: number; ty: number; ret: number; after: Ramp | null;
+  /** `spin` is an extra turn of the ski while he is in the air. */
   air: boolean; hgt: number; vh: number; spin: number; spinV: number; wakeT: number;
-  skin: number; td: Takedown | null; eek: boolean; passed: boolean;
+  /** Which of the NPC_SKINS he wears. */
+  skin: number;
+  td: Takedown | null;
+  /** He has seen the turbo coming; and he has already roared past you this time. */
+  eek: boolean; passed: boolean;
   /** Seconds of flat-out fleeing from (fleeX, fleeY). */
   fleeT: number; fleeX: number; fleeY: number;
 }
 export type BeachKind = 'sun' | 'drink' | 'walk' | 'wade';
+/**
+ * Stands on island `isl` in compass direction `a`, at share `rad` of the way from its middle to the waterline
+ * (waders are just past 1). Running for it while `scare` > 0, out of sight while `hide` > 0.
+ */
 export interface BeachPerson extends Pt {
   isl: Isle; kind: BeachKind; a: number; rad: number; t: number; scare: number; hide: number; look: number; dir: 1 | -1;
 }
-export interface Gator extends Heading { isl: Isle; hx: number; hy: number; st: string; t: number; cd: number; leash: number; [k: string]: unknown }
-export interface Barra extends Heading { hx: number; hy: number; st: string; t: number; cd: number; ph: number; arc: number; [k: string]: unknown }
+export type GatorState = 'bask' | 'stalk' | 'slide' | 'chase' | 'return';
+/** Home is (hx, hy), a spot on the waterline of `isl`. It only lies on the sand in 'bask'. */
+export interface Gator extends Heading {
+  isl: Isle; hx: number; hy: number; st: GatorState; t: number; cd: number;
+  /** Seconds of chase left in it, until its next lunge, and left of the lunge itself. */
+  leash: number; lunge: number; burst: number;
+  /** The wader it is creeping up on while it stalks. */
+  prey: BeachPerson | null;
+}
+export type BarraState = 'patrol' | 'follow' | 'wind' | 'leap';
+/** Hunts around (hx, hy). 'wind' is the coil before a strike: show the warning. */
+export interface Barra extends Heading {
+  hx: number; hy: number; st: BarraState; t: number; cd: number; ph: number; wind: number;
+  /** The strike: from (lx, ly) to (tx, ty), `arc` high right now. */
+  lx: number; ly: number; tx: number; ty: number; arc: number; hit: boolean;
+}
 export type CopKind = 'police' | 'military' | 'heli';
+/** `search`: lost you and sweeping a cone of light along `h`. `leave`: going home. */
+export type CopState = 'chase' | 'search' | 'leave';
 export interface Cop extends Heading {
-  kind: CopKind; spd: number; st: string; t: number; wireCd: number; bombCd: number; giveUp: number; hailT: number;
-  wires: number; leaveT: number; searchT: number; scanA: number; rotor: number; snarl: number; top: number; [k: string]: unknown;
+  kind: CopKind; spd: number; top: number; st: CopState; t: number;
+  wireCd: number; bombCd: number; hailT: number;
+  /** Wires laid so far; after five they lose the trail. */
+  wires: number;
+  /** Seconds you have been out of reach. */
+  giveUp: number;
+  leaveT: number; searchT: number; scanA: number;
+  /** Angle of the helicopter's blades. */
+  rotor: number;
+  /** Seconds left tangled in his own wire, slewing round towards `snarlDir`. */
+  snarl: number; snarlDir: 1 | -1;
 }
-export interface Wire extends Pt { t: number; [k: string]: unknown }
+/** Razor wire: 34 units either way along (cos ang, sin ang). It flashes while `warn` > 0, and boats are safe till then. */
+export interface Wire extends Pt { ang: number; t: number; life: number; warn: number }
+/** `aim` is winding up to throw, `ram` a flat-out charge. */
+export type RaiderState = 'close' | 'stalk' | 'ram' | 'aim' | 'leave';
 export interface Raider extends Heading {
-  spd: number; st: string; t: number; attacks: number; maxAttacks: number; cool: number; bob: number;
-  dodgeCd: number; tauntCd: number; jink: number; [k: string]: unknown;
+  spd: number; st: RaiderState; t: number; attacks: number; maxAttacks: number;
+  /** Seconds until his next move, and left of the wind-up. */
+  cool: number; aim: number;
+  /** Phase of his bobbing, 0..6; it also decides which side he paces you on. */
+  bob: number;
+  /** Seconds left of breaking away from your turbo, and to which side. */
+  jink: number; jinkDir: 1 | -1;
+  dodgeCd: number; tauntCd: number;
 }
-export interface Bomb extends Pt { x0: number; y0: number; tx: number; ty: number; t: number; fly: number; st: string; fuse: number; blink: number; [k: string]: unknown }
-export interface Pink extends Heading { spd: number; st: string; t: number; cooCd: number; plantCd: number; bob: number; passes: number; [k: string]: unknown }
+export interface Bomb extends Pt {
+  x0: number; y0: number; tx: number; ty: number;
+  /** Seconds into the flight (of `fly`), then into the fuse (of `fuse`). */
+  t: number; st: 'fly' | 'fuse'; fly: number; fuse: number;
+  /** Height above the water. */
+  z: number;
+  /** Seconds to the next tick of the fuse. */
+  blink: number;
+}
+/** `slime`: riding at your shoulder with the slime. `plant`: out of sight, laying fake crates. */
+export type PinkState = 'come' | 'flyby' | 'admire' | 'slip' | 'plant' | 'slime';
+export interface Pink extends Heading {
+  spd: number; st: PinkState; t: number; passes: number;
+  /** Until her next heart or shout, and her next fake crate. */
+  cooCd: number; plantCd: number;
+  /** 0..6; decides which side she paces you on. */
+  bob: number;
+  /** This drive-by has come close enough to hold its line; and has been hooted at. */
+  passedClose: boolean; hooted: boolean;
+  /** Seconds she keeps trying to slime you, and how much you have taken: 0.5 is a full dose. */
+  slimeT: number; dose: number;
+}
+/** `ph` is where it is in its flutter, `big` one thrown on a drive-by. Fades out over `dur`. */
 export interface Heart extends Pt { t: number; dur: number; vx: number; vy: number; big: boolean; ph: number }
-/** The dolphin friend from a mystery crate. */
+/**
+ * The dolphin friend from a mystery crate: `t` seconds left with you, `arc` its height (under water at 0),
+ * `ph` the clock of its 1.7 s porpoising, airborne for the first 0.55 of it. While `dead` > 0 it is
+ * busy in the sacrifice scene, which it left for from (sx, sy).
+ */
 export interface Companion extends Pt { t: number; ph: number; side: 1 | -1; arc: number; wasUp: boolean; dead: number; sx: number; sy: number }
-export interface LootReveal extends Pt { t: number; dur: number; kind: string; name: string; sub: string; col: string }
+export type LootKind = 'turbo' | 'paint' | 'engine' | 'comp';
+/** The prize rising out of a crate that was opened at (wx, wy). */
+export interface LootReveal extends Pt { t: number; dur: number; kind: LootKind; name: string; sub: string; col: string }
+/**
+ * Your friend takes the bite. It leaps from (dx0, dy0) and the shark drives in from (sx0, sy0); they meet at
+ * (mx, my) at 0.42 of the scene, and it fades away from 0.62 on.
+ */
 export interface Sacrifice { t: number; dur: number; dx0: number; dy0: number; mx: number; my: number; sx0: number; sy0: number }
+/** `spook` > 0: something scared it (from 1.8 s) and it is flapping for its life. */
 export interface Gull extends Pt { dir: number; t: number; spook: number }
+/** Something crossing from (ax, ay) to (bx, by): the flock overhead, or the dolphins of a Leap. */
 export interface Flyover { t: number; dur: number; ax: number; ay: number; bx: number; by: number }
 export interface Leap extends Flyover { showered: boolean }
 
 /* ---------------------------------------------------------------- the shark */
 
-export type SharkMode = 'deep' | 'attack' | 'charge' | 'circle' | 'lunge' | 'breach' | 'eat';
 /**
- * The shark's own scratch state. sim/shark.ts and scene/shark.ts own it and may add
- * fields; everything other modules are allowed to read is listed by name.
+ * `deep`: below, going about its day (see rampage, cameo, amb). `attack`: hunting, a fin on your tail.
+ * `charge`: one of its four strikes. `circle`, `lunge`, `breach`: round you, gone under, jaws up.
+ * `eat`: it has you.
  */
+export type SharkMode = 'deep' | 'attack' | 'charge' | 'circle' | 'lunge' | 'breach' | 'eat';
 export interface Shark extends Pt {
   st: SharkMode;
-  /** How far behind you it is while attacking. */
+  /** Units behind you while it hunts, 0..280. */
   dist: number;
   /** Rings still owed before it dives. */
   need: number;
-  /** Seconds it is busy or stunned: it holds its charge and closes slowly. */
+  /** Seconds it is busy or stunned: it holds its charge and closes at a fifth of its speed. */
   stun: number;
+  /** The strike under way; set for as long as `st` is 'charge'. */
   charge: SharkCharge | null;
-  rampage: Rampage | null;
-  cameo: { t: number; dur: number; side: 1 | -1 } | null; cwx: number; cwy: number;
-  amb: { kind: 'cruise' | 'tail' | 'spy'; t: number; dur: number; ang: number; wx: number; wy: number; hit: boolean } | null;
-  lwx: number; lwy: number; lungeT: number; circleT: number; ca: number;
-  sub: number; subT: number; burstT: number; snapT: number;
+  /** At most one of these three while `st` is 'deep'. */
+  rampage: Rampage | null; cameo: SharkCameo | null; amb: SharkIdle | null;
+  /** Where the pacing fin of `cameo` is. */
+  cwx: number; cwy: number;
+  /** Where the jaws come up: swings ahead of you in 'lunge', fixed in 'breach' and 'eat'. */
+  lwx: number; lwy: number;
+  /** Seconds left of 'lunge' (from 0.85), 'breach' (0.55) or 'eat' (1.3). */
+  lungeT: number;
+  /** The jaws in 'breach' and 'eat': pixels above the water, 0..34, and whether they have closed. */
+  jawRise: number; jawShut: boolean;
+  /** Seconds left of 'circle' (from 1.35), and the bearing from you to it (radians, 0 = north, clockwise). */
+  circleT: number; ca: number;
+  /** Seconds left of a sprint under water: no fin shows while it is > 0. */
+  sub: number;
+  /** Seconds to the next sprint, burst of speed and snap of the jaws. */
+  subT: number; burstT: number; snapT: number;
+  /** Seconds before it may strike again after a miss, before the next charge, cameo and idle sight. */
   missCd: number; chargeCd: number; cameoCd: number; ambCd: number;
-  warned: boolean; close: boolean; resolved: string | null;
-  [k: string]: unknown;
+  /** Seconds to the next fin and heartbeat of the build-up to feeding time. */
+  finT: number; beatT: number;
+  /** Said once a cycle: the water feels cold. Said each time it closes in: it is right behind you. */
+  warned: boolean; close: boolean;
+  /** How you got over the jaws of this 'breach': high enough to end the hunt, or just clear. */
+  resolved: 'hurdle' | 'jumped' | null;
 }
-export interface SharkCharge { mode: 'maw' | 'sweep' | 'pounce' | 'dash'; phase: string; t: number; outran?: boolean; [k: string]: unknown }
-export interface Rampage extends Pt { t: number; phase: string; type: string; tgt: unknown; [k: string]: unknown }
-export interface Feast extends Pt { t: number; dur: number; kind: string; label: string; [k: string]: unknown }
-export interface Debris extends Pt { t: number; [k: string]: unknown }
+
+/** `maw`: straight up from below. `sweep`: across your bow. `pounce`: a leap onto you. `dash`: flat out at you. */
+export type ChargeMode = 'maw' | 'sweep' | 'pounce' | 'dash';
+/**
+ * All four wind up in 'tele'. Then maw: 'maw' (rising head). dash: 'dash'. sweep: 'sweep' (fin along the
+ * lane), 'sweepRise' (out of the water, jaws open). pounce: 'dive' (racing to your side), 'leap' (in the air).
+ */
+export type ChargePhase = 'tele' | 'maw' | 'dash' | 'sweep' | 'sweepRise' | 'dive' | 'leap';
+export interface SharkCharge {
+  mode: ChargeMode; phase: ChargePhase;
+  /** Seconds left of the phase, its length, and the share of it that is over, 0..1. */
+  t: number; dur: number; p: number;
+  /** The strike ring: where it is going to bite. It is final once `locked`. */
+  aimX: number; aimY: number; locked: boolean;
+  /** Dash: seconds it needs to reach the ring, and its direction as a unit vector. */
+  tI: number; dx: number; dy: number;
+  /** Dash: porpoising, -1 deep under .. 1 clear of the surface. */
+  por: number;
+  /** Sweep: the lane, from (sx0, sy0) to (ex, ey). Pounce: it dives to (ex, ey) and leaps from (sx0, sy0). */
+  sx0: number; sy0: number; ex: number; ey: number;
+  /** Which side of you it comes from. */
+  side: 1 | -1;
+  /** Sweep: its heading once it is out of the water (radians). */
+  rise: number;
+  /** Pixels the body is above the water: up to 46 in 'sweepRise', 62 in 'leap', else 0. */
+  arc: number;
+  /** Sweep: how much of the open mouth is turned on you, 0..1. */
+  face: number;
+  /** Units: how close it is now (sweep only) and the closest it has been. */
+  lastDD: number; minDD: number;
+  /** You hit the turbo in time; you went over it. */
+  outran: boolean; jumped: boolean;
+}
+
+/** A fin pacing you 145 units off one shoulder. */
+export interface SharkCameo { t: number; dur: number; side: 1 | -1 }
+/** Something to see in the distance: a fin going by, a tail slapping the water, the head up for a look round. */
+export interface SharkIdle extends Pt {
+  kind: 'cruise' | 'tail' | 'spy'; t: number; dur: number;
+  /** Heading of the cruising fin (radians). */
+  ang: number;
+  /** How far out of the water it is, 0..1. */
+  up: number;
+}
+
+export type Prey =
+  | { type: 'npc'; tgt: Npc } | { type: 'boat'; tgt: Boat } | { type: 'skier'; tgt: SkiBoat } | { type: 'fish'; tgt: Fish }
+  | { type: 'gator'; tgt: Gator } | { type: 'wader'; tgt: BeachPerson } | { type: 'pod'; tgt: Pod }
+  | { type: 'swim'; tgt: Swimmer } | { type: 'police'; tgt: Cop } | { type: 'raider'; tgt: Raider };
+/** How a kill looks: swallowed whole, clamped across the mouth, hull stood on end, pulled under, rolling over and over. */
+export type MealStyle = 'gulp' | 'crosswise' | 'capsize' | 'drag' | 'deathroll';
+/** It is after somebody else. (wx, wy) is the fin; the prey, already out of the game or not, stays in `tgt`. */
+export type Rampage = Prey & Pt & {
+  /** 'chase' lasts 2.6 s; in 'breach' (1.55 s) it eats, at (bx, by). */
+  phase: 'chase' | 'breach';
+  /** Seconds into the phase, and its length. */
+  t: number; dur: number;
+  bx: number; by: number;
+  style: MealStyle;
+  /** Pixels the jaws are above the water, 0..38, and whether they are shut on this beat. */
+  rise: number; chomp: boolean;
+};
+
+export type FeastKind = CopKind | 'raider';
+/** It takes a chaser instead of you, in full view. */
+export interface Feast extends Pt {
+  t: number; dur: number; kind: FeastKind; label: string;
+  /** Up out of the water with the prey in its jaws, shaking it, dragging it under. */
+  phase: 'rise' | 'roll' | 'sink';
+  /** Heading of the body (radians), and the lean to add to it. */
+  ang: number; roll: number;
+  /** Pixels above the water, 0..52, and the size of the sprite, 1.4..1.9. */
+  rise: number; scale: number;
+  /** The jaws are shut on this beat. */
+  chomp: boolean;
+}
+/** Wreckage of a feast. It drifts for 22 seconds. */
+export interface Debris extends Pt { t: number; col: string }
 
 /* ---------------------------------------------------------------- effects */
 
