@@ -114,6 +114,16 @@ jobs:
         run: |
           sysctl hw.memsize hw.ncpu
           $WITHIN 420 xcrun simctl bootstatus "$SIM" -b
+      - name: Let it finish waking up
+        # A new simulator goes on indexing for minutes, and everything after it crawls until that is over.
+        timeout-minutes: 6
+        run: |
+          for _ in $(seq 20); do
+            busy=$(sysctl -n vm.loadavg | awk '{ print int($2) }')
+            [ "$busy" -lt 6 ] && break
+            sleep 15
+          done
+          { echo "### Machine"; echo '```'; uptime; vm_stat | head -8; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Install the game
         timeout-minutes: 3
         run: $WITHIN 150 xcrun simctl install "$SIM" "$APP"
@@ -125,13 +135,21 @@ jobs:
           $WITHIN 40 xcrun simctl io "$SIM" screenshot "shots/${{ matrix.device }}-still.png"
           uptime; vm_stat | head -8
           $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
+      # Kept at once: if the machine locks up later on, this and the summary are all there is to go by.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: still-${{ matrix.device }}
+          path: shots
+          retention-days: 14
+          overwrite: true
       - name: A few seconds of play
         timeout-minutes: 3
         run: |
-          $WITHIN 60 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "autoplay=1&seed=7"
+          $WITHIN 60 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "autoplay=1&seed=7&fps=4"
           sleep 8
           $WITHIN 60 xcrun simctl io "$SIM" screenshot "shots/${{ matrix.device }}-play.png"
-          uptime; vm_stat | head -8; top -l 1 -n 12 -o cpu | tail -13
+          { echo "### While playing"; echo '```'; uptime; vm_stat | head -8; top -l 1 -n 12 -o cpu | tail -13; echo '```'; } |
+            tee -a "$GITHUB_STEP_SUMMARY"
           $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
       - name: The title in every pose
         if: ${{ !cancelled() && env.SIM != '' }}
@@ -165,9 +183,11 @@ jobs:
           name: screenshots-${{ matrix.device }}
           path: shots
           retention-days: 14
+          overwrite: true
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: test-results-${{ matrix.device }}
           path: results
           retention-days: 14
+          overwrite: true

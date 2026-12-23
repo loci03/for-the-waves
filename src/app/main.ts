@@ -186,9 +186,12 @@ function hearAndFeel(): void {
 const BEATS = [1 / 120, 1 / 90, 1 / 60, 1 / 30];
 const steady = (dt: number): number => BEATS.find((b) => Math.abs(dt - b) < b * 0.12) ?? dt;
 
+/** `?fps=4` draws no more often than that: simulators in the cloud have no graphics chip. */
+const rest = 1000 / (Number(query.get('fps')) || Infinity);
 let last = performance.now(), told = '', still = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  if (now - last < rest) return;
   const real = clamp((now - last) / 1000, 0, 0.1);
   last = now;
   lookAtScreen();

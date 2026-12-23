@@ -2,18 +2,19 @@ import UIKit
 import XCTest
 
 /// Runs the real app, puts the phone in every position the simulator can be put in, and keeps a picture of each.
+/// `fps=4` keeps the game light enough for a cloud machine, which draws it without a graphics chip.
 @MainActor
 final class PoseTests: XCTestCase {
   func testPlayingInEveryPose() throws {
-    try tour("play", query: "autoplay=1&seed=7")
+    try tour("play", query: "autoplay=1&seed=7&fps=4")
   }
 
   func testTitleInEveryPose() throws {
-    try tour("title", query: "seed=7")
+    try tour("title", query: "seed=7&fps=4")
   }
 
   func testLeavingPausesAndProgressIsKept() throws {
-    let app = launch(query: "autoplay=1&seed=7")
+    let app = launch(query: "autoplay=1&seed=7&fps=4")
     let first = try waitUntilReady(app)
     XCTAssertNotNil(poll(app, seconds: 20) { $0.mode == "play" }, "The game never said that a run had started")
 
@@ -25,7 +26,7 @@ final class PoseTests: XCTestCase {
     // WebKit writes saved data to disk a moment later, so give it that moment before closing the app for good.
     idle(3)
     app.terminate()
-    let second = try waitUntilReady(launch(query: "seed=7"))
+    let second = try waitUntilReady(launch(query: "seed=7&fps=4"))
     XCTAssertGreaterThan(second.launches, first.launches, "What the page saved was lost when the app closed")
   }
 

@@ -100,7 +100,8 @@ The page must keep `viewport-fit=cover` and `user-scalable=no` in its viewport t
 The tests fold the Duo with `XCUIHinge`, which came with Xcode 27.3, and turn it with `XCUIDevice.orientation`. A pose
 the simulator would not take shows as a `MISSING` line and a warning. It does not fail the check, so look for those lines.
 
-To open the game in a set state in a debug build or a simulator: `-ftwQuery "autoplay=1&seed=7"`.
+To open the game in a set state in a debug build or a simulator: `-ftwQuery "autoplay=1&seed=7"`. The cloud checks add
+`fps=4` to stay light: those machines draw without a graphics chip.
 
 ## TestFlight
 
