@@ -41,15 +41,14 @@ jobs:
             exit 1
           fi
 
-  ios:
+  app:
     name: iPhone app
     needs: web
     # The standard runner, free for public repositories. Never a -large or -xlarge label: those are billed.
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 25
     env:
       PROJECT: -project ios/ForTheWaves.xcodeproj -scheme ForTheWaves
-      APP_ID: com.wasabiari.forthewaves
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -58,119 +57,116 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-
       - name: Choose Xcode and the simulators
-        run: |
-          mkdir -p results
-          # Only Xcode 27.3 can fold the iPhone Duo from a test. It may come without its own simulators, so first make
-          # sure that it accepts the ones that are here. Older versions still build and test everything but the folds.
-          for version in 27.3 27.2; do
-            export DEVELOPER_DIR="/Applications/Xcode_$version.app/Contents/Developer"
-            [ -d "$DEVELOPER_DIR" ] || continue
-            sdk=$(xcrun --sdk iphonesimulator --show-sdk-version)
-            if ! xcrun simctl list runtimes | grep -q "^iOS $sdk "; then
-              runtime=$(xcrun simctl list runtimes -j | python3 ios/ci/sims.py runtime)
-              echo "No iOS $sdk simulators here. Using iOS build $runtime with the $sdk tools."
-              xcrun simctl runtime match set "iphoneos$sdk" "$runtime" || true
-            fi
-            xcrun simctl list devices available -j > devices.json
-            duo=$(python3 ios/ci/sims.py device "iPhone Duo" < devices.json)
-            phone=$(python3 ios/ci/sims.py device "iPhone 18 Pro" "iPhone 17" < devices.json)
-            xcodebuild $PROJECT -showdestinations > "results/destinations-$version.txt" 2>&1 || true
-            cat "results/destinations-$version.txt"
-            usable=$(sed '/Ineligible destinations/,$d' "results/destinations-$version.txt")
-            if grep -q "$duo" <<< "$usable" && grep -q "$phone" <<< "$usable"; then
-              echo "Using Xcode $version"
-              { echo "DEVELOPER_DIR=$DEVELOPER_DIR"; echo "DUO=$duo"; echo "PHONE=$phone"; } >> "$GITHUB_ENV"
-              exit 0
-            fi
-            echo "::warning::Xcode $version cannot use the simulators on this machine."
-          done
-          echo "::error::No installed Xcode can use the iPhone Duo and iPhone simulators on this machine."
-          exit 1
-
-      - name: Show what this machine has
-        if: always()
-        run: |
-          xcodebuild -version
-          xcodebuild -showsdks
-          xcrun simctl list runtimes
-          xcrun simctl list devices available
-          xcrun simctl runtime match list || true
-          xcrun simctl help || true
-          xcrun simctl help io || true
-
-      - name: Start the iPhone Duo
-        run: xcrun simctl boot "$DUO"
-
+        run: ios/ci/choose-xcode.sh
       - name: Build the app and its tests
         run: |
           set -o pipefail
           xcodebuild build-for-testing $PROJECT -destination "id=$DUO" -derivedDataPath ios/build \
             CODE_SIGNING_ALLOWED=NO | tee results/build.log | xcbeautify --renderer github-actions
-
-      - name: Open the game on the iPhone Duo
-        timeout-minutes: 8
-        run: |
-          xcrun simctl bootstatus "$DUO" -b
-          xcrun simctl io "$DUO" enumerate || true
-          xcrun simctl install "$DUO" ios/build/Build/Products/Debug-iphonesimulator/ForTheWaves.app
-          xcrun simctl launch "$DUO" "$APP_ID" -ftwQuery "autoplay=1&seed=7"
-          sleep 12
-          mkdir -p shots
-          xcrun simctl io "$DUO" screenshot --display=1 shots/duo-first-look.png ||
-            xcrun simctl io "$DUO" screenshot shots/duo-first-look.png
-          xcrun simctl terminate "$DUO" "$APP_ID"
-
-      - name: Every pose on the iPhone Duo
-        timeout-minutes: 12
-        run: |
-          set -o pipefail
-          xcodebuild test-without-building $PROJECT -destination "id=$DUO" -derivedDataPath ios/build \
-            -parallel-testing-enabled NO -resultBundlePath results/duo.xcresult CODE_SIGNING_ALLOWED=NO |
-            tee results/duo.log | xcbeautify --renderer github-actions
-
-      - name: Every turn on an ordinary iPhone
-        if: ${{ !cancelled() && env.PHONE != '' }}
-        timeout-minutes: 9
-        run: |
-          set -o pipefail
-          xcrun simctl shutdown "$DUO" || true
-          xcrun simctl bootstatus "$PHONE" -b
-          xcodebuild test-without-building $PROJECT -destination "id=$PHONE" -derivedDataPath ios/build \
-            -parallel-testing-enabled NO -resultBundlePath results/iphone.xcresult CODE_SIGNING_ALLOWED=NO |
-            tee results/iphone.log | xcbeautify --renderer github-actions
-
+          tar -czf app.tgz -C ios/build/Build Products
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-for-testing
+          path: app.tgz
+          retention-days: 3
       - name: Build the App Store version, unsigned
         run: |
           set -o pipefail
-          xcodebuild build $PROJECT -configuration Release -destination "id=$PHONE" -derivedDataPath ios/build \
+          xcodebuild build $PROJECT -configuration Release -destination 'generic/platform=iOS' -derivedDataPath ios/build \
             CODE_SIGNING_ALLOWED=NO | tee results/release.log | xcbeautify --renderer github-actions
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: build-logs
+          path: results
+          retention-days: 14
 
+  poses:
+    name: ${{ matrix.name }}
+    needs: app
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: duo, name: Every pose on the iPhone Duo }
+          - { device: iphone, name: Every turn on an ordinary iPhone }
+    env:
+      APP_ID: com.wasabiari.forthewaves
+      APP: build/Products/Debug-iphonesimulator/ForTheWaves.app
+      # Small steps with a limit each: a simulator that stops answering then says where it did.
+      WITHIN: ios/ci/within.sh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: app-for-testing
+      - name: Choose Xcode and the simulators
+        run: |
+          mkdir -p build shots raw && tar -xzf app.tgz -C build
+          ios/ci/choose-xcode.sh
+      - name: Pick the phone
+        run: echo "SIM=${{ matrix.device == 'duo' && '$DUO' || '$PHONE' }}" >> "$GITHUB_ENV"
+      - name: Start it
+        timeout-minutes: 8
+        run: |
+          sysctl hw.memsize hw.ncpu
+          $WITHIN 420 xcrun simctl bootstatus "$SIM" -b
+      - name: Install the game
+        timeout-minutes: 3
+        run: $WITHIN 150 xcrun simctl install "$SIM" "$APP"
+      - name: One still picture
+        timeout-minutes: 3
+        run: |
+          $WITHIN 60 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "still=1&seed=7"
+          sleep 10
+          $WITHIN 40 xcrun simctl io "$SIM" screenshot "shots/${{ matrix.device }}-still.png"
+          uptime; vm_stat | head -8
+          $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
+      - name: A few seconds of play
+        timeout-minutes: 3
+        run: |
+          $WITHIN 60 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "autoplay=1&seed=7"
+          sleep 8
+          $WITHIN 60 xcrun simctl io "$SIM" screenshot "shots/${{ matrix.device }}-play.png"
+          uptime; vm_stat | head -8; top -l 1 -n 12 -o cpu | tail -13
+          $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
+      - name: The title in every pose
+        timeout-minutes: 8
+        run: ios/ci/run-test.sh ${{ matrix.device }} testTitleInEveryPose
+      - name: Playing in every pose
+        if: ${{ !cancelled() && env.SIM != '' }}
+        timeout-minutes: 8
+        run: ios/ci/run-test.sh ${{ matrix.device }} testPlayingInEveryPose
+      - name: Leaving pauses, and progress is kept
+        if: ${{ !cancelled() && env.SIM != '' }}
+        timeout-minutes: 5
+        run: ios/ci/run-test.sh ${{ matrix.device }} testLeavingPausesAndProgressIsKept
       - name: Collect the pictures
         if: ${{ !cancelled() }}
         run: |
-          mkdir -p shots raw
-          for device in duo iphone; do
-            [ -d "results/$device.xcresult" ] || continue
-            xcrun xcresulttool export attachments --path "results/$device.xcresult" --output-path "raw/$device" &&
-              python3 ios/ci/name-shots.py "raw/$device" shots "$device"
+          for bundle in results/*.xcresult; do
+            [ -d "$bundle" ] || continue
+            name=$(basename "$bundle" .xcresult)
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "raw/$name" &&
+              python3 ios/ci/name-shots.py "raw/$name" shots "${{ matrix.device }}"
           done
           for table in shots/*-poses.txt; do
             [ -f "$table" ] || continue
             { echo "### $(basename "$table" .txt)"; echo '```'; cat "$table"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
             grep '^MISSING' "$table" | sed "s|^|::warning::$(basename "$table" .txt): |" || true
           done
-
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.device }}
           path: shots
           retention-days: 14
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: test-results
+          name: test-results-${{ matrix.device }}
           path: results
           retention-days: 14
