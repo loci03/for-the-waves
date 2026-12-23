@@ -1,10 +1,9 @@
 import { TAU, clamp } from '../core/math';
-import { parseColor } from '../core/color';
 import { SKY_BANDS, WATER_BANDS, type Pal } from '../core/palette';
 import { COAST } from '../sim/land';
 import type { Isle } from '../sim/types';
 import type { View } from '../scene/view';
-import { BAYER, LIGHTS, program, uniforms } from './gl';
+import { BAYER, LIGHTS, program, putRgb, uniforms, type GL } from './gl';
 import { setLights, type Painter } from './painter';
 
 /** Islands the shader can show at once. They are never packed tighter than this. */
@@ -51,7 +50,7 @@ vec3 dashes(vec3 c, vec2 g, vec2 w, float cell, float seed, float white, float c
     float life = sin(uTime * (.7 + r) + r * 40.);
     if (life < -.35) continue;
     vec2 at = floor(toView((id + vec2(hash(id + seed + 7.3), hash(id + seed + 3.1))) * cell)) - g;
-    float len = floor((3. + r * 9.) * min(1., life + .8));
+    float len = floor((4. + r * 11.) * min(1., life + .8));
     float x = -at.x;
     if (at.y == 0. && x >= 0. && x < len) c = mix(c, vec3(.91, .957, 1.), white);
     else if (r < .4 && at.y == -1. && x >= 1. && x < max(3., len - 2.)) c = mix(c, vec3(0., .96, 1.), cyan);
@@ -120,8 +119,8 @@ void main() {
       if (abs(g.x - uGlint.x - sin(g.y * .4 + uTime * 3.) * 5.) < max(1., wide * .5)) c = mix(c, uGleam, .34 * uGlint.y);
     }
   }
-  c = dashes(c, g, w, 25., 0., .12, .11);
-  c = dashes(c, g, w, 33., 51., .22, .24);
+  c = dashes(c, g, w, 18., 0., .12, .11);
+  c = dashes(c, g, w, 24., 51., .22, .24);
   c = land(c, g, w, dither);
   c = mix(c, vec3(.004, .016, .04), uDeep);
   c += glow(g, dither) * (c + .1);
@@ -137,6 +136,7 @@ export class Sea {
   private u!: ReturnType<typeof uniforms>;
   private isle = new Float32Array(MAX_ISLES * 4);
   private wob = new Float32Array(MAX_ISLES * 12);
+  private rgb = new Float32Array(Math.max(SKY_BANDS, WATER_BANDS) * 3);
 
   constructor(private p: Painter) {
     this.setup();
@@ -156,11 +156,11 @@ export class Sea {
       gl.uniform2f(u('uTurn'), v.cos, v.sin);
       gl.uniform1f(u('uHor'), v.hor);
       gl.uniform1f(u('uTime'), look.t % 3600);
-      gl.uniform3fv(u('uSky[0]'), pal.sky.flatMap(rgb01));
-      gl.uniform3fv(u('uWater[0]'), pal.water.flatMap(rgb01));
-      for (const [name, col] of [['uHorizon', pal.hor], ['uHorizonHi', pal.horHi], ['uSeam1', pal.seam1], ['uSeam2', pal.seam2], ['uGleam', pal.gl]] as const) {
-        gl.uniform3fv(u(name), rgb01(col));
-      }
+      this.bands(gl, 'uSky[0]', pal.sky);
+      this.bands(gl, 'uWater[0]', pal.water);
+      this.colour(gl, 'uHorizon', pal.hor); this.colour(gl, 'uHorizonHi', pal.horHi);
+      this.colour(gl, 'uSeam1', pal.seam1); this.colour(gl, 'uSeam2', pal.seam2);
+      this.colour(gl, 'uGleam', pal.gl);
       gl.uniform2f(u('uGlint'), look.glintX, look.glint);
       gl.uniform1f(u('uDeep'), clamp(look.deep, 0, 1));
       gl.uniform1i(u('uIsles'), this.packIsles(v, isles));
@@ -169,6 +169,14 @@ export class Sea {
       setLights(gl, u, v);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     });
+  }
+  private bands(gl: GL, name: string, cols: readonly string[]): void {
+    for (let i = 0; i < cols.length; i++) putRgb(this.rgb, i * 3, cols[i]!);
+    gl.uniform3fv(this.u(name), this.rgb, 0, cols.length * 3);
+  }
+  private colour(gl: GL, name: string, col: string): void {
+    putRgb(this.rgb, 0, col);
+    gl.uniform3fv(this.u(name), this.rgb, 0, 3);
   }
   private packIsles(v: View, isles: readonly Isle[]): number {
     let n = 0;
@@ -180,9 +188,4 @@ export class Sea {
     }
     return n;
   }
-}
-
-function rgb01(col: string): number[] {
-  const c = parseColor(col);
-  return [(c & 255) / 255, ((c >> 8) & 255) / 255, ((c >> 16) & 255) / 255];
 }

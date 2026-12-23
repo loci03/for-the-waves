@@ -3,11 +3,12 @@ import { RAIL } from '../src/art';
 import type { Painter } from '../src/gfx/painter';
 import { overFx } from '../src/scene/fx';
 import { drawRail } from '../src/scene/rails';
+import { drawSky } from '../src/scene/sky';
 import { View } from '../src/scene/view';
 import { overWeather } from '../src/scene/weather';
 import { pop } from '../src/sim/fx';
 import { startRun } from '../src/sim/game';
-import type { Pal } from '../src/core/palette';
+import { buildPal, type Pal } from '../src/core/palette';
 
 interface Rect { x: number; y: number; w: number; h: number; col: string }
 /** A painter that only remembers which rectangles and letters it was asked for. */
@@ -16,6 +17,7 @@ function recorder(): { p: Painter; rects: Rect[]; letters: Rect[] } {
   const skip = (): void => {};
   const p = {
     alpha: 1, push: skip, pop: skip, translate: skip, rotate: skip, scale: skip, img: skip, lit: skip, part: skip, line: skip,
+    clip: skip, unclip: skip,
     rect: (x: number, y: number, w: number, h: number, col: string) => rects.push({ x, y, w, h, col }),
     sil: (s: { w: number; h: number }, x: number, y: number) => letters.push({ x, y, w: s.w, h: s.h, col: '' }),
   };
@@ -79,5 +81,20 @@ describe('weather', () => {
       expect(ratio).toBeGreaterThan(0.75);
       expect(ratio).toBeLessThan(1.3);
     }
+  });
+});
+
+describe('the moon', () => {
+  /** Rows from the top of the moon to the bottom, on a night when the bow points straight at it. */
+  const moon = (hor: number, h: number): [number, number] => {
+    const g = startRun({ seed: 1 }), v = look(295, h), { p, rects } = recorder(), none = { col: null, amt: 0 };
+    v.hor = hor; v.aim(g.rider.wx, g.rider.wy, 3.9 - Math.PI);
+    drawSky(p, v, g, buildPal(300, none, none, 1));
+    const rows = rects.filter((r) => r.w === 1 + 2 * 15 || r.w === 2 * 15).map((r) => r.y);
+    return [Math.min(...rows), Math.max(...rows)];
+  };
+  it('rides over the gauges of a phone with its camera at the top, and low over the water everywhere else', () => {
+    expect(moon(114, 639)[1]).toBeLessThan(36);
+    expect(moon(80, 500)[0]).toBeGreaterThan(36);
   });
 });

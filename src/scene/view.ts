@@ -47,8 +47,18 @@ export class View {
     it.y = y; it.draw = draw as DrawAt<never>; it.e = e; it.sx = Math.round(x); it.sy = Math.round(y);
   }
   drawQueue(p: Painter, g: Game): void {
-    const list = this.items.slice(0, this.n).sort((a, b) => a.y - b.y);
-    for (const it of list) (it.draw as DrawAt<unknown>)(p, this, g, it.e, it.sx, it.sy);
+    // sorted by hand, in place, so that no list is made and thrown away for every frame
+    const list = this.items, n = this.n;
+    for (let i = 1; i < n; i++) {
+      const it = list[i]!;
+      let j = i;
+      for (; j > 0 && list[j - 1]!.y > it.y; j--) list[j] = list[j - 1]!;
+      list[j] = it;
+    }
+    for (let i = 0; i < n; i++) {
+      const it = list[i]!;
+      (it.draw as DrawAt<unknown>)(p, this, g, it.e, it.sx, it.sy);
+    }
   }
   /** A coloured light for this frame: tints the water and shaded sprites near it. */
   light(wx: number, wy: number, r: number, col: string, k: number): void {

@@ -43,9 +43,9 @@ export interface Layout {
 }
 
 /** The ride has to show at least this much sea ahead of the ski, or the shark is not fair. */
-const LOOK_AHEAD = 185;
-/** Biggest game pixel, in points: in one hand, and on a screen the size of an open Duo or an iPad. (The classic: 1.46.) */
-const BIGGEST = 1.45, BIGGEST_LARGE = 1.75, LARGE = 600;
+const LOOK_AHEAD = 180;
+/** Biggest game pixel, in points, by the short side of the screen: in one hand, an open Duo, an iPad. (The classic: 1.46.) */
+const BIGGEST: readonly (readonly [side: number, pt: number])[] = [[760, 2], [600, 1.75], [0, 1.5]];
 const NARROWEST = 236;
 
 /** Horizon row and rider's distance from the bottom edge for a ride this tall. */
@@ -105,7 +105,7 @@ function splitOf(d: Device): { ride: Rect; deck: Rect; side: 'below' | 'right' }
 
 /** The biggest whole number of screen pixels per game pixel that still shows enough sea. */
 function pixelSize(d: Device, half: Rect): number {
-  const cap = Math.min(d.w, d.h) >= LARGE ? BIGGEST_LARGE : BIGGEST;
+  const cap = BIGGEST.find(([side]) => Math.min(d.w, d.h) >= side)![1];
   const most = Math.max(2, Math.floor(cap * d.dpr + 1e-6)), least = Math.max(1, Math.round(d.dpr));
   for (let s = most; s > least; s--) {
     const w = (half.w * d.dpr) / s, h = (half.h * d.dpr) / s, f = frame(h, (d.safe.t * d.dpr) / s);

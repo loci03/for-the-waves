@@ -16,6 +16,8 @@ const MINE_LAPS = 7;
 /** Sized so that cruising away just fails and the turbo clears it with room to spare. */
 const MINE_FUSE = 1, MINE_R = 170;
 const TURBO_TIME = 10, MK3_TIME = 22;
+/** How many of the pink rider's boxes can be afloat. */
+const MAX_FAKES = 16;
 const SLY = ['TEEHEE', 'OOPS!', 'HAVE FUN!', 'XOXO'];
 
 /** The ski's paint jobs, by `rider.paint`. */
@@ -51,6 +53,9 @@ function spawnCrate(g: Game): void {
 /** False if there is an island in the way. */
 function putCrate(g: Game, wx: number, wy: number, fake: boolean): boolean {
   if (landAhead(g, wx, wy, 90)) return false;
+  // her oldest traps sink, or a long run would fill the bay with them
+  const traps = g.bay.crates.filter((c) => c.fake && !c.taken);
+  if (fake && traps.length >= MAX_FAKES) traps[0]!.taken = true;
   g.bay.crates.push({ k: 'crate', wx, wy, taken: false, fake, mine: null });
   return true;
 }

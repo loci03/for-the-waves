@@ -6,10 +6,11 @@ import { GFIRE_F, RING_F } from '../art';
 import { lootIcon } from '../scene/loot';
 import { HEAT_LIMIT } from '../sim/law';
 import { curLevel } from '../sim/progress';
+import type { Painter } from '../gfx/painter';
 import type { Game, LootKind } from '../sim/types';
 import type { Rect } from './layout';
 import { COLD, FIRING, LIT, blink, bottom, fin, outline, plate, right, star, strike, type Kit } from './kit';
-import { text } from './text';
+import { text, textW } from './text';
 
 /* The instruments, one function each. The ride and the deck arrange them differently. */
 
@@ -49,6 +50,14 @@ export function ringIcon(k: Kit, x: number, y: number, s: number): void {
 export function demand(g: Game): string {
   const K = g.shark;
   return K.st === 'deep' || K.st === 'eat' ? '' : 'FEED IT ' + Math.max(0, K.need) + ' RINGS!';
+}
+
+/** The alarm that takes the place of the ring bar while it hunts you: a plate that blinks, to be read against any sky. */
+export function alarm(k: Kit, ask: string, x: number, y: number, align: 'l' | 'c'): void {
+  const { p, u } = k, w = textW(ask, u) + 12 * u, left = align === 'c' ? Math.round(x - w / 2) : x, col = blink(k.t, 4) ? MG : YL;
+  p.rect(left, y, w, 15 * u, INK, 0.85);
+  outline(p, { x: left, y, w, h: 15 * u }, u, col);
+  text(p, ask, left + w / 2, y + 4 * u, { sc: u, col, align: 'c' });
 }
 
 export function levelLine(g: Game): { s: string; col: string } {
@@ -98,13 +107,21 @@ export function perks(k: Kit): Perk[] {
   else if (r.engine > 0) list.push({ icon: 'engine', s: 'MK' + (r.engine + 1), col: CY });
   return list;
 }
-export const trickyPerk = (g: Game): Perk => ({ icon: 'tricky', tag: 'X3', s: secs(g.run.trickyT), col: AG });
-/** Middle of the icon at (x, y); the words follow it. With `big` numbers what it is comes after them, small. */
-export function perk(k: Kit, it: Perk, x: number, y: number, s: number, big = false): void {
-  const { p } = k, { col, tag } = it, tx = x + 11 * s, ty = y - Math.round(3.5 * s);
-  if (it.icon === 'tricky') star(p, x - 3 * s, y - 3 * s, s, col); else lootIcon(p, it.icon, x, y, s, col);
-  const w = text(p, tag && !big ? `${tag} ${it.s}` : it.s, tx, ty, { sc: s, col, out: INK });
-  if (tag && big) text(p, tag, tx + w + 3 * s, ty + 7 * (s - 1), { col, out: INK });
+/** Everything there is to carry, always in the same place, so that a dashboard can show what is missing too. */
+export function perkSlots(k: Kit): { name: string; icon: Perk['icon']; it: Perk | undefined }[] {
+  const { trickyT } = k.g.run, have = perks(k);
+  if (trickyT > 0) have.push({ icon: 'tricky', tag: 'X3', s: secs(trickyT), col: AG });
+  return SLOTS.map(([icon, name]) => ({ name, icon, it: have.find((p) => p.icon === icon) }));
+}
+const SLOTS = [['tricky', 'TRICKY'], ['turbo', 'TURBO'], ['engine', 'ENGINE'], ['comp', 'FRIEND']] as const;
+/** Middle of the icon at (x, y); the words follow it. */
+export function perk({ p }: Kit, { icon, tag, s: left, col }: Perk, x: number, y: number, s: number): void {
+  perkIcon(p, icon, x, y, s, col);
+  text(p, tag ? `${tag} ${left}` : left, x + 11 * s, y - Math.round(3.5 * s), { sc: s, col, out: INK });
+}
+
+export function perkIcon(p: Painter, icon: Perk['icon'], x: number, y: number, s: number, col: string): void {
+  if (icon === 'tricky') star(p, x - 3 * s, y - 3 * s, s, col); else lootIcon(p, icon, x, y, s, col);
 }
 
 /* ---------- speed ---------- */

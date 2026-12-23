@@ -10,17 +10,19 @@ const LEAD_IN = 0.05;
 /** Behind by more than this it was a pause, not a late frame: pick the song up where it stopped. */
 const PAUSED = 1;
 
-/** Music level in play. The tune only sings at full level; the results screen gets the backing alone. */
-export const FULL_MUSIC = 0.5;
 const BASS_OCT = -24, PAD_OCT = -12;
 
 export interface Score {
   song: number;
   /** The level's tempo factor, times 1.14 in TRICKY MODE. */
   tempo: number;
-  music: number; danger: number;
+  music: number;
+  /** Above 0 the shark hunts, and the heartbeat takes over from the band. */
+  danger: number;
   /** TRICKY MODE: the tune and the pads come forward. */
-  tricky?: boolean;
+  tricky: boolean;
+  /** The results screen gets the backing without the tune. */
+  over: boolean;
 }
 export interface Stage { voices: Voices; music: AudioNode; danger: AudioNode }
 
@@ -85,7 +87,7 @@ function band(on: Stage, song: Song, step: number, t: number, sixteenth: number,
     v.tone(out, t, midiHz(note), sixteenth * 1.5, song.arp.wave, song.arp.vol);
   }
   const lead = (second ? song.lead.b : song.lead.a)[step % 64]!;
-  if (lead && sc.music >= FULL_MUSIC) {
+  if (lead && !sc.over) {
     v.tone(out, t, midiHz(lead), sixteenth * 2.2, song.lead.wave, song.lead.vol * (sc.tricky ? 1.5 : 1));
     v.tone(out, t, midiHz(lead + 12), sixteenth * 1.1, 'square', song.lead.vol * 0.22);
   }

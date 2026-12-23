@@ -7,20 +7,22 @@ export interface TextOpts {
   sc?: number;
   col?: string;
   align?: 'l' | 'c' | 'r';
-  /** Outline colour. */
+  /** Outline colour, and how many pixels wide it is. */
   out?: string | null;
+  rim?: number;
   /** Letters bob by this many pixels; `t` is the clock they bob to. */
   wave?: number;
   t?: number;
   alpha?: number;
 }
 const ADVANCE = 6;
+const SIDES = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
 export const textW = (s: string | number, sc = 1): number => String(s).length * ADVANCE * sc - sc;
 
 /** Writes a line in the game's 5x7 letters. Returns its width. */
 export function text(p: Painter, s: string | number, x: number, y: number, o: TextOpts = {}): number {
-  const { sc = 1, col = FW, align = 'l', out = null, wave = 0, t = 0, alpha = 1 } = o;
+  const { sc = 1, col = FW, align = 'l', out = null, rim = 1, wave = 0, t = 0, alpha = 1 } = o;
   const str = String(s).toUpperCase(), w = textW(str, sc);
   x = Math.round(align === 'c' ? x - Math.round(w / 2) : align === 'r' ? x - w : x) - 1;
   y = Math.round(y) - 1;
@@ -29,7 +31,11 @@ export function text(p: Painter, s: string | number, x: number, y: number, o: Te
       if (str[i] === ' ') continue;
       const g = glyph(str[i]!, sc);
       const yy = wave ? y + Math.round(Math.sin(t * 4 + i * 0.8) * wave) : y;
-      p.sil(layer ? g.face : g.edge, x + i * ADVANCE * sc, yy, undefined, undefined, layer ? col : out!, alpha);
+      const xx = x + i * ADVANCE * sc;
+      if (layer) { p.sil(g.face, xx, yy, undefined, undefined, col, alpha); continue; }
+      const edge = (dx: number, dy: number): void => p.sil(g.edge, xx + dx, yy + dy, undefined, undefined, out!, alpha);
+      edge(0, 0);
+      for (let n = 1; n < rim; n++) for (const [dx, dy] of SIDES) edge(dx * n, dy * n);
     }
   }
   return w;

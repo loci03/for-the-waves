@@ -64,6 +64,7 @@ export const FIRING: Plate = { rim: '#241206', face: '#ff8a1f', notch: OR };
 export const COLD: Plate = { rim: '#14161d', face: '#1b1f28', notch: '#39404f' };
 export const CALM: Plate = { rim: '#0c1a28', face: '#10283a', notch: '#2f8fa8' };
 export const GO: Plate = { rim: '#062417', face: '#0a3a28', notch: AG };
+export const STOP: Plate = { rim: '#240612', face: '#3a0a1c', notch: MG };
 /** A physical button: dark bezel, lit face, a notch in each corner. */
 export function plate(p: Painter, r: Rect, s: number, look: Plate): void {
   p.rect(r.x, r.y, r.w, r.h, INK);
@@ -76,12 +77,12 @@ export function plate(p: Painter, r: Rect, s: number, look: Plate): void {
 
 export interface Choice { act: Action; label: string; on: boolean }
 export const choiceW = (u: number, chars: number): number => (chars * 6 + 8) * u;
-/** One of the options: a thin frame around its name, green while it is on. */
+/** One of the options: a thin frame around its name, green while it is on. Leaving is no option that is off: it is lit. */
 export function choice(k: Kit, c: Choice, r: Rect, within: Rect): void {
-  const { p, u } = k;
+  const { p, u } = k, quit = c.act === 'quit', edge = quit ? '#7a8a9a' : '#4a5c6e', col = quit ? FW : '#8fa2b4';
   p.rect(r.x, r.y, r.w, r.h, INK);
-  outline(p, r, u, c.on ? AG : '#3a4a5a');
-  text(p, c.label, r.x + r.w / 2, r.y + Math.round((r.h - 7 * u) / 2), { sc: u, col: c.on ? AG : '#7a8a9a', align: 'c' });
+  outline(p, r, u, c.on ? AG : edge);
+  text(p, c.label, r.x + r.w / 2, r.y + Math.round((r.h - 7 * u) / 2), { sc: u, col: c.on ? AG : col, align: 'c' });
   tap(k, c.act, r, within);
 }
 /** Options side by side, centred on `cx`, with their middles at `cy`. */
@@ -154,15 +155,25 @@ export function dart(p: Painter, x: number, y: number, ang: number, col: string)
     if (pass) p.rect(x + dx, y + dy, 1, 1, col); else p.rect(x + dx - 1, y + dy - 1, 3, 3, INK);
   }
 }
+const X_ROWS = [[0, 2], [0, 3], [1, 5], [2, 3], [1, 5], [0, 3], [0, 2]] as const;
 /** A chunky 7x7 X, one for every two people you have upset. */
 export function strike(p: Painter, x: number, y: number, s: number, col: string): void {
-  for (let i = 0; i < 7; i++) for (const at of [i, 6 - i]) p.rect(x + at * s, y + (i - 1) * s, 2 * s, 3 * s, INK);
-  for (let i = 0; i < 7; i++) for (const at of [i, 6 - i]) p.rect(x + at * s, y + i * s, s, s, col);
+  // each row is given as its left piece; the right one mirrors it
+  for (let pass = 0; pass < 2; pass++) X_ROWS.forEach(([at, w], i) => {
+    for (const px of [at, 7 - at - w]) {
+      if (pass) p.rect(x + px * s, y + i * s, w * s, s, col); else p.rect(x + px * s - 1, y + i * s - 1, w * s + 2, s + 2, INK);
+    }
+  });
 }
 const STAR = [[3, 0, 1, 1], [2, 1, 3, 1], [0, 2, 7, 1], [1, 3, 5, 1], [1, 4, 5, 1], [1, 5, 2, 1], [4, 5, 2, 1]] as const;
 export function star(p: Painter, x: number, y: number, s: number, col: string): void {
   p.rect(x + 2 * s, y - s, 3 * s, 8 * s, INK); p.rect(x - s, y + s, 9 * s, 4 * s, INK);
   for (const [bx, by, w, h] of STAR) p.rect(x + bx * s, y + by * s, w * s, h * s, col);
+}
+/** A phone standing half folded on a table. */
+export function laptopIcon(p: Painter, cx: number, cy: number, s: number, col: string): void {
+  p.rect(cx - 6 * s, cy - 6 * s, 13 * s, 7 * s, col); p.rect(cx - 5 * s, cy - 5 * s, 11 * s, 5 * s, INK);
+  p.rect(cx - 7 * s, cy + 2 * s, 15 * s, 4 * s, col); p.rect(cx - 5 * s, cy + 3 * s, 7 * s, 2 * s, INK);
 }
 export function fin(p: Painter, x: number, y: number, s: number): void {
   p.img(FIN, x - 3 * s, y - 5 * s, FIN.w * s, FIN.h * s);

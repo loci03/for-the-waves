@@ -54,6 +54,7 @@ function faults(letters: readonly Letter[], rooms: readonly Rect[]): string[] {
   const bad = letters.filter((a) => !rooms.some((r) => inside(a, r)) || letters.some((b) => a !== b && meet(a, b)));
   return bad.map((a) => `${a.ch} at ${say(a)}`);
 }
+const words = (letters: readonly Letter[]): string => letters.map((a) => a.ch).join('');
 const say = (r: Rect): string => `${r.x},${r.y} ${r.w}x${r.h}`;
 
 type Scene = 'title' | 'play' | 'busy' | 'pause' | 'over';
@@ -153,6 +154,33 @@ describe('the interface', () => {
       if (lost.length) bad.push(`${name}, ${i * 22.5} degrees: ${lost[0]}`);
     }
     expect(bad).toEqual([]);
+  });
+  it('stands its name on the horizon and in the water', () => {
+    for (const [name, L] of screens) {
+      const { letters } = show(L, GAMES.title), sea = L.ride.y + L.ride.hor, waves = letters.slice(6, 11);
+      expect(words(letters), name).toMatch(/^FORTHEWAVES/);
+      expect(Math.min(...waves.map((a) => a.y)), name).toBeGreaterThan(sea - 4);
+      expect(Math.min(...waves.map((a) => a.y)), name).toBeLessThan(sea + 24);
+    }
+  });
+  it('says what the ride is worth and what the shark wants, with a deck or without', () => {
+    const g = make('busy');
+    g.fx.banner = null;
+    Object.assign(g.shark, { st: 'stalk', need: 20 });
+    for (const [name, L] of screens) {
+      const { letters } = show(L, g), said = words(letters);
+      expect(said, name).toContain('COMBOX12');
+      expect(said, name).toContain('FEEDIT20RINGS!');
+      expect(faults(letters, L.deck ? [L.clear, L.deck] : [L.clear]), name).toEqual([]);
+    }
+  });
+  it('puts the end of a run in the middle of the screen', () => {
+    for (const [name, L] of screens) {
+      if (L.deck) continue;
+      const { letters } = show(L, GAMES.over), left = Math.min(...letters.map((a) => a.x)), mid = L.clear.x + L.clear.w / 2;
+      const end = Math.max(...letters.map((a) => a.x + a.w));
+      expect(Math.abs((left + end) / 2 - mid), name).toBeLessThan(6);
+    }
   });
   it('only looks at the game', () => {
     for (const scene of SCENES) {

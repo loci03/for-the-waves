@@ -1,5 +1,5 @@
 import type { Cue, SfxId } from '../sim/types';
-import { FULL_MUSIC, Sequencer } from './sequencer';
+import { Sequencer } from './sequencer';
 import type { Score, Stage } from './sequencer';
 import { Kit, SFX } from './sfx';
 import { Voices } from './voices';
@@ -12,6 +12,8 @@ export interface Mix extends Score {
 
 /** Through the two compressors this comes out as loud as the classic did. */
 const MASTER = 0.6;
+/** Music level in calm water. */
+const FULL_MUSIC = 0.5;
 /** The hits that push the music down for a moment, and how far. */
 const DUCK: Partial<Record<SfxId, number>> = { boom: 0.35, roar: 0.45, chomp: 0.5 };
 /** Every change is an event on the audio thread, so a dial moves 20 times a second at most. */
@@ -24,7 +26,6 @@ class Dial {
   private sent: number;
   private at = -1;
   constructor(private readonly param: AudioParam, private readonly least: number) { this.sent = param.value; }
-  get value(): number { return this.sent; }
   turn(v: number, now: number, glide: number): void {
     const by = Math.abs(v - this.sent);
     if (by === 0 || (by < this.least && v !== 0) || now - this.at < DIAL_GAP) return;
@@ -100,7 +101,8 @@ export class GameAudio {
   private rig: Rig | null = null;
   private sound: boolean;
   private mixNow: Mix = {
-    song: 0, tempo: 1, running: false, music: FULL_MUSIC, danger: 0, engine: { hz: 55, cutoff: 420, gain: 0 },
+    song: 0, tempo: 1, tricky: false, over: false, running: false, music: FULL_MUSIC, danger: 0,
+    engine: { hz: 55, cutoff: 420, gain: 0 },
   };
   /** The app is in the background. */
   private away = false;
@@ -158,12 +160,12 @@ export class GameAudio {
 
   /** Call every frame. The levels glide; how fast depends on what just happened. */
   mix(m: Mix): void {
+    const again = this.mixNow.over && !m.over;
     Object.assign(this.mixNow, m);
     if (!this.rig) return;
     const { ctx, dials } = this.rig, now = ctx.currentTime;
-    const dead = m.danger === 0 && m.music < FULL_MUSIC, escaped = dials.danger.value > 0;
-    dials.music.turn(m.music, now, m.danger > 0 ? 0.5 : dead ? 1.2 : escaped ? 0.8 : 0.2);
-    dials.danger.turn(m.danger, now, m.danger > 0 ? 0.5 : dead ? 0.4 : 0.8);
+    dials.music.turn(m.music, now, m.danger > 0 ? 0.5 : m.over ? 1.2 : again ? 0.2 : 0.8);
+    dials.danger.turn(m.danger, now, m.danger > 0 ? 0.5 : m.over ? 0.4 : 0.8);
     dials.hz.turn(m.engine.hz, now, 0.08);
     dials.cutoff.turn(m.engine.cutoff, now, 0.1);
     dials.gain.turn(m.engine.gain, now, 0.1);

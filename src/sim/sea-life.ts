@@ -1,7 +1,7 @@
 import { FW, OR } from '../core/palette';
 import { bearingOf, clamp, hypot2, lerp } from '../core/math';
 import { banner, part, pop, sfx, shake } from './fx';
-import { avoidLand } from './land';
+import { keepOffLand } from './hull';
 import { addHeat } from './law';
 import { rideOn } from './npc';
 import { shout } from './takedown';
@@ -36,7 +36,7 @@ function stepFish(g: Game, f: Fish, dt: number): void {
   if (f.gone > 0) { f.gone -= dt; return; }
   if (f.scatter > 0) f.scatter -= dt;
   f.h += Math.sin(f.t * 0.7 + f.seed) * 0.9 * dt;
-  if (avoidLand(g, f, dt, 1.6, 60)) f.h += Math.PI;
+  keepOffLand(g, f, dt, 1.6, 60);
   const d2 = hypot2(f.wx - r.wx, f.wy - r.wy);
   rideOn(f, f.scatter > 0 ? 96 : 26, dt);
   if (d2 >= 90 * 90 || f.scatter > 0) return;

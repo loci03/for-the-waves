@@ -2,7 +2,8 @@ import type { Rng } from '../core/rng';
 import { AG, CY, FW, MG, OR, YL } from '../core/palette';
 import { TAU, bearingOf, clamp, decay60, hypot2, lerp, wrapPi } from '../core/math';
 import { banner, part, pop, sfx, shake, splashCrown, spray } from './fx';
-import { avoidLand, landAhead } from './land';
+import { keepOffLand } from './hull';
+import { landAhead } from './land';
 import { stepTakedown, takedown } from './takedown';
 import type { Game, Heading, Npc } from './types';
 
@@ -140,7 +141,7 @@ function bumpFenders(g: Game, n: Npc): void {
 export function stepTitleNpcs(g: Game, dt: number): void {
   for (const n of g.npcs) {
     n.h += Math.sin(g.t * 0.4 + n.spd) * 0.5 * dt;
-    if (avoidLand(g, n, dt, 2, 80)) n.h += Math.PI;
+    keepOffLand(g, n, dt, 2, 80);
     if (Math.hypot(n.wx, n.wy) > 2200) n.h = bearingOf(-n.wx, -n.wy);
     rideOn(n, 95, dt);
   }

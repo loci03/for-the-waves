@@ -106,10 +106,12 @@ function stepPause(g: Game, dt: number): void {
  * Slow motion stretches game time but runs out in real time.
  */
 export function advance(g: Game, real: number): void {
-  let dt = real;
-  if (g.fx.slow > 0) { g.fx.slow = Math.max(0, g.fx.slow - real); dt *= 0.3; }
-  const n = Math.max(1, Math.ceil(dt / STEP - 1e-6));
-  for (let i = 0; i < n; i++) step(g, dt / n);
+  const n = Math.max(1, Math.ceil(real / STEP - 1e-6)), dt = real / n;
+  for (let i = 0; i < n; i++) {
+    const slow = g.fx.slow > 0;
+    if (slow) g.fx.slow = Math.max(0, g.fx.slow - dt);
+    step(g, slow ? dt * 0.3 : dt);
+  }
 }
 
 export function step(g: Game, dt: number): void {

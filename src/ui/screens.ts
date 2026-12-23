@@ -28,24 +28,28 @@ export function drawTitle(k: Kit): void {
   passingFin(k);
   if (L.deck) {
     const sub = g.run.hi > 0 ? 'BEST ' + fmt(g.run.hi) : '';
-    logo(k, Math.max(L.clear.y + 8, Math.round(ride.y + ride.h * 0.1)));
+    logo(k);
     drawMenuDeck(k, {
       info: (a) => howTo(k, a), infoH: 110, choices: [guideChoice(k), soundChoice(k), ...tableChoice(k)],
       main: { act: 'start', label: 'TAP TO RIDE', look: GO, col: YL, blinks: true, sub }, ready: true,
     });
     return;
   }
-  logo(k, Math.max(L.clear.y + 6, Math.round(L.h * (L.shape === 'wide' ? 0.06 : 0.13))));
-  const top = L.shape === 'wide' ? wideFoot(k) : tallFoot(k);
+  logo(k);
+  // the foot of a tall screen is the better one, wherever it leaves the ski and the call to ride in the open
+  const roomy = bottom(L.clear) - tallFootH(k) - 24 * k.u > ride.y + ride.h * 0.56 + 26;
+  const top = L.shape !== 'wide' || roomy ? tallFoot(k) : wideFoot(k);
   if (t < 0.8 || (t > 1.5 && !blink(t, 1.6))) return;
-  text(k.p, 'TAP TO RIDE', middle(L.clear), top - 24 * k.u, { sc: 2 * k.u, col: YL, align: 'c', out: INK });
+  text(k.p, 'TAP TO RIDE', middle(L.clear), top - 20 * k.u, { sc: 2 * k.u, col: YL, align: 'c', out: INK });
 }
 
-/** Drops in one line at a time. Bigger on bigger screens. */
-function logo(k: Kit, y: number): void {
+/** Drops in one line at a time: FOR THE stands on the horizon, WAVES floats on the water. Bigger on bigger screens. */
+function logo(k: Kit): void {
   const { p, t, L } = k, s = clamp(Math.floor(Math.min(L.ride.w, L.ride.h) / 130), 2, 5), cx = middle(L.clear);
+  const rim = s > 2 ? 2 : 1, y = Math.max(L.clear.y + 6, L.ride.y + L.ride.hor - 8 * s);
   text(p, 'FOR THE', cx, y - (1 - eased(t, 0.1, 0.45)) * 70, { sc: s, align: 'c', out: INK, wave: 1, t });
-  text(p, 'WAVES', cx, y + 10 * s - (1 - eased(t, 0.22, 0.55)) * 100, { sc: 2 * s, col: CY, align: 'c', out: MG, wave: 2, t });
+  const low = y + 10 * s - (1 - eased(t, 0.22, 0.55)) * 100;
+  text(p, 'WAVES', cx, low, { sc: 2 * s, col: CY, align: 'c', out: MG, rim, wave: 2, t });
   if (t > 0.6) text(p, 'OPEN WATER', cx, y + 27 * s + 4, { sc: Math.max(k.u, s >> 1), col: MG, align: 'c', out: INK });
 }
 /** The shark is out there. */
@@ -63,12 +67,13 @@ function strip(k: Kit, top: number): number {
   p.rect(0, top, L.w, 1, CY, 0.35);
   return top;
 }
+const ROWS = 4;
+const tallFootH = (k: Kit): number => finger(k.L) + (ROWS * 11 + 22 + (k.g.run.hi > 0 ? 12 : 0)) * k.u;
 /** Instructions, best score and options, one under the other. */
 function tallFoot(k: Kit): number {
-  const { L, g, u } = k, c = L.clear, cx = middle(c), btn = finger(L), rows = 4;
-  const best = g.run.hi > 0 ? 12 * u : 0, top = strip(k, bottom(c) - btn - 4 * u - best - (rows * 11 + 18) * u);
-  instructions(k, cx, top + 7 * u, rows);
-  if (best) text(k.p, 'BEST ' + fmt(g.run.hi), cx, top + (rows * 11 + 14) * u, { sc: u, col: YL, align: 'c' });
+  const { L, g, u } = k, c = L.clear, cx = middle(c), btn = finger(L), top = strip(k, bottom(c) - tallFootH(k));
+  instructions(k, cx, top + 7 * u, ROWS);
+  if (g.run.hi > 0) text(k.p, 'BEST ' + fmt(g.run.hi), cx, top + (ROWS * 11 + 14) * u, { sc: u, col: YL, align: 'c' });
   const list = [guideChoice(k), soundChoice(k), ...tableChoice(k)];
   choiceRow(k, list, cx, bottom(c) - 4 * u - btn / 2, choiceW(u, 9), c);
   return top;
@@ -110,9 +115,11 @@ function howTo(k: Kit, a: Rect): void {
 
 export function drawPause(k: Kit): void {
   const { p, g, L, u } = k, { ride } = L, mid = middle(L.clear), in_ = clamp(g.pause.t / 0.18, 0, 1);
-  dim(p, L.deck ? ride : whole(k), 0.72 * in_);
-  if (g.pause.resume > 0) {
-    const left = g.pause.resume / RESUME_BEAT, n = Math.ceil(left), fresh = left - (n - 1) > 0.6;
+  // the light comes back as it counts down
+  const left = g.pause.resume / RESUME_BEAT, dark = left > 0 ? 0.3 + 0.14 * left : 0.72;
+  dim(p, L.deck ? ride : whole(k), dark * in_);
+  if (left > 0) {
+    const n = Math.ceil(left), fresh = left - (n - 1) > 0.6;
     text(p, n, mid, ride.y + ride.h * 0.4 - (fresh ? 4 : 0), { sc: (fresh ? 5 : 4) * u, col: YL, align: 'c', out: INK });
     return;
   }
@@ -148,7 +155,7 @@ export function resultRows(g: Game): Row[] {
   if (run.stars) rows.push({ name: 'STARS', val: String(run.stars), col: YL });
   return rows;
 }
-const LINE = 13, RESULTS_H = 9 * LINE + 26;
+const LINE = 13, RESULTS_H = 9 * LINE + 26, EPITAPH_W = 126;
 
 /** Before this a tap could still be meant for the ride. */
 const AGAIN_AT = 0.8;
@@ -159,10 +166,11 @@ export function drawOver(k: Kit): void {
   if (L.deck) { epitaph(k, mid, L.clear.y + Math.max(8, Math.round((c.h - 150) / 2))); return; }
   const again = t > AGAIN_AT && blink(k.t, 1.8);
   if (L.shape === 'wide') {
-    // what happened on the left, how you did on the right: wide enough for the longest trick
-    const w = clamp(c.w / 2 - 20 * u, 156 * u, 250 * u), x = Math.round(Math.min(c.x + c.w / 2 + 8 * u, right(c) - 8 * u - w));
+    // what happened on the left, how you did on the right (wide enough for the longest trick), the pair in the middle
+    const w = clamp(c.w - EPITAPH_W * u - 40 * u, 156 * u, 200 * u), gap = clamp(c.w - EPITAPH_W * u - w - 16 * u, 8 * u, 48 * u);
+    const from = Math.round(mid - (EPITAPH_W * u + gap + w) / 2), x = from + EPITAPH_W * u + gap;
     const cy = Math.round(c.y + (c.h - 34 * u) / 2);
-    epitaph(k, Math.round((c.x + x) / 2), Math.max(c.y + 8, cy - 70 * u));
+    epitaph(k, Math.round(from + (EPITAPH_W * u) / 2), Math.max(c.y + 8, cy - 70 * u));
     results(k, { x, y: Math.round(cy - (RESULTS_H * u) / 2), w, h: RESULTS_H * u });
     if (again) text(p, 'TAP TO RIDE AGAIN', mid, bottom(c) - 26 * u, { sc: 2 * u, col: CY, align: 'c', out: INK });
     return;
@@ -187,7 +195,9 @@ function epitaph(k: Kit, cx: number, y: number): number {
   const { p, g, u } = k, s = 2 * u, t = g.over.t, eaten = g.over.why === 'EATEN';
   const drop = (1 - eased(t, 0.15, 0.4)) * 80, show = clamp((t - 0.3) / 0.25, 0, 1);
   text(p, eaten ? 'EATEN' : 'BOOM', cx, y - drop, { sc: 4 * u, col: eaten ? MG : OR, align: 'c', out: INK });
-  text(p, eaten ? 'THE OCEAN ALWAYS WINS' : 'THE RAIDER GOT YOU', cx, y + 34 * u, { sc: u, col: '#7ab8d8', align: 'c' });
+  // the big word swings a little too low before it settles
+  const why = eaten ? 'THE OCEAN ALWAYS WINS' : 'THE RAIDER GOT YOU';
+  if (t > 0.5) text(p, why, cx, y + 34 * u, { sc: u, col: '#7ab8d8', align: 'c' });
   const spr = eaten ? sprJaw : sprRaider, w = spr.w * s, h = spr.h * s, room = sprJaw.h * s;
   p.lit(spr, Math.round(cx - w / 2), Math.round(y + 46 * u + (room - h) / 2 + (1 - show) * 12), w, h, show);
   return 46 * u + room;

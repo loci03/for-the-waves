@@ -6,12 +6,12 @@ import { advance, createGame, pauseGame, resumeGame, startRun, type GameOptions 
 import { boost, hop } from '../sim/rider';
 import { queueOffSki, queueTrick } from '../sim/tricks';
 import type { Game } from '../sim/types';
-import { guessFold, layout, type Device, type Layout } from '../ui/layout';
+import { guessFold, layout, type Device, type Insets, type Layout } from '../ui/layout';
 import { Ui, type Action } from '../ui/ui';
 import * as dev from './dev';
 import { Input } from './input';
 import { mood } from './mood';
-import { browserFold, tellMode, vibrate } from './native';
+import { browserFold, nativeState, tellMode, vibrate } from './native';
 import { KEYS, load, loadNumber, save } from './storage';
 import { Wash } from './wash';
 
@@ -23,10 +23,14 @@ const painter = new Painter(canvas);
 const scene = new Scene(painter), ui = new Ui(), wash = new Wash();
 const audio = new GameAudio(load(KEYS.mute) !== '1');
 ui.opts = { sound: audio.on, guide: load(KEYS.guide) === '1', table: load(KEYS.table) === '1' };
-scene.calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+scene.calm = calm.matches;
+calm.addEventListener('change', () => { scene.calm = calm.matches; });
 
 let runs = 0;
 let g: Game = createGame(options());
+/** The screen that `view` was made for. */
+let shown = device();
 let view: Layout = measure();
 let touched = false;
 /** The camera rides higher behind the title and sinks back when a run starts. */
@@ -34,36 +38,58 @@ let lift = titleLift();
 
 function options(): GameOptions {
   const seed = query.get('seed');
-  return { seed: seed ? Number(seed) : (Math.random() * 2 ** 32) >>> 0, hi: loadNumber(KEYS.hi), bestT: loadNumber(KEYS.time), runId: ++runs };
+  return {
+    seed: seed ? Number(seed) : (Math.random() * 2 ** 32) >>> 0,
+    hi: loadNumber(KEYS.hi), bestT: loadNumber(KEYS.time), runId: ++runs,
+  };
 }
-function titleLift(): number { return view ? view.ride.py - Math.round(view.ride.h * 0.56) : 0; }
+function titleLift(): number { return view.ride.py - Math.round(view.ride.h * (view.ride.h < 320 ? 0.52 : 0.56)); }
 
 /* ---------- the screen ---------- */
 
 function device(): Device {
-  const w = innerWidth, h = innerHeight, native = window.__ftwDeviceState;
+  const w = innerWidth, h = innerHeight, native = nativeState(w, h);
+  return {
+    w, h, dpr: Math.max(1, devicePixelRatio || 1), safe: native?.safe ?? cssInsets(), table: ui.opts.table,
+    fold: native ? native.fold : browserFold() ?? guessFold(screen.width, screen.height, w, h),
+  };
+}
+function cssInsets(): Insets {
   const css = getComputedStyle(document.documentElement), pt = (n: string): number => parseFloat(css.getPropertyValue(n)) || 0;
-  const safe = native?.safe ?? { t: pt('--sat'), r: pt('--sar'), b: pt('--sab'), l: pt('--sal') };
-  const fold = native ? native.fold : browserFold() ?? guessFold(screen.width, screen.height, w, h);
-  return { w, h, dpr: Math.max(1, devicePixelRatio || 1), safe, fold, table: ui.opts.table };
+  return { t: pt('--sat'), r: pt('--sar'), b: pt('--sab'), l: pt('--sal') };
 }
 function measure(): Layout {
-  const d = device(), L = layout(d);
-  painter.resize(Math.round(d.w * d.dpr), Math.round(d.h * d.dpr), L.scale, L.k);
-  canvas.style.width = d.w + 'px';
-  canvas.style.height = d.h + 'px';
+  const { w, h, dpr } = shown, L = layout(shown);
+  painter.resize(Math.round(w * dpr), Math.round(h * dpr), L.scale, L.k);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
   return L;
 }
+/** Lays everything out again if the screen is not what it was, and draws it before anyone can see or touch the old one. */
 function reshape(): void {
+  const now = device();
+  if (JSON.stringify(now) === JSON.stringify(shown)) return;
   const was = view;
+  shown = now;
   view = measure();
-  // folding or turning the phone changes everything on screen: give the hands a moment
-  if (g.mode === 'play' && (was.deckSide !== view.deckSide || was.shape !== view.shape)) { input.clear(); pauseGame(g); }
+  lift = g.mode === 'title' ? titleLift() : 0;
+  if (moved(was, view)) wait();
+  render();
+}
+/** Folding or turning the phone, but not a browser bar that comes or goes. */
+function moved(a: Layout, b: Layout): boolean {
+  const far = (p: number, q: number): boolean => Math.abs(p / a.perPt - q / b.perPt) > 40;
+  return a.deckSide !== b.deckSide || a.shape !== b.shape || far(a.clear.x, b.clear.x) || far(a.ride.w, b.ride.w);
 }
 addEventListener('resize', reshape);
 window.visualViewport?.addEventListener('resize', reshape);
 (navigator as { devicePosture?: EventTarget }).devicePosture?.addEventListener('change', reshape);
 window.__ftwDevice = reshape;
+/** WebKit can change the size or the safe area without a word (its bugs 267545 and 191872), so the loop looks too. */
+let looks = 0;
+function lookAtScreen(): void {
+  if (innerWidth !== shown.w || innerHeight !== shown.h || ++looks % 10 === 0) reshape();
+}
 
 /* ---------- starting, stopping, saving ---------- */
 
@@ -71,10 +97,22 @@ function keepRecords(): void {
   if (g.run.score > loadNumber(KEYS.hi)) save(KEYS.hi, Math.floor(g.run.score));
   if (g.run.t > loadNumber(KEYS.time)) save(KEYS.time, Math.floor(g.run.t));
 }
+/** Something came between the player and the ride while the water was still rolling over the title. */
+let waitThen = false;
+/** The phone folds, a call comes in, the player looks at something else: the ride waits until he taps. */
+function wait(): void {
+  input.clear();
+  pauseGame(g);
+  g.pause.resume = 0;
+  waitThen = wash.busy;
+}
+window.__ftwPause = wait;
+
 function begin(): void {
   if (wash.busy) return;
+  waitThen = false;
   audio.play({ k: 'noise', dur: 0.5, vol: 0.1, f0: 500, f1: 2400 }, 0);
-  wash.start(() => { input.clear(); g = startRun(options()); if (document.hidden) pauseGame(g); });
+  wash.start(() => { input.clear(); g = startRun(options()); if (waitThen) pauseGame(g); });
 }
 function quit(): void {
   keepRecords();
@@ -88,21 +126,26 @@ function act(a: Action): void {
     case 'resume': if (g.pause.resume > 0) g.pause.resume = 0; else resumeGame(g); break;
     case 'quit': quit(); break;
     case 'boost': boost(g); break;
-    case 'sound': audio.setOn(!audio.on); ui.opts.sound = audio.on; save(KEYS.mute, audio.on ? '0' : '1'); click(); break;
+    case 'sound': audio.setOn(!audio.on); ui.opts.sound = audio.on; save(KEYS.mute, audio.on ? '0' : '1'); if (g.mode !== 'play') click(); break;
     case 'guide': ui.opts.guide = !ui.opts.guide; save(KEYS.guide, ui.opts.guide ? '1' : '0'); click(); break;
-    case 'table': ui.opts.table = !ui.opts.table; save(KEYS.table, ui.opts.table ? '1' : '0'); click(); view = measure(); break;
+    case 'table': ui.opts.table = !ui.opts.table; save(KEYS.table, ui.opts.table ? '1' : '0'); click(); reshape(); break;
   }
 }
 
+// iOS lets the end of a touch, a click or a key start the sound, but not a finger going down
+for (const ev of ['pointerdown', 'pointerup', 'touchend', 'keydown'] as const) {
+  addEventListener(ev, () => { touched = true; audio.unlock(); }, { capture: true, passive: true });
+}
+
+/** For this long the results take no touch: it was still meant for the ride. */
+const STUNNED = 0.8;
 const input = new Input(canvas, {
   press(x, y) {
-    touched = true;
-    audio.unlock();
-    if (wash.busy) return true;
+    if (wash.busy || (g.mode === 'over' && g.over.t <= STUNNED)) return true;
     const a = ui.hit(x * view.perPt, y * view.perPt);
     if (a) { act(a); return true; }
     // away from the buttons, a touch starts the ride, or carries on with it
-    if (g.mode === 'title' || (g.mode === 'over' && g.over.t > 0.8)) begin();
+    if (g.mode === 'title' || g.mode === 'over') begin();
     else if (g.mode === 'pause') act('resume');
     return g.mode !== 'play';
   },
@@ -113,22 +156,20 @@ const input = new Input(canvas, {
   boost: () => boost(g),
   steered: () => { g.run.hint.steer = Math.min(g.run.hint.steer, 0.01); },
   key(code) {
-    touched = true;
-    audio.unlock();
     if (code === 'KeyM') { act('sound'); return true; }
     if (wash.busy) return true;
     const go = code === 'Space' || code === 'Enter', stop = code === 'KeyP' || code === 'Escape';
-    if (g.mode === 'title' || g.mode === 'over') { if (go && (g.mode === 'title' || g.over.t > 0.8)) begin(); return true; }
+    if (g.mode === 'title' || g.mode === 'over') { if (go && (g.mode === 'title' || g.over.t > STUNNED)) begin(); return true; }
     if (stop) { act(g.mode === 'pause' ? 'resume' : 'pause'); return true; }
     if (g.mode === 'pause') { if (go) act('resume'); return true; }
     return false;
   },
 });
 
-window.__ftwPause = () => { input.clear(); pauseGame(g); g.pause.resume = 0; };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { window.__ftwPause!(); keepRecords(); audio.suspend(); } else audio.resume();
+  if (document.hidden) { wait(); keepRecords(); audio.suspend(); } else audio.resume();
 });
+addEventListener('pagehide', keepRecords);
 
 /* ---------- the loop ---------- */
 
@@ -148,6 +189,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const real = clamp((now - last) / 1000, 0, 0.1);
   last = now;
+  lookAtScreen();
   tick(steady(real));
   // a paused game is a still picture: a third of the frames keeps the phone cool
   if (g.mode === 'pause' && !g.pause.resume && g.pause.t > 0.3 && !wash.busy && still++ % 3) return;
@@ -167,7 +209,7 @@ function tick(dt: number): void {
   const want = g.mode === 'title' ? titleLift() : 0;
   lift = Math.abs(want - lift) < 0.5 ? want : lift + (want - lift) * Math.min(1, dt * 7);
   if (told !== g.mode) tellMode((told = g.mode));
-  if (updateReady && g.mode === 'title' && !wash.busy) { updateReady = false; location.reload(); }
+  if (updateReady && g.mode === 'title' && !wash.busy) swapIn();
 }
 function render(dt = 1 / 60): void {
   const shake = g.mode === 'pause' ? 0 : g.fx.shake * (scene.calm ? 0.25 : 1);
@@ -185,8 +227,26 @@ function render(dt = 1 / 60): void {
 let updateReady = false;
 if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !__DEV__) {
   let had = !!navigator.serviceWorker.controller;
+  const returning = had;
   navigator.serviceWorker.addEventListener('controllerchange', () => { updateReady = had; had = true; });
-  addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+  addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      if (returning) await reg.update(); // left to itself, the browser may not look while the game keeps it busy
+    } catch { /* no connection: the copy we have is fine */ }
+  });
+}
+/**
+ * For some minutes after a release a big host can hand out the old and the new version by turns. A page that has only just
+ * reloaded itself stays, or it would go on for ever: the next launch gets the new version anyway.
+ */
+const justSwapped = (history.state as { swapped?: boolean } | null)?.swapped === true;
+if (justSwapped) history.replaceState(null, '');
+function swapIn(): void {
+  updateReady = false;
+  if (justSwapped && performance.now() < 600_000) return;
+  history.replaceState({ swapped: true }, '');
+  location.reload();
 }
 
 if (query.has('autoplay')) { g = startRun(options()); lift = 0; }

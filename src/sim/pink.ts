@@ -1,7 +1,7 @@
 import { CY, FW, MG } from '../core/palette';
 import { bearingOf, decay60, fmt, follow } from '../core/math';
 import { banner, flash, part, pop, sfx, shake, slowmo, spray } from './fx';
-import { avoidLand } from './land';
+import { keepOffLand } from './hull';
 import { addHeat } from './law';
 import { plantFake } from './loot';
 import { rideOn, turnTo } from './npc';
@@ -41,7 +41,7 @@ export function stepPink(g: Game, dt: number): void {
     p.plantCd = g.rng.rnd(22, 38);
     plantFake(g, p.wx - Math.sin(p.h) * 40, p.wy + Math.cos(p.h) * 40);
   }
-  if (avoidLand(g, p, dt, 2.2, 70)) p.h += Math.PI;
+  keepOffLand(g, p, dt, 2.2, 70);
   rideOn(p, p.spd, dt);
   if (r.boostT > 0 && d < 15 && catchable(r)) { takeDownPink(g, p); return; }
   if (d > 2100) { g.pink = null; g.pinkCd = g.rng.rnd(8, 16); }

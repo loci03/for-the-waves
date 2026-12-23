@@ -6,11 +6,11 @@ import type { Checkpoint, Game, Ring } from '../sim/types';
 import { drawBanner, stage, type Under } from './banner';
 import { roundChart } from './chart';
 import {
-  boostButton, demand, heatOfSpeed, knots, levelLine, meter, perk, perks, ringBar, ringIcon, stars, strikes, wanted,
+  alarm, boostButton, demand, heatOfSpeed, knots, levelLine, meter, perk, perks, ringBar, ringIcon, stars, strikes, wanted,
 } from './gauges';
-import { rideHint } from './hints';
+import { rideHint, type HowTo } from './hints';
 import { arrow, blink, bottom, finger, pauseIcon, right, speaker, tap, type Kit } from './kit';
-import { text, wrap } from './text';
+import { text, textW, wrap } from './text';
 
 /** The gauges on top of the ride. */
 export function drawHud(k: Kit): void {
@@ -19,7 +19,7 @@ export function drawHud(k: Kit): void {
   const open = clamp(g.run.t * 2, 0, 1);
   if (open < 1) p.clip(Math.round(k.mid - (L.ride.w * open) / 2), L.ride.y, Math.round(L.ride.w * open), L.ride.h);
   const under = L.deck ? bareTop(k) : L.shape === 'wide' ? wideTop(k) : tallTop(k);
-  const pile = L.deck ? L.h : corners(k);
+  const pile = L.deck ? combo(k, bottom(L.clear) - 14 * k.u) : corners(k);
   const next = g.bay.cps.find((c) => c.idx === g.run.cpIdx);
   if (next && k.opts.guide) flagMarker(k, next, pile);
   ringRadar(k, pile);
@@ -33,6 +33,9 @@ export function drawHud(k: Kit): void {
 
 /** Each arrangement returns the first free row under its gauges, so that the banners stay clear of them. */
 
+/** The alarm colour drowns in a crimson sky, so the ride's gauges use a paler one. */
+const onSky = (col: string): string => (col === MG ? '#ff7ab4' : col);
+
 /** Like the classic: everything in one column, with the chart beside it. */
 function tallTop(k: Kit): Under {
   const { p, g, L, u, mid } = k, c = L.clear, top = c.y + 5 * u, m = meter(g);
@@ -40,12 +43,12 @@ function tallTop(k: Kit): Under {
   const line = levelLine(g);
   if (!tricky(k, mid, top + 17 * u)) text(p, line.s, mid, top + 17 * u, { sc: u, col: line.col, align: 'c', out: INK });
   const bw = 116 * u, bx = mid - bw / 2, by = top + 31 * u, ask = demand(g);
-  if (ask) text(p, ask, mid, by, { sc: u, col: blink(k.t, 4) ? MG : YL, align: 'c', out: INK });
+  if (ask) alarm(k, ask, mid, by - 3 * u, 'c');
   else if (g.shark.st === 'deep') {
     ringBar(k, m, { x: bx, y: by, w: bw, h: 6 * u });
     ringIcon(k, bx - 18 * u, by - 3 * u, u);
-    text(p, m.count, bx - 18 * u, by + 10 * u, { sc: u, col: m.col, out: INK });
-    text(p, m.left, bx + bw, by + 10 * u, { sc: u, col: m.clock, align: 'r', out: INK });
+    text(p, m.count, bx - 18 * u, by + 10 * u, { sc: u, col: onSky(m.col), out: INK });
+    text(p, m.left, bx + bw, by + 10 * u, { sc: u, col: onSky(m.clock), align: 'r', out: INK });
   }
   flagLine(k, by + 21 * u);
   icons(k, c.x, top);
@@ -66,12 +69,12 @@ function wideTop(k: Kit): Under {
   const beside = c.x + Math.max(btn, 24 * u) + 20 * u, room = mid - 82 * u - beside, row = room >= 84 * u;
   const bw = Math.min(row ? room : c.w * 0.3, 130 * u), bx = row ? beside : c.x + 28 * u, by = row ? top + 4 * u : top + 38 * u;
   const ask = demand(g);
-  if (ask) text(p, ask, bx, by, { sc: u, col: blink(k.t, 4) ? MG : YL, out: INK });
+  if (ask) alarm(k, ask, bx, by - 4 * u, 'l');
   else if (g.shark.st === 'deep') {
     ringBar(k, m, { x: bx, y: by, w: bw, h: 6 * u });
     ringIcon(k, bx - 17 * u, by - 3 * u, u);
-    text(p, m.count, bx, by + 10 * u, { sc: u, col: m.col, out: INK });
-    text(p, m.left, bx + bw, by + 10 * u, { sc: u, col: m.clock, align: 'r', out: INK });
+    text(p, m.count, bx, by + 10 * u, { sc: u, col: onSky(m.col), out: INK });
+    text(p, m.left, bx + bw, by + 10 * u, { sc: u, col: onSky(m.clock), align: 'r', out: INK });
   }
   const left = trouble(k, bx, by + 23 * u);
   const R = chartR(k), cy = top + 6 * u + R, cx = right(c) - 8 * u - R, line = levelLine(g);
@@ -137,7 +140,7 @@ function corners(k: Kit): number {
   const { frac, col } = heatOfSpeed(g), flat = frac > 0.8 && blink(k.t, 6), sc = flat ? 2 * u : u;
   text(p, knots(g) + ' KN', x, base - 7 * u - 7 * sc, { sc, col, out: INK });
   let y = base - 38 * u;
-  if (g.run.combo > 1) { text(p, 'COMBO X' + g.run.combo, x, base - 32 * u, { sc: u, col: MG, out: INK }); y -= 12 * u; }
+  if (g.run.combo > 1) { combo(k, base - 32 * u); y -= 12 * u; }
   for (const it of perks(k)) { perk(k, it, x + 5 * u, y, u); y -= 15 * u; }
   const size = 38 * u, edge = 10 * u, at = { x: right(c) - edge - size, y: base - edge - size, w: size, h: size };
   boostButton(k, at, u);
@@ -145,23 +148,30 @@ function corners(k: Kit): number {
   return y + 9 * u;
 }
 
+/** On a deck this is all there is in the corner. Returns the row it starts at. */
+function combo(k: Kit, y: number): number {
+  const { L, g, u } = k;
+  if (g.run.combo < 2) return L.h;
+  text(k.p, 'COMBO X' + g.run.combo, L.clear.x + 10 * u, y, { sc: u, col: MG, out: INK });
+  return y - 4 * u;
+}
+
 /* ---------- around the ski ---------- */
 
 /**
- * A point along the edge of the ride towards something `turn` radians off the bow, for a mark that hangs `below` it.
- * It steps aside for the lower corners and for the words under the ski; `pile` is the top row of the left corner.
+ * A point along the edge of the ride towards something `turn` radians off the bow, for a mark that reaches `above` and
+ * `below` it. It climbs over what is in the lower corners (`pile` is the top row of the left one), and goes under the
+ * words behind the ski, or beside them where there is no room.
  */
-function rim(k: Kit, turn: number, back: number, inset: number, below: number, pile: number): [number, number] {
-  const { L, g, u, mid } = k, c = L.clear, { ride } = L;
-  let x = clamp(mid + Math.sin(turn) * (ride.w / 2 - inset), c.x + inset, right(c) - inset);
+function rim(k: Kit, turn: number, back: number, inset: number, above: number, below: number, pile: number): [number, number] {
+  const { L, u, mid } = k, c = L.clear, { ride } = L, words = saying(k);
+  let x = clamp(mid + Math.sin(turn) * (ride.w / 2 - inset), c.x + inset, right(c) - inset), low = bottom(c) - 4 * u;
+  const half = Math.max(0, ...words.lines.map((ln) => textW(ln.s, u))) / 2 + inset;
+  if (Math.abs(x - mid) < half && words.end + above + below > low) x = mid + (x < mid ? -half : half);
+  if (x - inset < c.x + 76 * u) low = Math.min(low, pile - 4 * u);
+  if (!L.deck && x + inset > right(c) - 52 * u) low = Math.min(low, bottom(c) - 54 * u);
   const far = ride.y + ride.py - back - Math.cos(turn) * (ride.h / 2 - back);
-  const y = clamp(far, ride.y + ride.hor + 14 * u, bottom(c) - 56 * u), foot = y + below;
-  if (!L.deck) {
-    if (foot > pile) x = Math.max(x, c.x + 72 * u + inset);
-    if (foot > bottom(c) - 50 * u) x = Math.min(x, right(c) - 50 * u - inset);
-    if (g.cops.length && foot > ride.y + ride.py + 36 && Math.abs(x - mid) < 52 * u) x = mid + (x < mid ? -52 : 52) * u;
-  }
-  return [Math.round(x), Math.round(y)];
+  return [Math.round(x), Math.round(clamp(far, ride.y + ride.hor + 14 * u, low - below))];
 }
 const onScreen = (k: Kit, wx: number, wy: number, side: number, below: number): boolean => {
   const { eye } = k, x = eye.sx(wx, wy), y = eye.sy(wx, wy);
@@ -172,7 +182,7 @@ const onScreen = (k: Kit, wx: number, wy: number, side: number, below: number): 
 function flagMarker(k: Kit, next: Checkpoint, pile: number): void {
   const { p, g, u } = k, r = g.rider, dx = next.wx - r.wx, dy = next.wy - r.wy, d = Math.hypot(dx, dy);
   if (onScreen(k, next.wx, next.wy, 16, 30) && d < 620) return;
-  const turn = wrapPi(bearingOf(dx, dy) - r.h), [x, y] = rim(k, turn, 40, 18 * u, 30 * u, pile);
+  const turn = wrapPi(bearingOf(dx, dy) - r.h), [x, y] = rim(k, turn, 40, 18 * u, 10 * u, 30 * u, pile);
   p.rect(x - 12 * u, y - 10 * u, 24 * u, 30 * u, INK, 0.65 + Math.sin(k.t * 5) * 0.25);
   const f = FLAG_F[Math.floor(k.t * 6) % 2]!;
   p.img(f, x - 5 * u, y - 8 * u, f.w * u, f.h * u);
@@ -186,7 +196,7 @@ function ringRadar(k: Kit, pile: number): void {
   const near = nearestUnseen(k, g);
   if (!near) return;
   const turn = wrapPi(bearingOf(near.wx - g.rider.wx, near.wy - g.rider.wy) - g.rider.h);
-  const [x, y] = rim(k, turn, 60, 14 * u, 7 * u, pile);
+  const [x, y] = rim(k, turn, 60, 14 * u, 5 * u, 7 * u, pile);
   const { alpha } = k.p;
   k.p.alpha = alpha * (0.6 + Math.sin(k.t * 5) * 0.3);
   ringIcon(k, x - 6 * u, y - 5 * u, u);
@@ -205,15 +215,18 @@ function nearestUnseen(k: Kit, g: Game): Ring | null {
   return near;
 }
 
-/** Whatever has to be said right where you are looking, stacked under the ski. */
-function underSki(k: Kit): void {
-  const { p, g, L, u } = k, say = L.deck ? [] : wanted(k), hint = g.mode === 'play' ? rideHint(g) : null;
+/** Whatever has to be said right where you are looking: lines stacked under the ski from `y` to `end`. */
+function saying(k: Kit): { lines: HowTo[]; y: number; end: number } {
+  const { g, L, u } = k, lines: HowTo[] = L.deck ? [] : wanted(k), hint = g.mode === 'play' ? rideHint(g) : null;
   // a long tip is broken so that it stays clear of the boost button
   const span = L.deck ? L.clear.w - 8 : 2 * (right(L.clear) - 56 * u - k.mid);
-  if (hint) say.unshift(...wrap(hint.s, u, span).map((s) => ({ s, col: hint.col })));
-  const step = 10 * u, room = bottom(L.clear) - say.length * step;
-  let y = Math.min(L.ride.y + L.ride.py + 40, room);
-  for (const it of say) { text(p, it.s, k.mid, y, { sc: u, col: it.col, align: 'c', out: INK }); y += step; }
+  if (hint) lines.unshift(...wrap(hint.s, u, span).map((s) => ({ s, col: hint.col })));
+  const high = lines.length * 10 * u, y = Math.min(L.ride.y + L.ride.py + 40, bottom(L.clear) - high);
+  return { lines, y, end: y + high };
+}
+function underSki(k: Kit): void {
+  const { u } = k, { lines, y } = saying(k);
+  lines.forEach((it, i) => text(k.p, it.s, k.mid, y + i * 10 * u, { sc: u, col: it.col, align: 'c', out: INK }));
 }
 /** How high you are and what the jump is worth so far. */
 function airReadout(k: Kit): void {

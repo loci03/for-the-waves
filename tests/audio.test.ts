@@ -160,7 +160,8 @@ function score(heard: FakeSource[], buses: Set<FakeNode>, sixteenth: number, ste
 /* ---------- helpers ---------- */
 
 const IDLE = { hz: 55, cutoff: 420, gain: 0 };
-const mixOf = (m: Partial<Mix> = {}): Mix => ({ song: 0, tempo: 1, running: true, music: 0.5, danger: 0, engine: IDLE, ...m });
+const mixOf = (m: Partial<Mix> = {}): Mix =>
+  ({ song: 0, tempo: 1, tricky: false, over: false, running: true, music: 0.5, danger: 0, engine: IDLE, ...m });
 const sixteenthOf = (song: number, tempo = 1): number => 60 / (SONGS[song]!.bpm * tempo) / 4;
 
 interface Rigged { audio: GameAudio; ctx: FakeContext; buses: Set<FakeNode>; master: FakeNode }
@@ -198,8 +199,18 @@ describe('the music', () => {
     frames(hot, beat * 128 + 0.1, mixOf({ song: 3, tempo: 1.14, tricky: true }));
     expect(score(hot.ctx.started, hot.buses, beat, 128)).toEqual(classic.tricky);
     const dead = await rig();
-    frames(dead, sixteenthOf(3) * 128 + 0.1, mixOf({ song: 3, music: 0.35 }));
+    frames(dead, sixteenthOf(3) * 128 + 0.1, mixOf({ song: 3, music: 0.35, over: true }));
     expect(score(dead.ctx.started, dead.buses, sixteenthOf(3), 128)).toEqual(classic.over);
+  });
+  it('sinks before feeding time without missing a note', async () => {
+    const r = await rig(), beat = sixteenthOf(3);
+    let u = 0;
+    for (let t = 0; t < beat * 128 + 0.1; t += 1 / 60) {
+      u = Math.min(1, t / 8);
+      frames(r, 1 / 60, mixOf({ song: 3, music: 0.5 - 0.3 * u }));
+    }
+    expect(u).toBe(1);
+    expect(score(r.ctx.started, r.buses, beat, 128)).toEqual(classic.songs[3]!.parts);
   });
   it('gives way to a heartbeat during the hunt', async () => {
     const r = await rig(), beat = sixteenthOf(3);

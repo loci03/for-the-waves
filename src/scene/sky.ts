@@ -24,7 +24,7 @@ export function drawSky(p: Painter, v: View, g: Game, pal: Pal): void {
   stars(p, v, g, pal);
   const sun = wrapPi(SUN_AZ - v.head), moon = wrapPi(SUN_AZ + Math.PI - v.head);
   if (pal.night < 0.95 && Math.abs(sun) <= SKY_HALF) drawSun(p, orbX(v, sun), v.hor - 26, pal.sun);
-  if (pal.night > 0.25 && Math.abs(moon) <= SKY_HALF) drawMoon(p, orbX(v, moon), v.hor - 26 - Math.round(v.hor * 0.12));
+  if (pal.night > 0.25 && Math.abs(moon) <= SKY_HALF) drawMoon(p, orbX(v, moon), moonRow(v));
   clouds(p, v, g, pal);
   p.unclip();
   if (g.mode !== 'title') farIslands(p, v, g, pal);
@@ -54,6 +54,13 @@ function drawSun(p: Painter, x: number, y: number, col: string): void {
     p.rect(x - half, y + dy, half * 2, 1, col);
   }
 }
+/**
+ * Under the camera of a phone held upright the gauges start lower, and with them the horizon. The moon rides above
+ * them there: pale words cannot be read in front of it.
+ */
+const moonRow = (v: View): number =>
+  (v.hor > 90 && v.hor > v.h * 0.161 ? 21 : v.hor - 26 - Math.round(v.hor * 0.12));
+
 function drawMoon(p: Painter, x: number, y: number): void {
   const r = 15;
   for (let dy = -r; dy <= r; dy++) {

@@ -21,7 +21,6 @@ export function overWeather(p: Painter, v: View, g: Game, _pal: Pal, calm: boole
   if (g.rider.boostT > 0 && g.rider.wipeT <= 0 && g.mode !== 'title') streaks(p, v, g, calm);
   flash(p, v, g, calm);
   if (g.rider.drowsy > 0) drowsy(p, v, g, calm);
-  vignette(p, v);
 }
 
 /** A fixed scatter: the same number between 0 and 1 for the same `i`, every frame. */
@@ -127,12 +126,4 @@ function drowsy(p: Painter, v: View, g: Game, calm: boolean): void {
   if (calm || Math.floor(g.t * 2) % 2 === 0) {
     text(p, 'DROWSY  ' + Math.ceil(g.rider.drowsy) + 'S', v.px, v.hor + 26, { col: '#9fe8b4', align: 'c', out: '#05070c' });
   }
-}
-
-const EDGE = 'rgba(4,11,26,0.5)';
-function vignette(p: Painter, v: View): void {
-  p.rect(0, 0, v.w, 2, EDGE);
-  p.rect(0, v.h - 2, v.w, 2, EDGE);
-  p.rect(0, 2, 2, v.h - 4, EDGE);
-  p.rect(v.w - 2, 2, 2, v.h - 4, EDGE);
 }

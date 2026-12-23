@@ -1,11 +1,12 @@
 import { parseColor } from '../core/color';
-import type { View } from '../scene/view';
+import { MAX_LIGHTS, type View } from '../scene/view';
 import { Atlas } from './atlas';
-import { BAYER, LIGHTS, program, texture, uniforms, type GL } from './gl';
+import { BAYER, LIGHTS, program, putRgb, texture, uniforms, type GL } from './gl';
 import type { Px } from './px';
 
 const enum Mode { Flat = 0, Img = 1, Lit = 2, Sil = 3 }
 const MAX_QUADS = 6000, FLOATS = 6;
+const WHITE = '#fff', STRAIGHT = [1, 0, 0, 1, 0, 0];
 /** The key light comes from the upper left of the screen, and does not turn with anything. */
 const KEY = -2.356;
 /** Its direction on a sprite moves in steps, so shading does not crawl while something turns slowly. */
@@ -17,16 +18,17 @@ layout(location=1) in vec2 aUv;
 layout(location=2) in vec4 aCol;
 layout(location=3) in uvec4 aMode;
 uniform vec2 uSize;
-out vec2 vUv; out vec4 vCol; flat out uint vMode; flat out vec2 vKey;
+// the same at all four corners, but not "flat": phones rewrite the whole index list for that on every call
+out vec2 vUv; out vec4 vCol; out float vMode; out vec2 vKey;
 void main() {
   gl_Position = vec4(aPos.x / uSize.x * 2. - 1., 1. - aPos.y / uSize.y * 2., 0., 1.);
-  vUv = aUv; vCol = aCol; vMode = aMode.x;
+  vUv = aUv; vCol = aCol; vMode = float(aMode.x);
   float a = float(aMode.y) * ${((Math.PI * 2) / LIGHT_STEPS).toFixed(6)} + ${KEY.toFixed(4)};
   vKey = vec2(cos(a), sin(a));
 }`;
 const FRAG = `
 precision highp float; precision highp int;
-in vec2 vUv; in vec4 vCol; flat in uint vMode; flat in vec2 vKey;
+in vec2 vUv; in vec4 vCol; in float vMode; in vec2 vKey;
 uniform sampler2D uCol; uniform sampler2D uShape; uniform sampler2D uTint;
 uniform vec2 uSize; uniform float uK; uniform vec2 uRide;
 out vec4 o;
@@ -49,12 +51,13 @@ vec3 shade(vec3 c, ivec2 t) {
   return mix(c, LO, -step * .21);
 }
 void main() {
-  if (vMode == 0u) { o = vec4(vCol.rgb * vCol.a, vCol.a); return; }
+  int mode = int(vMode + .5);
+  if (mode == ${Mode.Flat}) { o = vec4(vCol.rgb * vCol.a, vCol.a); return; }
   ivec2 t = ivec2(vUv);
   vec4 c = texelFetch(uCol, t, 0);
   if (c.a == 0.) discard;
-  if (vMode == 3u) { o = vec4(vCol.rgb, 1.) * vCol.a * step(.5, c.a); return; }
-  if (vMode == 2u) {
+  if (mode == ${Mode.Sil}) { o = vec4(vCol.rgb, 1.) * vCol.a * step(.5, c.a); return; }
+  if (mode == ${Mode.Lit}) {
     c.rgb = shade(c.rgb, t);
     vec2 g = floor(vec2(gl_FragCoord.x, uSize.y * uK - gl_FragCoord.y) / uK);
     c.rgb += glow(g - uRide, bayer4(ivec2(g))) * (c.rgb * .8 + .12);
@@ -69,12 +72,16 @@ const POST_FRAG = `
 precision highp float;
 uniform sampler2D uTex; uniform vec2 uScale; uniform float uTop;
 out vec4 o;
-void main() { o = vec4(texelFetch(uTex, ivec2(floor(vec2(gl_FragCoord.x, gl_FragCoord.y - uTop) / uScale)), 0).rgb, 1.); }`;
+// the little extra is for scales like 1.5, where a pixel can sit right on the edge between two
+void main() { o = vec4(texelFetch(uTex, ivec2(floor(vec2(gl_FragCoord.x, gl_FragCoord.y - uTop) / uScale + .01)), 0).rgb, 1.); }`;
+
+/** Quads in a row that share a clip and a set of lights: one drawing call. */
+interface Run { end: number; clip: boolean; x: number; y: number; w: number; h: number; lights: number }
 
 /**
  * Draws the frame in game pixels. A game pixel is a whole number of screen pixels, so
- * every one of them is the same size. Everything is collected into one list of quads
- * and handed to the GPU in a few calls. See docs/CONTRACT.md.
+ * every one of them is the same size. Everything is collected into one list of quads,
+ * which goes to the GPU in one piece and is drawn in a few calls. See docs/CONTRACT.md.
  */
 export class Painter {
   alpha = 1;
@@ -104,8 +111,12 @@ export class Painter {
   private f32 = new Float32Array(this.data);
   private u32 = new Uint32Array(this.data);
   private n = 0;
+  private runs: Run[] = [];
+  private nRuns = 0;
+  /** The clip that is on, in pixels of the buffer. */
+  private box = { on: false, x: 0, y: 0, w: 0, h: 0 };
   /** Current transform [a b c d e f] as in canvas, and the saved ones. */
-  private m = new Float64Array([1, 0, 0, 1, 0, 0]);
+  private m = new Float64Array(STRAIGHT);
   private saved: Float64Array[] = [];
   private depth = 0;
   private key = 0;
@@ -114,7 +125,12 @@ export class Painter {
   private k = 1;
   private zoom = 1;
   private ride: View | null = null;
+  /** The view whose lights the waiting quads use. */
+  private lamps: View | null = null;
   private white = { x: 0, y: 0 };
+  /** The colour quads get, packed; and the last one asked for by name. In a list, as loose numbers this big make garbage. */
+  private ink = new Uint32Array(2);
+  private named = '';
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
@@ -155,7 +171,7 @@ export class Painter {
     this.back = null; this.backW = 0;
     this.atlas = new Atlas(gl);
     this.white = { x: this.atlas.white.x + 1, y: this.atlas.white.y + 1 };
-    this.n = 0;
+    this.n = this.nRuns = 0;
   }
 
   /** `scale` screen pixels per game pixel; the buffer keeps `k` of its own pixels per game pixel. */
@@ -177,20 +193,18 @@ export class Painter {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.viewport(0, 0, this.w * this.k, this.h * this.k);
-    gl.disable(gl.SCISSOR_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.n = 0; this.depth = 0; this.alpha = 1; this.calls = 0; this.quads = 0;
-    this.m.set([1, 0, 0, 1, 0, 0]); this.keyStale = true;
-    this.ride = null;
+    this.n = this.nRuns = 0; this.depth = 0; this.alpha = 1; this.calls = 0; this.quads = 0;
+    this.m.set(STRAIGHT); this.keyStale = true;
+    this.ride = null; this.box.on = false;
   }
   /** Hands the finished frame to the screen, each game pixel a crisp whole-number square. */
   end(): void {
-    this.flush();
+    this.submit();
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.useProgram(this.post);
     gl.activeTexture(gl.TEXTURE3);
@@ -207,13 +221,13 @@ export class Painter {
 
   /** Draws `scene` inside a view's rectangle, with (0, 0) at its corner and its lights on. */
   inView(v: View, scene: () => void): void {
-    this.flush();
-    this.ride = v;
+    this.submit();
+    this.ride = this.lamps = v;
     this.push();
     this.translate(v.x, v.y);
     this.clip(0, 0, v.w, v.h);
     scene();
-    this.flush();
+    this.cut();
     this.ride = null;
     this.unclip();
     this.pop();
@@ -223,7 +237,7 @@ export class Painter {
    * keeps heavy shaders cheap, and puts the result in the frame.
    */
   backdrop(v: View, draw: (gl: GL) => void): void {
-    this.flush();
+    this.submit();
     const gl = this.gl, k = this.k;
     if (this.backW !== v.w || this.backH !== v.h) {
       if (this.back) gl.deleteTexture(this.back);
@@ -235,7 +249,6 @@ export class Painter {
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.backFbo);
     gl.viewport(0, 0, v.w, v.h);
-    gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(this.emptyVao);
     draw(gl);
@@ -266,7 +279,7 @@ export class Painter {
     m[5] = m[5]! + m[1]! * x + m[3]! * y;
   }
   rotate(a: number): void {
-    const m = this.m, c = Math.cos(a), s = Math.sin(a), [A, B, C, D] = m as unknown as [number, number, number, number];
+    const m = this.m, c = Math.cos(a), s = Math.sin(a), A = m[0]!, B = m[1]!, C = m[2]!, D = m[3]!;
     m[0] = A * c + C * s; m[1] = B * c + D * s;
     m[2] = C * c - A * s; m[3] = D * c - B * s;
     this.keyStale = true;
@@ -280,22 +293,27 @@ export class Painter {
   /* ---------- drawing ---------- */
 
   rect(x: number, y: number, w: number, h: number, col: string, alpha = 1): void {
-    const { x: u, y: v } = this.white;
-    this.quad(x, y, w, h, u, v, u, v, tone(col, alpha * this.alpha), Mode.Flat);
+    const u = this.white.x, v = this.white.y;
+    this.dip(col, alpha);
+    this.quad(x, y, w, h, u, v, u, v, Mode.Flat);
   }
   img(s: Px, x: number, y: number, w = s.w, h = s.h, alpha = 1): void {
-    this.sprite(s, x, y, w, h, tone('#fff', alpha * this.alpha), Mode.Img);
+    this.dip(WHITE, alpha);
+    this.sprite(s, x, y, w, h, Mode.Img);
   }
   lit(s: Px, x: number, y: number, w = s.w, h = s.h, alpha = 1): void {
     if (this.keyStale) this.turnKey();
-    this.sprite(s, x, y, w, h, tone('#fff', alpha * this.alpha), Mode.Lit | (this.key << 8));
+    this.dip(WHITE, alpha);
+    this.sprite(s, x, y, w, h, Mode.Lit | (this.key << 8));
   }
   sil(s: Px, x: number, y: number, w = s.w, h = s.h, col = '#000', alpha = 1): void {
-    this.sprite(s, x, y, w, h, tone(col, alpha * this.alpha), Mode.Sil);
+    this.dip(col, alpha);
+    this.sprite(s, x, y, w, h, Mode.Sil);
   }
   part(s: Px, sx: number, sy: number, sw: number, sh: number, x: number, y: number, w = sw, h = sh, alpha = 1): void {
     const a = this.atlas.spot(s);
-    this.quad(x, y, w, h, a.x + sx, a.y + sy, a.x + sx + sw, a.y + sy + sh, tone('#fff', alpha * this.alpha), Mode.Img);
+    this.dip(WHITE, alpha);
+    this.quad(x, y, w, h, a.x + sx, a.y + sy, a.x + sx + sw, a.y + sy + sh, Mode.Img);
   }
   line(x0: number, y0: number, x1: number, y1: number, col: string, alpha = 1): void {
     const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
@@ -303,24 +321,25 @@ export class Painter {
   }
   /** Keeps what follows inside a rectangle of the current view (or of the frame). Does not nest. */
   clip(x: number, y: number, w: number, h: number): void {
-    this.flush();
-    const gl = this.gl, k = this.k, vx = this.ride?.x ?? 0, vy = this.ride?.y ?? 0;
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(Math.round((vx + x) * k), Math.round((this.h - vy - y - h) * k), Math.max(0, Math.round(w * k)), Math.max(0, Math.round(h * k)));
+    this.cut();
+    const b = this.box, k = this.k, vx = this.ride?.x ?? 0, vy = this.ride?.y ?? 0;
+    b.on = true;
+    b.x = Math.round((vx + x) * k); b.y = Math.round((this.h - vy - y - h) * k);
+    b.w = Math.max(0, Math.round(w * k)); b.h = Math.max(0, Math.round(h * k));
   }
   unclip(): void {
-    this.flush();
-    this.gl.disable(this.gl.SCISSOR_TEST);
+    this.cut();
+    this.box.on = false;
     if (this.ride) this.clip(0, 0, this.ride.w, this.ride.h);
   }
 
-  private sprite(s: Px, x: number, y: number, w: number, h: number, col: number, mode: number): void {
+  private sprite(s: Px, x: number, y: number, w: number, h: number, mode: number): void {
     const a = this.atlas.spot(s);
-    this.quad(x, y, w, h, a.x, a.y, a.x + a.w, a.y + a.h, col, mode);
+    this.quad(x, y, w, h, a.x, a.y, a.x + a.w, a.y + a.h, mode);
   }
-  private quad(x: number, y: number, w: number, h: number, u0: number, v0: number, u1: number, v1: number, col: number, mode: number): void {
-    if (this.n >= MAX_QUADS) this.flush();
-    const m = this.m, f = this.f32, u = this.u32;
+  private quad(x: number, y: number, w: number, h: number, u0: number, v0: number, u1: number, v1: number, mode: number): void {
+    if (this.n >= MAX_QUADS) this.submit();
+    const m = this.m, f = this.f32, u = this.u32, col = this.ink[0]!;
     const a = m[0]!, b = m[1]!, c = m[2]!, d = m[3]!;
     const X = a * x + c * y + m[4]!, Y = b * x + d * y + m[5]!;
     let i = this.n++ * 4 * FLOATS;
@@ -339,7 +358,24 @@ export class Painter {
     this.keyStale = false;
   }
 
-  flush(): void {
+  /** Sets the colour of the next quad, with an extra opacity. The same colour often comes many times in a row. */
+  private dip(col: string, alpha: number): void {
+    const ink = this.ink;
+    if (col !== this.named) { ink[1] = parseColor(col); this.named = col; }
+    const c = ink[1]!, a = alpha * this.alpha;
+    ink[0] = a >= 1 ? c : (Math.round((c >>> 24) * Math.max(0, a)) << 24) | (c & 0xffffff);
+  }
+
+  /** Ends a run, because the clip or the lights change after this. */
+  private cut(): void {
+    if (this.n === (this.nRuns ? this.runs[this.nRuns - 1]!.end : 0)) return;
+    const b = this.box, r = (this.runs[this.nRuns++] ??= { end: 0, clip: false, x: 0, y: 0, w: 0, h: 0, lights: 0 });
+    r.end = this.n; r.clip = b.on; r.x = b.x; r.y = b.y; r.w = b.w; r.h = b.h;
+    r.lights = this.ride?.nLights ?? 0;
+  }
+  /** Draws everything that is waiting. One upload for all of it: after each, a phone's GPU may start its picture over. */
+  private submit(): void {
+    this.cut();
     if (!this.n) return;
     const gl = this.gl, u = this.u;
     gl.useProgram(this.pr);
@@ -347,35 +383,36 @@ export class Painter {
     gl.uniform1i(u('uCol'), 0); gl.uniform1i(u('uShape'), 1); gl.uniform1i(u('uTint'), 2);
     gl.uniform2f(u('uSize'), this.w, this.h);
     gl.uniform1f(u('uK'), this.k);
-    gl.uniform2f(u('uRide'), this.ride?.x ?? 0, this.ride?.y ?? 0);
-    setLights(gl, u, this.ride);
+    gl.uniform2f(u('uRide'), this.lamps?.x ?? 0, this.lamps?.y ?? 0);
+    setLights(gl, u, this.lamps);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.f32, 0, this.n * 4 * FLOATS);
-    gl.drawElements(gl.TRIANGLES, this.n * 6, gl.UNSIGNED_SHORT, 0);
+    let from = 0;
+    for (let i = 0; i < this.nRuns; i++) {
+      const r = this.runs[i]!;
+      if (r.clip) { gl.enable(gl.SCISSOR_TEST); gl.scissor(r.x, r.y, r.w, r.h); } else gl.disable(gl.SCISSOR_TEST);
+      gl.uniform1i(u('uLights'), r.lights);
+      gl.drawElements(gl.TRIANGLES, (r.end - from) * 6, gl.UNSIGNED_SHORT, from * 6 * 2);
+      from = r.end;
+    }
+    gl.disable(gl.SCISSOR_TEST);
     gl.bindVertexArray(null);
-    this.calls++; this.quads += this.n;
-    this.n = 0;
+    this.calls += this.nRuns; this.quads += this.n;
+    this.n = this.nRuns = 0;
   }
 }
 
-const lightPos = new Float32Array(48), lightCol = new Float32Array(36);
+const lightPos = new Float32Array(MAX_LIGHTS * 4), lightCol = new Float32Array(MAX_LIGHTS * 3);
 export function setLights(gl: GL, u: ReturnType<typeof uniforms>, v: View | null): void {
   const n = v ? v.nLights : 0;
   gl.uniform1i(u('uLights'), n);
   if (!v || !n) return;
   for (let i = 0; i < n; i++) {
-    const l = v.lights[i]!, c = parseColor(l.col);
-    lightPos.set([l.x, l.y, l.r, l.k], i * 4);
-    lightCol.set([(c & 255) / 255, ((c >> 8) & 255) / 255, ((c >> 16) & 255) / 255], i * 3);
+    const l = v.lights[i]!;
+    lightPos[i * 4] = l.x; lightPos[i * 4 + 1] = l.y; lightPos[i * 4 + 2] = l.r; lightPos[i * 4 + 3] = l.k;
+    putRgb(lightCol, i * 3, l.col);
   }
   gl.uniform4fv(u('uLight[0]'), lightPos);
   gl.uniform3fv(u('uLightCol[0]'), lightCol);
-}
-
-/** A colour and an extra opacity as one packed number. */
-function tone(col: string, alpha: number): number {
-  const c = parseColor(col);
-  if (alpha >= 1) return c;
-  return ((Math.round((c >>> 24) * Math.max(0, alpha)) << 24) | (c & 0xffffff)) >>> 0;
 }

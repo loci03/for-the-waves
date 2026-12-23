@@ -151,9 +151,9 @@ function drawTurned(p: Painter, s: Px, o: { pitch: number; roll: number }, job: 
 
 function drawSki(p: Painter, g: Game, x: number, y: number): void {
   const r = g.rider, pose = poseOf(r), s = skiFor(r, pose);
-  // the camera is close as a run starts, and pulls back
-  const intro = g.mode === 'title' ? 0 : Math.max(0, 1 - g.run.t * 2.6);
-  const size = SIZE * (r.air ? 1 + Math.min(0.5, r.hgt / 190) : 1) * (1 + 0.33 * intro);
+  // the camera is close on the title and as a run starts, and pulls back
+  const intro = Math.max(0, 1 - g.run.t * 2.6);
+  const size = SIZE * (r.air ? 1 + Math.min(0.5, r.hgt / 190) : 1) * (1 + intro / 3);
   p.push();
   p.translate(x, y);
   p.scale(size, size);

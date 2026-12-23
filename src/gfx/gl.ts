@@ -1,3 +1,5 @@
+import { parseColor } from '../core/color';
+
 /** Small WebGL2 helpers. */
 export type GL = WebGL2RenderingContext;
 
@@ -25,6 +27,12 @@ export function uniforms(gl: GL, pr: WebGLProgram): (name: string) => WebGLUnifo
   };
 }
 
+/** Writes a colour's red, green and blue, 0 to 1, into a list for a shader. */
+export function putRgb(out: Float32Array, at: number, col: string): void {
+  const c = parseColor(col);
+  out[at] = (c & 255) / 255; out[at + 1] = ((c >> 8) & 255) / 255; out[at + 2] = ((c >> 16) & 255) / 255;
+}
+
 export function texture(gl: GL, w: number, h: number): WebGLTexture {
   const t = gl.createTexture()!;
   gl.bindTexture(gl.TEXTURE_2D, t);
@@ -36,11 +44,14 @@ export function texture(gl: GL, w: number, h: number): WebGLTexture {
   return t;
 }
 
-/** Ordered dither, shared by every shader so gradients break up the same way everywhere. */
+/**
+ * Ordered dither, shared by every shader so gradients break up the same way everywhere. The
+ * 4x4 matrix is worked out from the bits: phones copy a table in a shader for every pixel.
+ */
 export const BAYER = `
 float bayer4(ivec2 p) {
-  const float m[16] = float[16](0.,8.,2.,10., 12.,4.,14.,6., 3.,11.,1.,9., 15.,7.,13.,5.);
-  return (m[(p.y & 3) * 4 + (p.x & 3)] + 0.5) / 16.;
+  int x = p.x ^ p.y;
+  return (float((x & 1) << 3 | (p.y & 1) << 2 | (x & 2) | (p.y & 2) >> 1) + 0.5) / 16.;
 }`;
 
 /** Coloured point lights, in ride pixels. `glow(p)` is the light falling on a pixel, in a few dithered steps. */
