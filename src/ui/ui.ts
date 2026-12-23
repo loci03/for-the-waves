@@ -1,20 +1,51 @@
-import type { Painter } from '../gfx/painter';
-import type { Game } from '../sim/types';
 import type { Pal } from '../core/palette';
-import type { Layout, Rect } from './layout';
+import type { Painter } from '../gfx/painter';
+import { View } from '../scene/view';
+import type { Game } from '../sim/types';
+import { drawDeck } from './deck';
+import { drawHud } from './hud';
+import { smallPrint, type Action, type Button, type Kit, type Options } from './kit';
+import type { Layout } from './layout';
+import { drawOver, drawOverDeck, drawPause, drawPauseDeck, drawTitle } from './screens';
 
-/** Settings the screens show and change. */
-export interface Options { sound: boolean; guide: boolean; table: boolean }
-/** What a tap on something means. */
-export type Action = 'start' | 'pause' | 'resume' | 'quit' | 'boost' | 'sound' | 'guide' | 'table';
-export interface Button extends Rect { act: Action }
+export type { Action, Button, Options } from './kit';
 
 /** Draws the gauges, menus and deck, and says what was tapped. Coordinates are frame pixels. */
 export class Ui {
   opts: Options = { sound: true, guide: false, table: false };
   /** Rebuilt by every draw: whatever can be tapped right now. */
   readonly buttons: Button[] = [];
-  draw(_p: Painter, _g: Game, _L: Layout, _pal: Pal, _dt: number): void { this.buttons.length = 0; }
+  private eye = new View();
+
+  draw(p: Painter, g: Game, L: Layout, _pal: Pal, _dt: number): void {
+    this.buttons.length = 0;
+    const { eye } = this, { ride } = L, r = g.rider;
+    eye.x = ride.x; eye.y = ride.y; eye.w = ride.w; eye.h = ride.h; eye.hor = ride.hor; eye.px = ride.px; eye.py = ride.py;
+    eye.aim(r.wx, r.wy, r.h);
+    const k: Kit = { p, g, L, opts: this.opts, buttons: this.buttons, t: g.t, u: smallPrint(L), mid: ride.x + ride.px, eye };
+    // the ride keeps its scissors on after it is drawn, and the deck lies outside it
+    p.unclip();
+    switch (g.mode) {
+      case 'title': drawTitle(k); break;
+      case 'play':
+        drawHud(k);
+        if (L.deck) drawDeck(k);
+        break;
+      case 'pause':
+        drawHud(k);
+        drawPause(k);
+        if (L.deck) { if (g.pause.resume > 0) drawDeck(k); else drawPauseDeck(k); }
+        break;
+      case 'over':
+        // the gauges fade as the results come up
+        p.alpha = Math.max(0, 1 - g.over.t / 0.4);
+        if (p.alpha > 0) drawHud(k);
+        p.alpha = 1;
+        drawOver(k);
+        if (L.deck) drawOverDeck(k);
+        break;
+    }
+  }
   /** The button under a touch, fat fingers included. */
   hit(x: number, y: number): Action | null {
     for (const b of this.buttons) if (x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h) return b.act;

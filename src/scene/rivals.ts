@@ -1,7 +1,295 @@
+import { AG, FW, INK, OR, YL } from '../core/palette';
+import { TAU, clamp, hypot2 } from '../core/math';
+import { HEART_F, NPC_SKINS, sprHeli, sprMilitary, sprPink, sprPolice, sprRaider, sprWire } from '../art';
 import type { Painter } from '../gfx/painter';
-import type { Game } from '../sim/types';
+import type { Px } from '../gfx/px';
+import { BLAST_R } from '../sim/raider';
+import type { Bomb, Cop, Game, Heart, Npc, Pink, Raider, Takedown, Wire } from '../sim/types';
+import { text, textW } from '../ui/text';
 import type { View } from './view';
 
-export function underRivals(_p: Painter, _v: View, _g: Game): void {}
-export function queueRivals(_v: View, _g: Game): void {}
-export function overRivals(_p: Painter, _v: View, _g: Game): void {}
+const FOAM = 'rgba(232,244,255,0.7)', BEAM = '#fff6c0', RED = '#ff2436', BLUE = '#39b6ff', ARMY = '#8aff5a';
+
+/** Flat on the water: razor wire, shadows, wakes, searchlights and the circles round live bombs. */
+export function underRivals(p: Painter, v: View, g: Game): void {
+  for (const w of g.wires) if (v.sees(w.wx, w.wy, 60)) drawWire(p, v, g, w);
+  for (const c of g.cops) if (inRange(v, c)) underCop(p, v, c);
+  for (const b of g.bombs) {
+    if (!v.sees(b.wx, b.wy)) continue;
+    if (b.st === 'fly') shadow(p, v, b.wx, b.wy, 0, 5, 2, 0.3); else blastRing(p, v, g, b);
+  }
+  for (const n of g.npcs) {
+    if (n.td) {
+      shadow(p, v, n.wx, n.wy, 5, 12, 3, 0.3);
+      if (n.td.lid) shadow(p, v, n.td.lid.x, n.td.lid.y, 2, 6, 2, 0.25);
+    } else if (n.air) shadow(p, v, n.wx, n.wy, 5, 10, 3, 0.25);
+  }
+}
+
+/** Everyone on the sea, and the light they throw on it. */
+export function queueRivals(v: View, g: Game): void {
+  for (const c of g.cops) {
+    if (!inRange(v, c)) continue;
+    const x = pinX(v, c), y = pinY(v, c);
+    if (c.kind !== 'heli') v.queue(worldX(v, x, y), worldY(v, x, y), 40, drawBoat, c);
+    lightCop(v, g, c, x, y);
+  }
+  const { raider, pink } = g;
+  if (raider) v.queue(raider.wx, raider.wy, 30, drawRaider, raider);
+  for (const b of g.bombs) if (b.st === 'fuse') v.queue(b.wx, b.wy, 40, drawBomb, b);
+  for (const n of g.npcs) {
+    v.queue(n.wx, n.wy, 40, drawNpc, n);
+    const lid = n.td?.lid;
+    if (lid) v.queue(lid.x, lid.y, 40, drawHelmet, lid);
+  }
+  if (pink) v.queue(pink.wx, pink.wy, 30, drawPink, pink);
+  for (const h of g.hearts) v.queue(h.wx, h.wy, 12, drawHeart, h);
+  // only something blowing up leaves an orange ring
+  for (const s of g.fx.shocks) if (s.col === OR) v.light(s.wx, s.wy, 110, OR, 0.6 * clamp(1 - s.t / s.life, 0, 1));
+}
+
+/** The helicopter, bombs on their way, and every warning. */
+export function overRivals(p: Painter, v: View, g: Game): void {
+  for (const c of g.cops) if (c.kind === 'heli' && inRange(v, c)) drawHeli(p, v, g, c);
+  for (const b of g.bombs) if (b.st === 'fly' && v.sees(b.wx, b.wy, 3)) drawFlyingBomb(p, v, g, b);
+  for (const w of g.wires) if (w.warn > 0 && beat(g, 12) && v.sees(w.wx, w.wy, 34)) warn(p, v, '!', w.wx, w.wy, 20, OR, 2);
+  for (const c of g.cops) if (inRange(v, c)) labelCop(p, v, g, c);
+  const R = g.raider;
+  if (!R || !v.sees(R.wx, R.wy, 30)) return;
+  if (R.st === 'aim' && beat(g, 10)) warn(p, v, '!', R.wx, R.wy, 37, AG, 2);
+  if (R.st === 'ram' && beat(g, 8)) warn(p, v, '>>>', R.wx, R.wy, 30, OR);
+}
+
+/* ---------- what they have in common ---------- */
+
+/** On for every other beat, `hz` beats a second. */
+const beat = (g: Game, hz: number): boolean => Math.floor(g.t * hz) % 2 === 0;
+
+/** The world point under a pixel of the view. */
+const worldX = (v: View, x: number, y: number): number => v.wx + (x - v.px) * v.cos - (y - v.py) * v.sin;
+const worldY = (v: View, x: number, y: number): number => v.wy + (x - v.px) * v.sin + (y - v.py) * v.cos;
+
+function shadow(p: Painter, v: View, wx: number, wy: number, drop: number, w: number, h: number, alpha: number): void {
+  if (v.sees(wx, wy)) p.rect(Math.round(v.sx(wx, wy)) - (w >> 1), Math.round(v.sy(wx, wy)) + drop, w, h, '#000', alpha);
+}
+
+/** A sprite turned to its heading; (ox, oy) is where its top left corner sits from the middle. */
+function turned(p: Painter, s: Px, x: number, y: number, turn: number, scale: number, ox: number, oy: number): void {
+  p.push();
+  p.translate(x, y);
+  p.rotate(turn);
+  p.scale(scale, scale);
+  p.lit(s, ox, oy);
+  p.pop();
+}
+const ski = (p: Painter, s: Px, x: number, y: number, turn: number, scale: number): void =>
+  turned(p, s, x, y, turn, scale, -7, -13);
+
+/** A word over a pixel of the view, moved in from the edges if it would be cut off. */
+function label(p: Painter, v: View, s: string, x: number, y: number, col: string, sc = 1): void {
+  const half = Math.ceil(textW(s, sc) / 2) + 2;
+  text(p, s, clamp(x, half, v.w - half), clamp(y, 2, v.h - 7 * sc - 2), { sc, col, align: 'c', out: INK });
+}
+function warn(p: Painter, v: View, s: string, wx: number, wy: number, up: number, col: string, sc = 1): void {
+  label(p, v, s, v.sx(wx, wy), v.sy(wx, wy) - up, col, sc);
+}
+
+/** Starts `r0` out and `w0` wide, ends at `r1`, and opens by `open` for every pixel. Of every `step` rows, `rows` are filled. */
+interface Fan { r0: number; r1: number; w0: number; open: number; step: number; rows: number }
+let left = 0, right = 0;
+/** Shortens the row being filled to where c + d * x is not below zero. */
+function trim(c: number, d: number): void {
+  if (Math.abs(d) < 1e-6) { if (c < 0) right = -Infinity; }
+  else if (d > 0) left = Math.max(left, -c / d);
+  else right = Math.min(right, -c / d);
+}
+/** A wedge of light or foam opening towards `ang`, built from level rows so that it keeps whole pixels however it is turned. */
+function fan(p: Painter, x: number, y: number, ang: number, f: Fan, col: string, alpha: number): void {
+  const ax = Math.sin(ang), ay = -Math.cos(ang), near = f.w0 / 2, k = f.open / 2, far = near + k * (f.r1 - f.r0);
+  const up = Math.min(f.r0 * ay - Math.abs(near * ax), f.r1 * ay - Math.abs(far * ax));
+  const down = Math.max(f.r0 * ay + Math.abs(near * ax), f.r1 * ay + Math.abs(far * ax));
+  for (let row = Math.ceil(up); row <= down; row++) {
+    if (((row % f.step) + f.step) % f.step >= f.rows) continue;
+    left = -Infinity; right = Infinity;
+    const out = row * ay, half = near + k * (out - f.r0);
+    trim(out - f.r0, ax);
+    trim(f.r1 - out, -ax);
+    trim(half - row * ax, k * ax + ay);
+    trim(half + row * ax, k * ax - ay);
+    const from = Math.round(left), w = Math.round(right) - from;
+    if (w > 0) p.rect(x + from, y + row, w, 1, col, alpha);
+  }
+}
+
+/* ---------- rivals ---------- */
+
+function drawNpc(p: Painter, v: View, g: Game, n: Npc, x: number, y: number): void {
+  const img = NPC_SKINS[n.skin]!, turn = n.h - v.head;
+  if (n.td) { drawWrecked(p, g, n.td, img, x, y, turn); return; }
+  if (n.air) {
+    ski(p, img, x, Math.round(y - n.hgt), turn + n.spin, 1.3 * (1 + Math.min(0.4, n.hgt / 220)));
+    return;
+  }
+  p.rect(x - 3, y + 8, 7, 1, FOAM);
+  ski(p, img, x, y + bob(g, n.skin * 1.7), turn, 1.3);
+}
+const bob = (g: Game, phase: number): number => Math.round(Math.sin(g.t * 6 + phase) * 1.2);
+
+/** The ski cartwheels; its rider comes up beside it, dazed and without his helmet. */
+function drawWrecked(p: Painter, g: Game, td: Takedown, img: Px, x: number, y: number, turn: number): void {
+  ski(p, img, x, Math.round(y - td.hgt), turn, 1.3 * (1 + Math.min(0.45, td.hgt / 200)));
+  if (!td.surfaced) return;
+  p.rect(x - 1, y + Math.round(Math.sin(g.t * 5)), 3, 3, '#e8a878');
+  p.rect(x - 4, y + 4, 9, 1, FW);
+}
+function drawHelmet(p: Painter, _v: View, _g: Game, lid: NonNullable<Takedown['lid']>, x: number, y: number): void {
+  p.push();
+  p.translate(x, Math.round(y - lid.z));
+  p.rotate(lid.t * lid.spin);
+  p.rect(-3, -3, 6, 5, '#FF0080');
+  p.rect(-3, 0, 6, 2, INK);
+  p.pop();
+}
+
+function drawPink(p: Painter, v: View, g: Game, k: Pink, x: number, y: number): void {
+  p.rect(x - 3, y + 8, 7, 1, FOAM);
+  ski(p, sprPink, x, y + bob(g, k.bob), k.h - v.head, 1.3);
+  if (k.st === 'admire' && beat(g, 2)) p.img(HEART_F[0]!, x - 3, y - 22);
+}
+function drawHeart(p: Painter, _v: View, g: Game, h: Heart, x: number, y: number): void {
+  const q = clamp(h.t / h.dur, 0, 1), size = h.big ? 1.6 : 1;
+  p.push();
+  p.translate(x, Math.round(y - q * 18 + Math.sin(g.t * 4 + h.ph) * 2));
+  p.scale(size, size);
+  p.img(HEART_F[Math.floor(g.t * 6 + h.ph) % 2]!, -3, -3, undefined, undefined, (1 - q) * 0.95);
+  p.pop();
+}
+
+/* ---------- the raider and the bombs ---------- */
+
+function drawRaider(p: Painter, v: View, g: Game, R: Raider, x: number, y: number): void {
+  p.rect(x - 4, y + 9, 9, 1, FOAM);
+  ski(p, sprRaider, x, y + bob(g, R.bob), R.h - v.head, 1.45);
+}
+
+function drawFlyingBomb(p: Painter, v: View, g: Game, b: Bomb): void {
+  const x = Math.round(v.sx(b.wx, b.wy)), y = Math.round(v.sy(b.wx, b.wy)) - Math.round(b.z);
+  p.rect(x - 2, y - 2, 5, 5, '#12171c');
+  p.rect(x - 1, y - 2, 2, 1, '#39404a');
+  p.rect(x + 1, y - 4, 1, 2, beat(g, 20) ? OR : YL);
+}
+/** A lit bomb flashes faster and faster. */
+const hot = (g: Game, b: Bomb): boolean => beat(g, 8 + clamp(b.t / b.fuse, 0, 1) * 16);
+/** The circle you have to be out of when it goes off. */
+function blastRing(p: Painter, v: View, g: Game, b: Bomb): void {
+  const x = Math.round(v.sx(b.wx, b.wy)), y = Math.round(v.sy(b.wx, b.wy));
+  const col = hot(g, b) ? OR : b.t / b.fuse > 0.6 ? '#ff2030' : YL;
+  for (let i = 0; i < 22; i++) {
+    const a = (i / 22) * TAU;
+    p.rect(Math.round(x + Math.cos(a) * BLAST_R), Math.round(y + Math.sin(a) * BLAST_R * 0.6), 2, 1, col);
+  }
+}
+function drawBomb(p: Painter, _v: View, g: Game, b: Bomb, x: number, y: number): void {
+  p.rect(x - 3, y - 3, 6, 6, '#12171c');
+  p.rect(x - 2, y - 3, 2, 1, '#2a323c');
+  if (!hot(g, b)) return;
+  p.rect(x + 2, y - 5, 1, 2, YL);
+  p.rect(x + 2, y - 6, 1, 1, FW);
+}
+
+/* ---------- the law ---------- */
+
+/** Chasers beyond this are not shown at all; nearer ones that are off screen wait at its edge. */
+const RANGE = 1007, EDGE = 10;
+const inRange = (v: View, c: Cop): boolean => hypot2(c.wx - v.wx, c.wy - v.wy) < RANGE * RANGE;
+const offScreen = (v: View, c: Cop): boolean => !v.sees(c.wx, c.wy, -EDGE);
+const pinX = (v: View, c: Cop): number => Math.round(clamp(v.sx(c.wx, c.wy), EDGE, v.w - EDGE));
+const pinY = (v: View, c: Cop): number => Math.round(clamp(v.sy(c.wx, c.wy), v.hor + 6, v.h - EDGE));
+const DIM = 0.75;
+
+const WAKE: Fan = { r0: 14, r1: 22, w0: 2, open: 1, step: 2, rows: 1 };
+const SWEEP: Fan = { r0: 10, r1: 90, w0: 9.5, open: 0.55, step: 4, rows: 3 };
+function underCop(p: Painter, v: View, c: Cop): void {
+  const x = pinX(v, c), y = pinY(v, c), turn = c.h - v.head;
+  p.alpha = offScreen(v, c) ? DIM : 1;
+  if (c.kind === 'heli') p.rect(x - 7, y + 2, 15, 4, '#000', 0.3);
+  else fan(p, x, y, turn + Math.PI, WAKE, FW, 0.55);
+  if (c.st === 'search') fan(p, x, y, turn, SWEEP, BEAM, 0.12);
+  p.alpha = 1;
+}
+
+/** The colours of the two lamps. The patrol's swap over; the gunboat's stay as they are. */
+const portLamp = (g: Game, c: Cop): string => (c.kind === 'military' || !beat(g, 7) ? RED : BLUE);
+const starLamp = (g: Game, c: Cop): string => (c.kind === 'military' ? YL : beat(g, 7) ? RED : BLUE);
+function drawBoat(p: Painter, v: View, g: Game, c: Cop, x: number, y: number): void {
+  p.alpha = offScreen(v, c) ? DIM : 1;
+  p.push();
+  p.translate(x, y + Math.round(Math.sin(g.t * 3)));
+  p.rotate(c.h - v.head);
+  p.scale(1.5, 1.5);
+  p.lit(c.kind === 'military' ? sprMilitary : sprPolice, -6, -14);
+  p.rect(-3, -4, 3, 2, portLamp(g, c));
+  p.rect(1, -4, 3, 2, starLamp(g, c));
+  p.pop();
+  p.alpha = 1;
+}
+
+/** How high the helicopter flies, and where its belly lamp is. */
+const LIFT = 34, LAMP = LIFT - 12;
+const SPOT: Fan = { r0: 6, r1: 48, w0: 5.5, open: 0.42, step: 1, rows: 1 };
+const sway = (g: Game): number => Math.sin(g.t * 1.6) * 0.5;
+function drawHeli(p: Painter, v: View, g: Game, c: Cop): void {
+  const x = pinX(v, c), y = pinY(v, c);
+  p.alpha = offScreen(v, c) ? DIM : 1;
+  fan(p, x, y - LAMP, Math.PI - sway(g), SPOT, BEAM, 0.13);
+  p.push();
+  p.translate(x, y - LIFT);
+  p.rotate(c.h - v.head);
+  p.lit(sprHeli, -8, -10);
+  for (let i = 0; i < 4; i++) {
+    const a = c.rotor + (i * Math.PI) / 2;
+    p.rect(Math.round(Math.cos(a) * 15) - 1, Math.round(Math.sin(a) * 15) - 1, 3, 2, '#c8d0b8');
+  }
+  p.pop();
+  if (beat(g, 8)) p.rect(x - 1, y - LIFT - 12, 2, 2, RED);
+  p.alpha = 1;
+}
+
+/** (x, y) is where the unit is drawn: a siren out of sight still colours the edge of the screen. */
+function lightCop(v: View, g: Game, c: Cop, x: number, y: number): void {
+  if (c.kind === 'heli') shine(v, x + Math.sin(sway(g)) * 38, y - LAMP + 38, 30, BEAM, 0.4);
+  else {
+    const lamp = portLamp(g, c);
+    shine(v, x, y, 48, lamp, lamp === RED ? 0.6 : 0.45); // red needs more to show on blue water
+  }
+  if (c.st === 'search') shine(v, x + Math.sin(c.h - v.head) * 62, y - Math.cos(c.h - v.head) * 62, 44, BEAM, 0.3);
+}
+const shine = (v: View, x: number, y: number, r: number, col: string, k: number): void =>
+  v.light(worldX(v, x, y), worldY(v, x, y), r, col, k);
+
+function labelCop(p: Painter, v: View, g: Game, c: Cop): void {
+  // clear of a boat's bow, or in the gap between a helicopter and its shadow
+  const x = pinX(v, c), y = pinY(v, c), heli = c.kind === 'heli';
+  const searching = c.st === 'search';
+  if (searching && beat(g, 3)) label(p, v, 'SEARCHING', x, y - (heli ? 16 : 32), BEAM);
+  else if (offScreen(v, c) && (searching || beat(g, 4))) {
+    label(p, v, '!', x, y - (heli ? 18 : 38), c.kind === 'military' ? ARMY : BLUE, 2);
+  }
+}
+
+/* ---------- razor wire ---------- */
+
+function drawWire(p: Painter, v: View, g: Game, w: Wire): void {
+  p.alpha = clamp((w.life - w.t) / 2, 0, 1);
+  p.push();
+  p.translate(Math.round(v.sx(w.wx, w.wy)), Math.round(v.sy(w.wx, w.wy)));
+  p.rotate(w.ang - v.head);
+  for (let i = -1; i <= 1; i++) p.img(sprWire, i * 24 - 12, -3);
+  // still settling
+  if (w.warn > 0 && beat(g, 12)) {
+    p.rect(-34, -5, 68, 1, OR, clamp(w.warn / 0.75, 0, 1));
+    p.rect(-34, 4, 68, 1, OR, clamp(w.warn / 0.75, 0, 1));
+  }
+  p.pop();
+  p.alpha = 1;
+}

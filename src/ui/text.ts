@@ -35,11 +35,23 @@ export function text(p: Painter, s: string | number, x: number, y: number, o: Te
   return w;
 }
 
-/** Breaks a line that is too long for `max` pixels at the space nearest its middle. */
+/** Breaks a line that is too long for `max` pixels: at its dash if it has one, or else near its middle. */
 export function wrap(s: string, sc: number, max: number): string[] {
   if (textW(s, sc) <= max) return [s];
+  const dash = s.split(' - ');
+  if (dash.length === 2) return dash.flatMap((part) => wrap(part.trim(), sc, max));
   const mid = s.length / 2;
   let cut = -1;
   for (let i = 0; i < s.length; i++) if (s[i] === ' ' && (cut < 0 || Math.abs(i - mid) < Math.abs(cut - mid))) cut = i;
-  return cut < 0 ? [s] : [s.slice(0, cut), ...wrap(s.slice(cut + 1), sc, max)];
+  return cut < 0 ? [s] : [...wrap(s.slice(0, cut), sc, max), ...wrap(s.slice(cut + 1), sc, max)];
+}
+
+export interface Fitted { lines: string[]; sc: number }
+/** The biggest size up to `sc` at which the words fit `max` pixels in at most `rows` lines. */
+export function fit(s: string, sc: number, max: number, rows = 2): Fitted {
+  for (let size = sc; size > 1; size--) {
+    const lines = wrap(s, size, max);
+    if (lines.length <= rows && lines.every((ln) => textW(ln, size) <= max)) return { lines, sc: size };
+  }
+  return { lines: wrap(s, 1, max), sc: 1 };
 }
