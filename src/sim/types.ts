@@ -43,6 +43,8 @@ export interface Rider extends Heading {
   steer: number; bank: number;
   /** How far the edge has dug in, 0..1. */
   carveHold: number;
+  /** The same with a side to it, -1 to 1, and without the jumps: how far he hangs off the inside. For show. */
+  hang: number;
   hgt: number; vh: number; air: boolean; airT: number; airPeak: number; hangDone: boolean;
   trick: ActiveTrick | null; trickQ: TrickId[]; airTricks: number; trickPts: number;
   /** Rotation of the ski while tricking. */
@@ -60,7 +62,8 @@ export interface Rider extends Heading {
   /** Seconds left of the pink rider's slime: the ski wanders and steering goes mushy. */
   drowsy: number;
   chop: number; chopT: number;
-  squash: number; stretch: number; trickFlash: number;
+  /** Squashed flat and stretched tall, both 0 to 1. `rebound` is the stretch that follows a hard landing. */
+  squash: number; stretch: number; rebound: number; trickFlash: number;
   /** Power-ups that stick for the run. `paint` is -1 for none. */
   turbo: number; engine: number; paint: number; mk3: number;
   dist: number;
@@ -404,7 +407,8 @@ export interface Banner { t: string; col: string; life: number; max: number; sub
 export interface Shockwave extends Pt { r: number; r1: number; t: number; life: number; col: string }
 export interface Plume extends Pt { t: number; life: number; size: number }
 export interface Ghost extends Pt { hgt: number; spin: number; pitch: number; roll: number; pose: Pose | null; life: number; tt: number }
-export interface WakePt extends Pt { rx: number; ry: number; a: number }
+/** `turn` is how hard the ski was on its edge there: below 0 to the left, above 0 to the right. */
+export interface WakePt extends Pt { rx: number; ry: number; a: number; turn: number }
 /** The big card that announces a new zone. */
 export interface ZoneCard { t: number; dur: number; name: string; sub: string }
 
@@ -478,6 +482,8 @@ export interface Game {
   crateCd: number; loot: LootReveal | null; sac: Sacrifice | null; comp: Companion | null;
   gulls: Gull[]; gullCd: number; flock: Flyover | null; flockCd: number; leap: Leap | null; leapCd: number;
   boltT: number; carveHiss: number; wakeT: number;
+  /** The part of a drop of spray that is still to come. */
+  sprayCarry: number;
 
   timers: Timer[];
   cues: Cue[];

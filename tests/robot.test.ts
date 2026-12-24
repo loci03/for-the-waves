@@ -50,7 +50,7 @@ describe('robots play whole runs', () => {
 
   it('gives a showoff rails to slide and tricks off the ski', () => {
     let slides = 0, off = 0, was = false;
-    const [g] = play('showoff', 8, 1, 90, steady(60), (h) => {
+    const [g] = play('showoff', 7, 1, 90, steady(60), (h) => {
       const on = h.rider.grind?.on.k === 'rail';
       if (on && !was) slides++;
       was = on;

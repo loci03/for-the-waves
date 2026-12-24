@@ -17,6 +17,11 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
 - **Ramps.** You ride up the deck and leave from the lip (`src/sim/ramps.ts`), at the height the picture shows: rules and
   drawing share `src/core/ramp.ts`. Dead straight up the middle is a PERFECT jump; the sides are solid; a flick on the way
   up counts. Planes' wings and wrecks still launch you on contact, as in the classic.
+- **Handling**, as in the iPhone app of 17 December. A held turn digs its edge in (`carveHold`) and starts again on the other
+  side; the keel stops a slide sooner than the engine gets going; in the air the ski holds its line. A small hop skims, a
+  long drop squashes, costs a little speed and bounces (`rebound`), and spray comes off the outside of a turn.
+- **Rails and wrecks take tricks** while you slide, as many as fit before the end. Level 1 starts with its 60 extra rings. A
+  jump that ends in a crash pays nothing, not even on the next landing.
 
 ## Layers (imports only point downwards)
 

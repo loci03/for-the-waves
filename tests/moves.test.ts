@@ -33,7 +33,7 @@ const ACTIONS: Record<string, (g: Game) => void> = {
   'a look at a rival on the title': (g) => { g.mode = 'title'; g.show.t = 0.4; },
   'a look back on the title': (g) => { g.mode = 'title'; g.show.t = 7; g.show.hunter = { wx: 0, wy: 0, right: 0, back: 80, up: 1, leap: 0 }; },
   'steering': (g) => { g.rider.bank = g.rider.steer = 1; },
-  'a long carve': (g) => { g.rider.bank = g.rider.steer = g.rider.carveHold = 1; },
+  'a long carve': (g) => { g.rider.bank = g.rider.steer = g.rider.carveHold = g.rider.hang = 1; },
   'a slap from a wave': (g) => { g.rider.chop = 5.5; },
   'the kick of the turbo': (g) => { g.rider.boostT = 1.4; g.rider.boostCd = 5.3; },
   'the turbo': (g) => { g.rider.boostT = 0.8; g.rider.boostCd = 4.7; },

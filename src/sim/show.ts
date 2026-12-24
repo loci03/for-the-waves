@@ -112,7 +112,7 @@ function ride(g: Game, dt: number): void {
   const fx = Math.sin(r.h), fy = -Math.cos(r.h);
   r.velx = fx * r.spd; r.vely = fy * r.spd;
   r.wx += r.velx * dt; r.wy += r.vely * dt; r.dist += r.spd * dt;
-  if (!r.air) hullSpray(g, dt, r.bank, fx, fy, -fy, fx);
+  if (!r.air) hullSpray(g, dt, r.bank);
   r.chop = Math.max(0, r.chop - dt * 26);
   stepWake(g, dt, !r.air);
   if (r.air) {

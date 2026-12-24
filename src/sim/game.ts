@@ -35,7 +35,7 @@ export function createGame(opts: GameOptions = {}): Game {
     raider: null, raiderCd: rng.rnd(22, 40), bombs: [], pink: null, pinkCd: rng.rnd(10, 20), hearts: [],
     crateCd: rng.rnd(38, 62), loot: null, sac: null, comp: null,
     gulls: [], gullCd: 6, flock: null, flockCd: rng.rnd(8, 16), leap: null, leapCd: rng.rnd(14, 24),
-    boltT: 0, carveHiss: 0, wakeT: 0, timers: [], cues: [], over: { why: '', t: 0 }, pause: { t: 0, resume: 0 }, show: newShow(),
+    boltT: 0, carveHiss: 0, wakeT: 0, sprayCarry: 0, timers: [], cues: [], over: { why: '', t: 0 }, pause: { t: 0, resume: 0 }, show: newShow(),
   };
   for (let i = 0; i < 4; i++) g.npcs.push(newNpc(rng, i));
   const first = level(0);

@@ -8,8 +8,8 @@ import type { Game, TrickId } from '../src/sim/types';
 
 /*
  * The ride by the numbers, read off the running classic game, put through the same moves. The exceptions are speed and
- * steering: since 23 December the ski cruises at 185 instead of 150 and comes round a little quicker, so those were read
- * off this game.
+ * steering: since 23 December the ski cruises at 185 instead of 150, comes round quicker and digs its edge in, so those
+ * were read off this game.
  */
 
 /** Rides for `secs`, always in the middle of the bay. Stops early when `each` says false. */
@@ -39,12 +39,12 @@ describe('speed', () => {
   it('builds from a standstill, then creeps up with the length of the run', () => {
     const g = openWater(0);
     let t = 0;
-    for (const [at, was] of [[0.5, 110.3], [1, 154.9], [2, 180.2], [4, 185.2], [40, 188.9]] as const) {
+    for (const [at, was] of [[0.5, 120.9], [1, 162.8], [2, 182.5], [4, 185.3], [40, 189]] as const) {
       ride(g, at - t);
       t = at;
       near(g.rider.spd, was, 0.015, `after ${at} s`);
     }
-    near(g.run.score, 368.8, 0.005, 'points for 40 seconds of riding');
+    near(g.run.score, 369.6, 0.005, 'points for 40 seconds of riding');
   });
   it('jumps with a boost, which lasts 1.6 seconds and is back after 5.5', () => {
     const g = openWater();
@@ -53,9 +53,9 @@ describe('speed', () => {
     expect(g.rider.boostT).toBeCloseTo(1.6);
     expect(g.rider.boostCd).toBeCloseTo(5.5);
     ride(g, 0.5);
-    near(g.rider.spd, 259.2, 0.005, 'boosting');
+    near(g.rider.spd, 260.6, 0.005, 'boosting');
     ride(g, 1.5);
-    near(g.rider.spd, 225.2, 0.01, 'afterwards');
+    near(g.rider.spd, 236.9, 0.01, 'afterwards');
   });
   it('is lost in a crash, along with the streak, but no rings and no points', () => {
     const g = openWater();
@@ -68,12 +68,12 @@ describe('speed', () => {
     ride(g, 1);
     near(g.rider.spd, 76.7, 0.02, 'in the water');
     ride(g, 1);
-    near(g.rider.spd, 161.1, 0.02, 'back up');
+    near(g.rider.spd, 166.7, 0.02, 'back up');
   });
 });
 
 describe('turning', () => {
-  it.each([[0.3, 0.784, 1.569], [0.5, 1.307, 2.615], [1, 3.052, 6.235]])('at %d of the way over', (steer, one, two) => {
+  it.each([[0.3, 0.823, 1.647], [0.5, 1.432, 2.874], [1, 3.369, 6.851]])('at %d of the way over', (steer, one, two) => {
     const g = openWater(), h = g.rider.h;
     ride(g, 3);
     g.in.steer = steer;
@@ -87,7 +87,72 @@ describe('turning', () => {
     launch(g, true);
     g.in.steer = 1;
     ride(g, 1);
-    near(g.rider.h - h, 0.915, 0.01, 'one second');
+    near(g.rider.h - h, 0.961, 0.01, 'one second');
+  });
+});
+
+describe('the edge', () => {
+  const held = (secs: number, steer: number, g = openWater()): Game => { g.in.steer = steer; ride(g, secs); return g; };
+  it('digs in while a turn is held, and starts again in the next one', () => {
+    expect(held(0.5, 0.35).rider.carveHold, 'a small correction').toBe(0);
+    const g = held(0.15, 1);
+    expect(g.rider.carveHold).toBeGreaterThan(0.3);
+    expect(held(0.4, 1, g).rider.carveHold).toBe(1);
+    expect(held(0.05, -1, g).rider.carveHold, 'thrown the other way').toBeLessThan(0.2);
+    expect(held(0.05, 0, g).rider.carveHold, 'let go').toBe(0);
+  });
+  it('holds on the water, and lets the ski sail on in the air', () => {
+    // what is left of a shove sideways after a fifth of a second
+    const left = (g: Game): number => {
+      const r = g.rider;
+      r.velx = Math.cos(r.h) * 100; r.vely = Math.sin(r.h) * 100;
+      ride(g, 0.2);
+      return (r.velx * Math.cos(r.h) + r.vely * Math.sin(r.h)) / 100;
+    };
+    const up = openWater();
+    launch(up, true);
+    expect(left(openWater())).toBeLessThan(0.25);
+    expect(left(up)).toBeGreaterThan(0.6);
+  });
+  it('throws spray off the outside of the turn, and more of it the harder you lean', () => {
+    const drops = (steer: number): [number, number] => {
+      const g = openWater();
+      ride(g, 1);
+      g.in.steer = steer;
+      ride(g, 0.35);
+      g.fx.parts.length = 0;
+      ride(g, 0.2);
+      const r = g.rider, side = g.fx.parts.filter((p) => p.z > 0 || p.vz !== 0).map((p) => p.vx * Math.cos(r.h) + p.vy * Math.sin(r.h));
+      return [side.filter((s) => s < 0).length, side.filter((s) => s > 0).length];
+    };
+    const hard = drops(1), soft = drops(0.7);
+    expect(hard[0], 'turning right it goes left').toBeGreaterThan(hard[1] * 3);
+    expect(hard[0]).toBeGreaterThan(soft[0]);
+  });
+});
+
+describe('a landing', () => {
+  const after = (mega: boolean | null): Game => {
+    const g = openWater();
+    if (mega === null) hop(g); else launch(g, mega);
+    ride(g, 3, () => g.rider.air);
+    return g;
+  };
+  it('skims after a hop, and goes deep and bounces off a big ramp', () => {
+    const small = after(null), big = after(true);
+    expect(big.rider.squash).toBeGreaterThan(small.rider.squash + 0.3);
+    expect(big.rider.rebound).toBeGreaterThan(small.rider.rebound + 0.2);
+    ride(big, 0.2);
+    expect(big.rider).toMatchObject({ squash: 0, rebound: 0 });
+    expect(big.rider.stretch).toBeGreaterThan(0.1);
+  });
+  it('costs a little speed, unless there was a trick in it', () => {
+    const plain = openWater(), trick = openWater();
+    for (const g of [plain, trick]) launch(g, true);
+    queueTrick(trick, 'spinR');
+    for (const g of [plain, trick]) ride(g, 3, () => g.rider.air);
+    expect(plain.rider.spd).toBeLessThan(CRUISE * 0.96);
+    expect(trick.rider.spd).toBeGreaterThan(CRUISE);
   });
 });
 
@@ -127,7 +192,7 @@ describe('air', () => {
     const before = g.run.score;
     hop(g);
     ride(g, 1);
-    near(g.run.score - before, 9.02, 0.002, 'a plain hop');
+    near(g.run.score - before, 9.11, 0.002, 'a plain hop');
     expect(g.rider).toMatchObject({ airTricks: 0, trickPts: 0 });
   });
 });

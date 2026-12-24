@@ -63,11 +63,11 @@ const easingOff = (r: Rider): number =>
 
 function riding(b: Body, g: Game): Body {
   const r = g.rider, t = g.t;
-  const fast = clamp((r.spd - 60) / 200, 0, 1), s = r.bank, a = Math.abs(s), hard = r.carveHold * Math.sign(s);
+  const fast = clamp((r.spd - 60) / 200, 0, 1), s = r.bank, a = Math.abs(s), hard = r.hang;
   // into the bend with his weight, looking where he is going; hanging off the inside in a long carve, knee out
   b = sway(b, [s * 1.6 + hard * 1.6, a * 0.8, -a * 0.6], [s * 3 + hard * 2, -fast * 0.8, -fast * 0.6 - a],
     [s * 3.6 + hard * 2.4, -fast * 1.2, -fast * 0.8 - a * 1.2], s * 0.7);
-  if (hard) b = { ...b, knee: s > 0 ? [b.knee[0], [2, -0.8, 0.2]] : [[-2, -0.8, 0.2], b.knee[1]] };
+  if (Math.abs(hard) > 0.05) b = { ...b, knee: s > 0 ? [b.knee[0], [2, -0.8, 0.2]] : [[-2, -0.8, 0.2], b.knee[1]] };
   // his knees take the waves: the ski comes up under him and he stays where he was
   const swell = Math.sin(t * 7 + r.dist * 0.02 + 0.9) * 0.6;
   const c = r.chop;
@@ -85,6 +85,9 @@ function riding(b: Body, g: Game): Body {
   else if (hunting(g.shark) && g.mode === 'play') b = lookBack(b, g);
   b = stunned(b, g);
   b = cheering(b, g);
+  // a hard landing throws him up off the seat again
+  const up = r.squash > 0 ? 0 : r.stretch;
+  b = sway(b, [0, 0, up * 5], [0, -up * 2, up * 8], [0, -up * 2, up * 9]);
   return strike(b, SLAMMED, Math.min(1, r.squash * 1.25));
 }
 

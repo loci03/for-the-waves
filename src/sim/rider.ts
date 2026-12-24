@@ -8,11 +8,11 @@ import type { Game, Rider } from './types';
 
 export function newRider(): Rider {
   return {
-    wx: 0, wy: 0, h: 0, spd: 0, velx: 0, vely: 0, steer: 0, bank: 0, carveHold: 0,
+    wx: 0, wy: 0, h: 0, spd: 0, velx: 0, vely: 0, steer: 0, bank: 0, carveHold: 0, hang: 0,
     hgt: 0, vh: 0, air: false, airT: 0, airPeak: 0, hangDone: false,
     trick: null, trickQ: [], airTricks: 0, trickPts: 0, spin: 0, pitch: 0, roll: 0, throwOut: 0, offSki: 0,
     grind: null, ramp: null, boostT: 0, boostCd: 0, wipeT: 0, invT: 0, wipeDir: 1, wipeSplash: false, celebT: 0, hopCd: 0, bumpCd: 0,
-    drowsy: 0, chop: 0, chopT: 0.6, squash: 0, stretch: 0, trickFlash: 0,
+    drowsy: 0, chop: 0, chopT: 0.6, squash: 0, stretch: 0, rebound: 0, trickFlash: 0,
     turbo: 0, engine: 0, paint: -1, mk3: 0, dist: 0,
   };
 }
@@ -30,7 +30,7 @@ export function hop(g: Game): void {
   if (!inControl(g) || hopOff(g)) return;
   // on a ramp the big jump is already on its way
   if (r.air || r.ramp || r.wipeT > 0) return;
-  r.stretch = 0.4;
+  r.stretch = 0.4; r.squash = r.rebound = 0;
   r.air = true; r.airT = 0; r.hgt = 0.01; r.vh = 112; r.hangDone = false;
   spray(g, r.wx, r.wy, 8, FW, 60, true);
   sfx(g, 'hop');
@@ -56,7 +56,7 @@ const CLEAN_LIFT = 1.1, CLEAN_PAY = 100;
 export function launch(g: Game, mega: boolean, label?: string, clean = false): void {
   const r = g.rider;
   r.air = true; r.airT = 0; r.hgt = Math.max(r.hgt, 0.01); r.hangDone = false;
-  r.stretch = mega || clean ? 1 : 0.7; r.squash = 0;
+  r.stretch = mega || clean ? 1 : 0.7; r.squash = r.rebound = 0;
   shockwave(g, r.wx, r.wy, 4, mega ? 44 : 28, 0.5, CY);
   r.vh = launchSpeed(r, mega) * (clean ? CLEAN_LIFT : 1);
   g.run.score += (mega ? 150 : 50) + (clean ? CLEAN_PAY : 0);
@@ -74,7 +74,7 @@ export function wipeout(g: Game, why = 'WIPEOUT!'): void {
   if (r.invT > 0 || r.wipeT > 0) return;
   r.wipeT = WIPE_TIME; r.invT = 2.2;
   r.wipeDir = g.crng.sign(); r.wipeSplash = false;
-  r.squash = 0; r.stretch = 0;
+  r.squash = r.stretch = r.rebound = 0;
   r.air = false; r.hgt = 0; r.vh = 0; r.ramp = null;
   // a jump that ends like this pays nothing, not even on the next landing
   r.airTricks = 0; r.trickPts = 0;
@@ -89,6 +89,9 @@ export function wipeout(g: Game, why = 'WIPEOUT!'): void {
   buzz(g, [30, 40, 30]);
 }
 
+/** How far a hard landing throws the ski up again, as a stretch. */
+const REBOUND = 0.34;
+
 function land(g: Game): void {
   const r = g.rider, c = g.crng;
   const impact = -r.vh;
@@ -98,11 +101,16 @@ function land(g: Game): void {
   if (r.trick || r.trickQ.length) { clearTricks(g); wipeout(g, 'SLAM!'); return; }
   r.spin = 0; r.pitch = 0;
   const big = impact > 150;
-  r.squash = clamp(impact / 190, 0.25, 1); r.stretch = 0;
-  splashCrown(g, r.wx, r.wy, big ? 26 : 12, big ? 110 : 60);
-  shake(g, big ? 4 : 1.5);
+  // a small hop skims; a long drop goes deep, costs a little speed and bounces. Tricks keep all of it.
+  const load = clamp((impact - 90) / 140, 0, 1), carry = r.airTricks ? 1 : 1 - 0.09 * load * load;
+  r.spd *= carry; r.velx *= carry; r.vely *= carry;
+  r.chop = 0; r.chopT = Math.max(r.chopT, 0.32);
+  r.squash = 0.3 + 0.7 * load; r.stretch = 0; r.rebound = load * REBOUND;
+  splashCrown(g, r.wx, r.wy, big ? 18 : 8, big ? 110 : 60);
+  for (const side of [-1, 1] as const) railSpray(g, side, load, Math.round(6 + 9 * load));
+  shake(g, 1 + 3 * load);
   sfx(g, 'land', big ? 1 : 0);
-  buzz(g, big ? 22 : 8);
+  buzz(g, r.airTricks > 0 ? (big ? 58 : 44) : 6 + Math.round(22 * load));
   shockwave(g, r.wx, r.wy, 6, big ? 62 : 34, big ? 0.75 : 0.5);
   if (big) shockwave(g, r.wx, r.wy, 3, 40, 0.55, CY);
   r.hangDone = false;
@@ -158,8 +166,10 @@ export function tickRider(g: Game, dt: number): void {
     r.mk3 -= dt;
     if (r.mk3 <= 0) { r.mk3 = 0; banner(g, 'MK3 RETURNED', CY, 1.4, 'BACK TO MK' + (r.engine + 1)); }
   }
-  r.squash = down(r.squash, dt * 5.5);
-  r.stretch = down(r.stretch, dt * 3.6);
+  if (r.squash > 0) {
+    r.squash = down(r.squash, dt * 6.5);
+    if (r.squash === 0) { if (!r.air) r.stretch = r.rebound; r.rebound = 0; }
+  } else r.stretch = down(r.stretch, dt * (r.air ? 3.6 : 1.8));
   if (r.wipeT > 0 && !r.wipeSplash && r.wipeT <= WIPE_TIME * 0.5) {
     r.wipeSplash = true;
     splashCrown(g, r.wx, r.wy, 18, 90);
@@ -175,7 +185,12 @@ const CREEP = 35, CREEP_RATE = 0.1;
 
 /** How fast the ski comes round with the bars hard over, in radians a second. */
 export const turnRate = (r: Rider): number =>
-  (2.8 - Math.min(0.26, r.spd / 1000) + r.carveHold * 0.55) * (r.boostT > 0 ? 0.88 : 1) * (r.air ? 0.35 : 1);
+  (2.93 - Math.min(0.26, r.spd / 1000) + bite(r) * 0.72) * (r.boostT > 0 ? 0.88 : 1) * (r.air ? 0.35 : 1);
+
+/** How far over on its edge the ski is, 0 to 1. A small correction leaves it flat. */
+const edgeAt = (steer: number): number => clamp((Math.abs(steer) - 0.38) / 0.62, 0, 1);
+/** How hard that edge bites. It digs in while the turn is held (`carveHold`), and starts again in the next one. */
+const bite = (r: Rider): number => (r.air ? 0 : edgeAt(r.steer) * r.carveHold);
 
 export function stepRider(g: Game, dt: number): void {
   const r = g.rider;
@@ -183,7 +198,8 @@ export function stepRider(g: Game, dt: number): void {
   const creep = Math.min(CREEP, g.run.t * CREEP_RATE);
   const target = (CRUISE + creep) * (1 + engineLevel(r) * 0.08) * (r.boostT > 0 ? 1.45 : 1)
     * (r.wipeT > 0 ? 0.3 : 1) * (g.run.trickyT > 0 ? 1.1 : 1);
-  r.spd = follow(r.spd, target, 1.8, dt);
+  // it runs out of a boost slowly, and picks up a little quicker than that
+  r.spd = follow(r.spd, target, r.wipeT > 0 ? 1.8 : r.spd > target ? 1.18 : 2.1, dt);
 
   let steer = r.wipeT > 0 ? 0 : clamp(g.in.steer, -1, 1);
   if (r.drowsy > 0) {
@@ -193,21 +209,27 @@ export function stepRider(g: Game, dt: number): void {
     if (r.drowsy <= 0) { r.drowsy = 0; banner(g, 'HEAD CLEAR', CY, 1.3, 'BACK IN CONTROL'); }
   }
   r.steer = steer;
-  // a committed carve bites harder the longer it is held
-  if (!r.air && Math.abs(steer) > 0.6) r.carveHold = Math.min(1, r.carveHold + dt * 2.2);
-  else r.carveHold = Math.max(0, r.carveHold - dt * 3.5);
+  const riding = !r.air && r.wipeT <= 0, edge = riding ? edgeAt(steer) : 0;
+  // each side digs in by itself: a turn the other way starts light again
+  r.carveHold = edge > 0 && r.bank * steer >= 0 ? Math.min(1, r.carveHold + dt * 3.3) : 0;
+  const dug = bite(r);
   r.h += steer * turnRate(r) * dt;
-  r.bank = follow(r.bank, steer, 8, dt);
+  r.bank = follow(r.bank, steer, 12, dt);
+  r.hang = follow(r.hang, dug * Math.sign(steer), 9, dt);
+  r.spd *= Math.exp(-dt * edge * edge * (0.12 + dug * 0.12));
 
+  // the keel stops it sliding sideways sooner than the engine gets it going the new way; in the air it holds its line
   const fx = Math.sin(r.h), fy = -Math.cos(r.h), rx = Math.cos(r.h), ry = Math.sin(r.h);
-  r.velx = follow(r.velx, fx * r.spd, 4.4, dt);
-  r.vely = follow(r.vely, fy * r.spd, 4.4, dt);
+  const along = follow(r.velx * fx + r.vely * fy, r.spd, riding ? 6.5 : 4.4, dt);
+  const slip = follow(r.velx * rx + r.vely * ry, 0, riding ? 8.5 + 2 * dug : r.air ? 1.8 : 4.4, dt);
+  r.velx = along * fx + slip * rx;
+  r.vely = along * fy + slip * ry;
   r.wx += r.velx * dt; r.wy += r.vely * dt;
   r.dist += r.spd * dt;
   g.run.score += r.spd * dt * 0.05;
 
   const wet = !r.air && !r.ramp && r.wipeT <= 0;
-  if (wet) hullSpray(g, dt, steer, fx, fy, rx, ry);
+  if (wet) hullSpray(g, dt, steer); else g.sprayCarry = 0;
   if (r.chop > 0) r.chop = Math.max(0, r.chop - dt * 26);
   stepWake(g, dt, wet);
   if (r.air) fly(g, dt); else r.airPeak = 0;
@@ -224,8 +246,19 @@ export function stepRider(g: Game, dt: number): void {
   }
 }
 
-export function hullSpray(g: Game, dt: number, steer: number, fx: number, fy: number, rx: number, ry: number): void {
-  const r = g.rider, c = g.crng;
+/** A fan of water off one side of the hull: -1 for the left, 1 for the right. */
+function railSpray(g: Game, side: 1 | -1, load: number, drops: number): void {
+  const r = g.rider, c = g.crng, fx = Math.sin(r.h), fy = -Math.cos(r.h);
+  for (let i = 0; i < drops; i++) {
+    // it leaves with some of the ski's own speed, so it spreads out beside the hull and not in a line behind it
+    const across = side * c.rnd(7, 12), back = c.rnd(-2, 14), fan = side * (60 + load * 190) * c.rnd(0.3, 1), on = r.spd * c.rnd(0.3, 0.8);
+    part(g, r.wx - fy * across - fx * back, r.wy + fx * across - fy * back, fx * on - fy * fan, fy * on + fx * fan,
+      0, c.rnd(20, 50) + 45 * load, 290, c.rnd(0.25, 0.55), c.chance(0.7) ? FW : CY, c.chance(0.35) ? 2 : 1);
+  }
+}
+
+export function hullSpray(g: Game, dt: number, steer: number): void {
+  const r = g.rider, c = g.crng, fx = Math.sin(r.h), fy = -Math.cos(r.h);
   // the hull slaps over the chop
   r.chopT -= dt * (0.55 + r.spd / 250);
   if (r.chopT <= 0) {
@@ -233,19 +266,15 @@ export function hullSpray(g: Game, dt: number, steer: number, fx: number, fy: nu
     r.chop = c.rnd(3, 5.5) * Math.min(1, r.spd / 200);
     if (r.spd > 130) spray(g, r.wx + fx * 9, r.wy + fy * 9, 3, FW, 45, true);
   }
-  const lean = Math.abs(steer), side = Math.sign(steer);
-  const sheet = (chance: number, at: number, v0: number, v1: number, up0: number, up1: number, grav: number, big: number): void => {
-    if (!c.chance(dt * chance)) return;
-    part(g, r.wx - rx * side * at, r.wy - ry * side * at, -rx * side * c.rnd(v0, v1), -ry * side * c.rnd(v0, v1),
-      0, c.rnd(up0, up1), grav, c.rnd(0.25, 0.55), c.chance(0.58) ? FW : CY, c.chance(big) ? 2 : 1);
-  };
-  if (lean > 0.5) sheet(30, 7, 30, 70, 20, 50, 180, 0);
-  if (lean > 0.75) {
-    r.spd *= 1 - (0.13 + r.carveHold * 0.09) * dt;
-    sheet(55, 9, 60, 120, 30, 75, 210, 0.4);
-    g.carveHiss -= dt;
-    if (g.carveHiss <= 0) { g.carveHiss = 0.18; noise(g, 0.14, 0.05, 1600, 700); }
-  }
+  // on its edge it throws a sheet off the outside of the turn
+  const edge = edgeAt(steer), load = edge * clamp(r.spd / CRUISE, 0.45, 1);
+  if (!edge) { g.sprayCarry = 0; return; }
+  g.sprayCarry += dt * load * (26 + 74 * edge);
+  const drops = Math.floor(g.sprayCarry);
+  g.sprayCarry -= drops;
+  railSpray(g, steer > 0 ? -1 : 1, load, drops);
+  g.carveHiss -= dt;
+  if (edge > 0.55 && g.carveHiss <= 0) { g.carveHiss = 0.18; noise(g, 0.14, 0.025 + load * 0.04, 1600, 700); }
 }
 
 /** Wake points are dropped by time, not per frame, so the wake is as long at 120 Hz as at 60. */
@@ -256,7 +285,7 @@ export function stepWake(g: Game, dt: number, riding: boolean): void {
   if (riding) {
     if (g.wakeT <= 0) {
       g.wakeT = Math.max(0, g.wakeT + WAKE_GAP);
-      wake.push({ wx: r.wx, wy: r.wy, rx: Math.cos(r.h), ry: Math.sin(r.h), a: 1 });
+      wake.push({ wx: r.wx, wy: r.wy, rx: Math.cos(r.h), ry: Math.sin(r.h), a: 1, turn: r.bank * edgeAt(r.bank) });
       if (wake.length > WAKE_MAX) wake.shift();
     }
   } else if (wake.length && g.wakeT <= 0) { g.wakeT = 1 / 8; wake.shift(); }
