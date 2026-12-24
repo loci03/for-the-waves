@@ -1,30 +1,25 @@
-import { CY, FW, INK, type Pal } from '../core/palette';
+import { CY, FW, INK } from '../core/palette';
 import { TAU, clamp } from '../core/math';
 import type { Painter } from '../gfx/painter';
 import type { Game, Plume, Pop, Shockwave } from '../sim/types';
 import { text, textW } from '../ui/text';
+import { rung } from './foam';
 import type { View } from './view';
 
 /* ---------- flat on the water ---------- */
 
-export function underFx(p: Painter, v: View, g: Game, pal: Pal): void {
-  drawWake(p, v, g, pal.night > 0.5);
+export function underFx(p: Painter, v: View, g: Game): void {
+  drawWake(p, v, g);
   for (const s of g.fx.shocks) drawShock(p, v, s);
 }
 
-/** Two dashed lines that curve with your own line and widen as they fade. At night they glow. */
-function drawWake(p: Painter, v: View, g: Game, night: boolean): void {
-  const wake = g.fx.wake, col = night ? CY : FW, bright = night ? 0.7 : 0.55;
-  const splay = 0.75 + Math.min(0.5, g.rider.spd / 500);
-  for (let i = 0; i < wake.length; i++) {
-    const w = wake[i]!;
-    if (w.a <= 0) continue;
-    const out = (3 + (1 - w.a) * 14) * splay;
-    const x = v.sx(w.wx, w.wy), y = v.sy(w.wx, w.wy);
-    const ox = (w.rx * v.cos + w.ry * v.sin) * out, oy = (w.ry * v.cos - w.rx * v.sin) * out;
-    p.rect(Math.round(x - ox), Math.round(y - oy), 2, 1, col, w.a * bright);
-    p.rect(Math.round(x + ox), Math.round(y + oy), 2, 1, col, w.a * bright);
-    if (i % 3 === 0) p.rect(Math.round(x - ox * 0.5), Math.round(y - oy * 0.5), 1, 1, CY, w.a * bright);
+/** It curves with your own line and opens as it fades: the faster you go, the wider. */
+function drawWake(p: Painter, v: View, g: Game): void {
+  const wake = g.fx.wake, splay = 0.75 + Math.min(0.5, g.rider.spd / 500), n = wake.length;
+  for (let i = 0; i < n; i++) {
+    const w = wake[i]!, age = 1 - w.a;
+    // the game forgets the far end of it all at once
+    if (w.a > 0) rung(p, v, w.wx, w.wy, w.rx, w.ry, (4 + age * 26) * splay, Math.min(1.12 - age * 1.7, (i + 1) / 14, 1));
   }
 }
 

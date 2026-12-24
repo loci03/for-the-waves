@@ -1,6 +1,7 @@
 import { AG, FW } from '../../core/palette';
 import { clamp, lerp } from '../../core/math';
-import { sprDolphinBig, sprHeli, sprJaw, sprJawShut, sprMilitary, sprPolice, sprRaider } from '../../art';
+import { sprJaw, sprJawShut } from '../../art';
+import { STILLS } from '../../art/stills';
 import type { Painter } from '../../gfx/painter';
 import type { Px } from '../../gfx/px';
 import type { Feast, FeastKind, Game, Sacrifice } from '../../sim/types';
@@ -21,7 +22,9 @@ export function debris(p: Painter, v: View, g: Game): void {
   p.alpha = 1;
 }
 
-const HELD: Record<FeastKind, Px> = { police: sprPolice, military: sprMilitary, heli: sprHeli, raider: sprRaider };
+const HELD: Record<FeastKind, () => Px> = { police: STILLS.patrol, military: STILLS.gunboat, heli: STILLS.chopper, raider: STILLS.raider };
+/** How long it is in there, in pixels before the scene's own scale. */
+const HELD_LONG = 30;
 export function drawFeast(p: Painter, v: View, g: Game, F: Feast): void {
   const q = clamp(F.t / F.dur, 0, 1), y = Math.round(v.sy(F.wx, F.wy));
   rear(p, v, y);
@@ -33,7 +36,8 @@ export function drawFeast(p: Painter, v: View, g: Game, F: Feast): void {
   p.push();
   p.translate(F.chomp ? 22 : 24, -7);
   p.rotate(1.45 + Math.sin(q * 40) * 0.12);
-  p.img(HELD[F.kind], -5, -14, 11, 26, clamp(1 - (q - 0.66) / 0.28, 0, 1));
+  const held = HELD[F.kind](), wide = (held.w * HELD_LONG) / held.h;
+  p.img(held, -wide / 2, -HELD_LONG / 2, wide, HELD_LONG, clamp(1 - (q - 0.66) / 0.28, 0, 1));
   p.pop();
   beast(p, leaping(g), -38, -25);
   if (F.chomp) {
@@ -68,7 +72,8 @@ export function drawSacrifice(p: Painter, v: View, _g: Game, A: Sacrifice): void
   p.translate(Math.round(v.sx(dx, dy)), Math.round(v.sy(dx, dy) - up));
   p.rotate(before ? -0.9 + s * 0.5 : -0.4 - s * 7);
   p.scale(1.35, 1.35);
-  p.lit(sprDolphinBig, -23, -15);
+  const friend = STILLS.dolphin();
+  p.img(friend, -friend.w / 2, -friend.h / 2);
   if (q > MEET && q < MEET + HELD_FOR) {
     for (let i = 0; i < 6; i++) p.rect(i * 3 - 2, (i % 2) * 2 - 9, 2, 3, '#ffffff');
     p.rect(-3, -4, 20, 3, GUM);

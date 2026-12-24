@@ -1,14 +1,12 @@
 import { Px } from '../gfx/px';
-import { P_SKI, SKI_ROWS } from './ski';
 import { bareheaded, paintBox } from './ski3d';
 
-/* ---------- other people on skis: the player's rows in their own colours ---------- */
+/* ---------- other people on skis: the player's ski in their own colours ---------- */
 
 type Colours = Readonly<Record<string, string>>;
 const NPC_BASE: Colours = {
   H: '#39404f', P: '#242936', u: '#10131a', B: '#1a2030', N: '#141824', S: '#c9986a', G: '#2c3240',
 };
-const onSki = (own: Colours): Px => Px.rows(SKI_ROWS, { ...P_SKI, ...own });
 
 /** The rivals: VIPER, ACID, SOL and GHOST. Dark hulls; helmet, visor, shirt and skin tell them apart. */
 const NPC_COLOURS: readonly Colours[] = [
@@ -39,8 +37,7 @@ const RAIDER_COLOURS: Colours = {
   P: '#1f8a42', u: '#0d3f1f', C: '#39ff8a', M: '#39ff8a', m: '#0a6a3a',
   R: '#12171c', r: '#39ff8a', B: '#171d22', N: '#10151a', S: '#c9986a', G: '#2c3240',
 };
-/** Flat pictures of them, for the results and the shark's meals; and their paint boxes for the ski made of cubes. */
-export const NPC_SKINS = NPC_COLOURS.map(onSki), sprPink = onSki(PINK_COLOURS), sprRaider = onSki(RAIDER_COLOURS);
+/** Their paint boxes, for the ski made of cubes and whoever is on it. */
 export const NPC_BOX = NPC_COLOURS.map(paintBox), PINK_BOX = paintBox(PINK_COLOURS), RAIDER_BOX = paintBox(RAIDER_COLOURS);
 /** The colours of the rivals' helmets, and the rivals without them. */
 export const LIDS = NPC_COLOURS.map((c) => c.R!);
@@ -58,99 +55,6 @@ const HEART = [
 export const HEART_F = [Px.rows(HEART, { M: '#ff4fa3' }), Px.rows(HEART, { M: '#ff9ed2' })];
 
 /* ---------- the law ---------- */
-
-/** Harbour patrol: white hull, blue bands, light bar on the cabin. */
-export const sprPolice = Px.rows([
-  '......d......',
-  '.....dWd.....',
-  '....dWWWd....',
-  '...dWWWWWd...',
-  '...dWWWWWd...',
-  '..dWWWWWWWd..',
-  '..dWBBBBBWd..',
-  '..dWWWWWWWd..',
-  '..dWKKKKKWd..',
-  '..dWKCCCKWd..',
-  '..dWKKKKKWd..',
-  '..dWWWWWWWd..',
-  '..dWBBBBBWd..',
-  '..dWWWWWWWd..',
-  '..dWWGGGWWd..',
-  '..dWWGGGWWd..',
-  '..dWWWWWWWd..',
-  '..dWBBBBBWd..',
-  '..dWWWWWWWd..',
-  '..dWWWWWWWd..',
-  '..dKKKKKKKd..',
-  '...dKKKKKd...',
-  '...dKKKKKd...',
-  '....ddddd....',
-  '.....www.....',
-  '......w......',
-  '.............',
-  '.............',
-  '.............',
-  '.............',
-], { W: '#eef3f8', K: '#141a22', B: '#1c46b8', C: '#39b6ff', G: '#3c4657', d: '#0a0e14', w: '#b3c3d2' });
-
-/** Military gunboat: olive hull, armour plate, deck gun. */
-export const sprMilitary = Px.rows([
-  '......d......',
-  '.....dGd.....',
-  '....dGGGd....',
-  '...dGGGGGd...',
-  '...dGDDDGd...',
-  '..dGGDDDGGd..',
-  '..dGSSSSSGd..',
-  '..dGGGGGGGd..',
-  '..dGKKKKKGd..',
-  '..dGKWWWKGd..',
-  '..dGKKKKKGd..',
-  '..dGGGGGGGd..',
-  '..dGSSSSSGd..',
-  '..dGGDDDGGd..',
-  '..dGGDDDGGd..',
-  '..dGGGGGGGd..',
-  '..dGSSSSSGd..',
-  '..dGGGGGGGd..',
-  '..dGGKKKGGd..',
-  '..dGGKKKGGd..',
-  '..dKKKKKKKd..',
-  '...dKKKKKd...',
-  '...dKKKKKd...',
-  '....ddddd....',
-  '.....www.....',
-  '......w......',
-  '.............',
-  '.............',
-  '.............',
-  '.............',
-], { G: '#4a5638', K: '#161b14', D: '#68764f', W: '#c8d0b8', d: '#0a0e08', S: '#2a3220', w: '#b3c3d2' });
-
-/** Attack helicopter without its rotor, which the scene spins. */
-export const sprHeli = Px.rows([
-  '........d........',
-  '.......dGd.......',
-  '......dGCGd......',
-  '.....dGCCCGd.....',
-  '.....dGCCCGd.....',
-  '....dGGGGGGGd....',
-  '...dGGGGGGGGGd...',
-  '..dGGDDDDDGGGd...',
-  '..dGGDDDDDGGGd...',
-  '..dGGGGGGGGGGd...',
-  '...dGGGGGGGGd....',
-  '....dGGGGGGd.....',
-  '.....dGGGGd......',
-  '.....dGGGGd......',
-  '......dGGd.......',
-  '......dGGd.......',
-  '......dGGd.......',
-  '.....dGGGGd......',
-  '....dGdddGd......',
-  '....dd...dd......',
-  '.................',
-], { G: '#4a5638', D: '#68764f', C: '#1c3a4a', d: '#0a0e08' });
 
 /** A coil of barbed wire laid across the water. */
 export const sprWire = Px.rows([

@@ -8,6 +8,8 @@ const INKS = ['K', 'C', 'M', 'm', 'W', 'H', 'P', 'u', 'R', 'r', 'V', 'B', 'b', '
 type Ink = (typeof INKS)[number];
 const EXTRA = { g: '#5a637a' };
 const ink = (k: Ink): number => INKS.indexOf(k);
+/** The number of each colour, for cubes painted from the same boxes. */
+export const INK_OF = Object.fromEntries(INKS.map((k, i) => [k, i])) as Record<Ink, number>;
 /** A paint box: the standard colours, with somebody's own in their place. */
 export const paintBox = (own: Readonly<Record<string, string>>): Uint32Array =>
   Uint32Array.from(INKS, (k) => parseColor(own[k] ?? ({ ...P_SKI, ...EXTRA } as Record<string, string>)[k]!));
@@ -132,7 +134,7 @@ const ARM = 5.2, LEG = 6.6;
 const rider = new Cubes();
 
 /** The joint between two bones of length `bone` that run from a to b, bent towards `way`. */
-function bend(a: V3, b: V3, bone: number, way: V3): V3 {
+export function bend(a: V3, b: V3, bone: number, way: V3): V3 {
   const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], len = Math.hypot(dx, dy, dz) || 1;
   // only the part of `way` that is square to the limb counts
   const along = (way[0] * dx + way[1] * dy + way[2] * dz) / (len * len);

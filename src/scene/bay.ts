@@ -1,15 +1,16 @@
 import { FW, INK, OR, YL } from '../core/palette';
 import { TAU, clamp, hypot2, lerp } from '../core/math';
 import {
-  FLAG_F, GULL_F, KLP_F, SKIER_ROWS, sprBoatBig, sprBuoy, sprCP, sprKicker, sprLH, sprLog, sprMega, sprPalm, sprPlaneA, sprPlaneB,
-  sprSailBig, sprSkiBoat, sprWreck,
+  FLAG_F, KLP_F, sprBuoy, sprCP, sprKicker, sprLH, sprLog, sprMega, sprPalm, sprPlaneA, sprPlaneB, sprWreck,
 } from '../art';
 import type { Painter } from '../gfx/painter';
-import type { Px } from '../gfx/px';
 import { coastR } from '../sim/land';
-import type { Boat, Buoy, Checkpoint, Game, Isle, Log, Palm, Plane, Ramp, Sail, SkiBoat, WakeSeg, Wreck } from '../sim/types';
+import type { Boat, Buoy, Checkpoint, Game, Heading, Isle, Log, Palm, Plane, Ramp, Sail, SkiBoat, Wreck } from '../sim/types';
 import { text } from '../ui/text';
 import { TREES, TREE_TALL } from './life/shore';
+import { GULLS } from './life/flocks';
+import { handle, shootSail, shootSkier, shootSpeedboat, shootTowboat, towPoint } from './fleet';
+import { grain, lap, rung, wakeBehind } from './foam';
 import { drawRail, drawRailShadow, railReach } from './rails';
 import type { View } from './view';
 
@@ -30,21 +31,26 @@ export function underBay(p: Painter, v: View, g: Game): void {
     if (v.sees(e.wx, e.wy, 12)) p.img(KLP_F[e.v]!, at(v.sx(e.wx, e.wy)) - 9, at(v.sy(e.wx, e.wy)) - 5 + bob(g.t * 1.5 + e.wy, 1));
   }
   for (const e of bay.planes) if (v.sees(e.wx, e.wy, 60)) slick(p, v, g, e);
-  for (const e of bay.boats) wake(p, v, e.segs, 2.6, 10, 0.6);
-  for (const e of bay.skiboats) wake(p, v, e.segs, 2.4, 9, 0.55);
+  for (const e of bay.boats) wake(p, v, e, 2.6);
+  for (const e of bay.skiboats) {
+    wake(p, v, e, 2.4);
+    if (v.sees(e.skx, e.sky)) wakeBehind(p, v, g, skierOf(e), 3, 1.5, 9, e.down <= 0 && e.air < 1);
+  }
+  for (const e of bay.sails) if (v.sees(e.wx, e.wy, 70)) wakeBehind(p, v, g, e, 34, 4, 5);
   for (const rail of bay.rails) if (v.sees(rail.wx, rail.wy, railReach(rail))) drawRailShadow(p, v, g, rail);
 }
 const at = Math.round;
 const bob = (phase: number, high: number): number => Math.round(Math.sin(phase) * high);
 
-/** Two lines of foam that spread and fade behind a hull. */
-function wake(p: Painter, v: View, segs: readonly WakeSeg[], life: number, widen: number, alpha: number): void {
-  for (const s of segs) {
-    const out = 3 + s.t * widen, a = clamp(1 - s.t / life, 0, 1) * alpha;
-    const x = v.sx(s.wx, s.wy), y = v.sy(s.wx, s.wy);
-    const ox = (s.rx * v.cos + s.ry * v.sin) * out, oy = (s.ry * v.cos - s.rx * v.sin) * out;
-    p.rect(at(x - ox), at(y - oy), 2, 1, FW, a);
-    p.rect(at(x + ox), at(y + oy), 2, 1, FW, a);
+/** It spreads and fades behind a hull; `life` is how many seconds the game remembers it. */
+function wake(p: Painter, v: View, e: Boat | SkiBoat, life: number): void {
+  const segs = e.segs;
+  for (let i = segs.length - 1; i >= 0; i--) {
+    const s = segs[i]!, next = segs[i + 1], n = next ? Math.max(1, Math.min(6, Math.round(Math.hypot(next.wx - s.wx, next.wy - s.wy) / 5))) : 1;
+    for (let j = 0; j < n; j++) {
+      const q = next ? j / n : 0, t = next ? lerp(s.t, next.t, q) : s.t;
+      rung(p, v, next ? lerp(s.wx, next.wx, q) : s.wx, next ? lerp(s.wy, next.wy, q) : s.wy, s.rx, s.ry, 9 + t * 9, clamp(1 - t / life, 0, 1));
+    }
   }
 }
 /** Dark, disturbed water around a half-sunk airliner. */
@@ -180,11 +186,13 @@ function drawFlag(p: Painter, v: View, g: Game, e: Checkpoint, x: number, y: num
 
 /* ---------- things that float ---------- */
 
-function drawBuoy(p: Painter, _v: View, g: Game, _e: Buoy, x: number, y: number): void {
+function drawBuoy(p: Painter, v: View, g: Game, _e: Buoy, x: number, y: number): void {
+  lap(p, v, g, x, y, 5);
   p.lit(sprBuoy, x - 5, y - 10);
   if (Math.floor(g.t * 2) % 2 === 0) p.rect(x - 1, y - 11, 2, 2, YL);
 }
-function drawLog(p: Painter, _v: View, g: Game, e: Log, x: number, y: number): void {
+function drawLog(p: Painter, v: View, g: Game, e: Log, x: number, y: number): void {
+  lap(p, v, g, x, y + 4, 13);
   p.lit(sprLog, x - 13, y - 4 + bob(g.t * 2 + e.wx, 1));
 }
 
@@ -199,7 +207,9 @@ function drawWreck(p: Painter, v: View, g: Game, e: Wreck, x: number, y: number)
   p.pop();
   for (let i = 0; i < 3; i++) {
     const a = g.t * 0.5 + i * 2.1;
-    p.img(GULL_F[Math.floor(g.t * 5 + i) % 2]!, at(x + Math.cos(a) * 30) - 4, at(y + Math.sin(a) * 18 - 26));
+    // round and round, always nose first
+    const gull = GULLS.page(g.t * 1.1 + i * 0.37, a + Math.PI);
+    p.img(gull, at(x + Math.cos(a) * 30) - (gull.w >> 1), at(y + Math.sin(a) * 18 - 26) - (gull.h >> 1));
   }
 }
 function drawPlane(p: Painter, v: View, g: Game, e: Plane, x: number, y: number): void {
@@ -229,49 +239,51 @@ function wingArrows(p: Painter, g: Game, side: 1 | -1): void {
 
 /* ---------- boats ---------- */
 
-function hull(p: Painter, s: Px, x: number, y: number, turn: number, scale: number): void {
-  p.push();
-  p.translate(x, y);
-  p.rotate(turn);
-  p.scale(scale, scale);
-  p.lit(s, -s.w / 2, -s.h / 2);
-  p.pop();
-}
 function drawSail(p: Painter, v: View, g: Game, e: Sail, x: number, y: number): void {
-  hull(p, sprSailBig, x, y + bob(g.t * 1.6 + e.wx, 1.5), e.h - v.head, 1.5);
+  p.live(shootSail(g, e, v.head), x, y + bob(g.t * 1.6 + e.wx, 1.5));
 }
 function drawBoat(p: Painter, v: View, g: Game, e: Boat, x: number, y: number): void {
-  hull(p, sprBoatBig, x, y + bob(g.t * 2 + e.wx, 1), e.h - v.head, 1.5);
+  p.live(shootSpeedboat(g, e, v.head), x, y + bob(g.t * 2 + e.wx, 1));
 }
 function drawTowBoat(p: Painter, v: View, g: Game, e: SkiBoat, x: number, y: number): void {
-  if (e.down <= 0) towRope(p, x, y, v.sx(e.skx, e.sky), v.sy(e.skx, e.sky) - e.air);
-  hull(p, sprSkiBoat, x, y + bob(g.t * 2 + e.wx, 1), e.h - v.head, 1.5);
+  y += bob(g.t * 2 + e.wx, 1);
+  p.live(shootTowboat(g, e, v.head), x, y);
+  if (e.down > 0) return;
+  const [px, py] = towPoint(g, e, v.head), [hx, hy] = handle(e, v.head);
+  towRope(p, x + px, y + py, v.sx(e.skx, e.sky) + hx, v.sy(e.skx, e.sky) - e.air + hy);
 }
-/** A dotted line that sags a little. */
+/** Taut while he pulls to one side, with drops falling off it. */
 function towRope(p: Painter, x0: number, y0: number, x1: number, y1: number): void {
-  for (let i = 1; i < 12; i++) {
-    const k = i / 12;
-    p.rect(at(lerp(x0, x1, k)), at(lerp(y0, y1, k) + Math.sin(k * Math.PI) * 2.5), 1, 1, '#e6d9a8');
+  const n = Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 1.5);
+  for (let i = 0; i <= n; i++) {
+    const k = i / n;
+    p.rect(at(lerp(x0, x1, k)), at(lerp(y0, y1, k) + Math.sin(k * Math.PI) * 3), 1, 1, i % 5 ? '#ffe9a8' : '#b98a2c');
   }
 }
 
+/** Where he is and which way he is going, for the wake he leaves. */
+const skiers = new WeakMap<SkiBoat, Heading>();
+function skierOf(e: SkiBoat): Heading {
+  let s = skiers.get(e);
+  if (!s) skiers.set(e, (s = { wx: 0, wy: 0, h: 0 }));
+  s.wx = e.skx; s.wy = e.sky; s.h = e.h;
+  return s;
+}
 function drawSkier(p: Painter, v: View, g: Game, e: SkiBoat, x: number, y: number): void {
   if (e.down > 0) {
     // dumped: head and shoulders in the water until the boat comes back
-    p.part(SKIER_ROWS[0]!, 0, 0, 9, 4, x - 7, y - 3 + bob(g.t * 4, 1), 13.5, 6);
-    p.rect(x - 7, y + 3, 15, 1, FW, 0.85);
-    p.rect(x - 4, y + 5, 9, 1, FW, 0.4);
+    p.live(shootSkier(g, e, v.head), x, y + bob(g.t * 4, 1));
+    lap(p, v, g, x, y, 7);
     return;
   }
-  if (e.air > 1) p.rect(x - 3, y + 3, 7, 2, '#03101e', 0.35);
-  for (let i = 1; i < 5; i++) {
-    const wx = e.skx - Math.sin(e.h) * i * 4, wy = e.sky + Math.cos(e.h) * i * 4;
-    p.rect(at(v.sx(wx, wy)), at(v.sy(wx, wy)), 2, 1, FW, 0.5 - i * 0.09);
+  if (e.air > 1) p.rect(x - 4, y + 2, 9, 2, '#03101e', 0.35);
+  else {
+    // the wall of spray he throws up on the side he leans to
+    const side = e.lean > 0 ? -1 : 1, high = Math.abs(e.lean) * 9;
+    for (let i = 0; i < 9; i++) {
+      const r = grain(Math.floor(g.t * 14) + i, e.rope), up = r * high * (1 - i / 11);
+      p.rect(at(x + side * (3 + i * 1.3)), at(y + i * 0.7 - up), r > 0.6 ? 2 : 1, 1, v.water.foam, 0.9 - i * 0.07);
+    }
   }
-  p.push();
-  p.translate(x, y - at(e.air));
-  p.rotate(e.h - v.head);
-  p.scale(1.5, 1.5);
-  p.img(SKIER_ROWS[e.lean > 0.3 ? 2 : e.lean < -0.3 ? 1 : 0]!, -5, -6);
-  p.pop();
+  p.live(shootSkier(g, e, v.head), x, y - at(e.air));
 }

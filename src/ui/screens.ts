@@ -1,7 +1,8 @@
 import { AG, CY, FW, INK, MG, OR, YL } from '../core/palette';
 import { clamp, easeOutBack, fmt, mmss } from '../core/math';
 import { MAX_LEVEL } from '../core/levels';
-import { sprJaw, sprRaider } from '../art';
+import { sprJaw } from '../art';
+import { STILLS } from '../art/stills';
 import type { Painter } from '../gfx/painter';
 import { RESUME_BEAT } from '../sim/game';
 import { ROWS_AT, ROW_STEP, curLevel } from '../sim/progress';
@@ -188,8 +189,8 @@ function epitaph(k: Kit, cx: number, y: number): number {
   // the big word swings a little too low before it settles
   const why = eaten ? 'THE OCEAN ALWAYS WINS' : 'THE RAIDER GOT YOU';
   if (t > 0.5) text(p, why, cx, y + 34 * u, { sc: u, col: '#7ab8d8', align: 'c' });
-  const spr = eaten ? sprJaw : sprRaider, w = spr.w * s, h = spr.h * s, room = sprJaw.h * s;
-  p.lit(spr, Math.round(cx - w / 2), Math.round(y + 46 * u + (room - h) / 2 + (1 - show) * 12), w, h, show);
+  const spr = eaten ? sprJaw : STILLS.raider(), w = spr.w * s, h = spr.h * s, room = sprJaw.h * s;
+  p[eaten ? 'lit' : 'img'](spr, Math.round(cx - w / 2), Math.round(y + 46 * u + (room - h) / 2 + (1 - show) * 12), w, h, show);
   return 46 * u + room;
 }
 /** The rows run from edge to edge of `a`, closer together if it is low, then the best score. */

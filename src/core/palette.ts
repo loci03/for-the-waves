@@ -18,6 +18,9 @@ export const PHASES: readonly Phase[] = [
 ];
 export const SKY_BANDS = 7, WATER_BANDS = 8;
 
+/** Sunlight through the top of a wave. */
+const SURF = '#1f9fd0';
+
 export interface Tint { col: string | null; amt: number }
 /** Everything the sky and water need for one moment of the day in one zone. */
 export interface Pal {
@@ -25,6 +28,8 @@ export interface Pal {
   night: number;
   sky: string[]; water: string[];
   horHi: string; seam1: string; seam2: string; cloud: string;
+  /** The lit side of a wave, the dark under it, and the sky lying on the water far out. */
+  lit: string; trough: string; sheen: string;
 }
 
 /** Full day cycle: sunset to night and slowly back over ten minutes, washed with the zone's tint. */
@@ -52,5 +57,8 @@ export function buildPal(rt: number, from: Tint, to: Tint, tp: number): Pal {
   o.seam1 = hexLerp(o.hor, o.wF, 0.5);
   o.seam2 = hexLerp(o.gl, o.wF, 0.3);
   o.cloud = hexLerp(o.hor, FW, 0.25);
+  o.lit = hexLerp(o.wF, tCol && tAmt > 0 ? hexLerp(SURF, tCol, tAmt) : SURF, lerp(0.62, 0.4, o.night));
+  o.trough = hexLerp(o.wN, INK, 0.55);
+  o.sheen = hexLerp(o.hor, o.skyM, 0.75);
   return o;
 }

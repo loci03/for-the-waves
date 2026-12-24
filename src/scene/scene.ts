@@ -1,4 +1,5 @@
-import { buildPal, type Pal } from '../core/palette';
+import { CY, FW, buildPal, type Pal } from '../core/palette';
+import { hexLerp } from '../core/color';
 import { clamp } from '../core/math';
 import { WORLD_R } from '../sim/bay';
 import type { Painter } from '../gfx/painter';
@@ -15,7 +16,7 @@ import { overLoot, queueLoot, underLoot } from './loot';
 import { overRivals, queueRivals, underRivals } from './rivals';
 import { overShark, queueShark, underShark } from './shark';
 import { drawRider, underRider } from './rider';
-import { nextFrame } from './ski';
+import { nextFrame } from './album';
 import { overFx, underFx } from './fx';
 import { overWeather } from './weather';
 
@@ -43,6 +44,7 @@ export class Scene {
     nextFrame();
     this.pal = buildPal(title ? titleHour(g.t) : g.run.t, g.fx.tintFrom, g.fx.tintTo, g.fx.tintP);
     const pal = this.pal, orb = title ? { x: title.cx, glow: 1 } : orbs(v, pal), mood = { calm: this.calm, leaving: this.leaving };
+    v.water = { lit: pal.lit, trough: pal.trough, foam: hexLerp(FW, CY, pal.night * 0.6) };
 
     queueBay(v, g); queueLife(v, g); queueLoot(v, g); queueRivals(v, g); queueShark(v, g);
     if (title) queueTitle(v, g);
@@ -54,7 +56,7 @@ export class Scene {
       drawSky(p, v, g, pal, title ? () => drawTitleSky(p, v, g, pal, title, this.calm) : undefined);
       p.clip(0, v.hor - 2, v.w, v.h - v.hor + 2);
       if (title) underTitle(p, v, g, pal, title, mood);
-      underFx(p, v, g, pal);
+      underFx(p, v, g);
       underBay(p, v, g); underLife(p, v, g); underLoot(p, v, g); underRivals(p, v, g); underShark(p, v, g);
       underRider(p, v, g);
       v.drawQueue(p, g);

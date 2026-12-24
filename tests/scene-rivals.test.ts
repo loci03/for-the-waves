@@ -22,7 +22,9 @@ class Notes {
   scale(): void {}
   rect(): void {}
   img(): void {}
-  lit(): void { this.hulls.push({ x: this.x, y: this.y }); }
+  lit(): void {}
+  part(): void {}
+  live(_: unknown, x: number, y: number): void { this.hulls.push({ x: this.x + x, y: this.y + y }); }
   sil(s: { w: number; h: number }, x: number, y: number): void { this.letters.push({ x, y, w: s.w, h: s.h }); }
 }
 const SCREENS = [{ w: 285, h: 620, hor: 105 }, { w: 639, h: 295, hor: 46 }, { w: 236, h: 380, hor: 60 }];
