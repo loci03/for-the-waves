@@ -12,7 +12,7 @@ import type { Banner, Game } from '../src/sim/types';
 import { HOW_TO } from '../src/ui/hints';
 import { smallPrint } from '../src/ui/kit';
 import { layout, type Fold, type Layout, type Rect } from '../src/ui/layout';
-import { stage } from '../src/ui/stage';
+import { SUN_UP, stage } from '../src/ui/stage';
 import { fit, textW, wrap } from '../src/ui/text';
 import { Ui, type Action } from '../src/ui/ui';
 import { DEVICES } from '../tools/devices.mjs';
@@ -216,6 +216,8 @@ describe('the interface', () => {
       const { letters } = show(L, GAMES.title);
       expect(letters.filter((a) => meet(a, logo)).map((a) => `${a.ch} at ${say(a)}`), name).toEqual([]);
       const says = words(letters);
+      const best = letters.slice(says.indexOf('BEST128,450'), says.indexOf('BEST128,450') + 11);
+      if (!L.deck) expect(Math.max(...best.map((a) => a.y + a.h)) - ride.y, `${name}: the best score over the sun`).toBeLessThan(st.hor - st.sunR * SUN_UP);
       for (const w of ['TAPTORIDE', 'BEST128,450', 'SOUNDON']) expect(says, name).toContain(w);
       expect(st.skiY, name).toBeGreaterThan(st.logoY + h);
       expect(st.skiY, name).toBeLessThan(st.foot);

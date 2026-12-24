@@ -14,12 +14,16 @@ export interface Stage {
   skiX: number; skiY: number;
   /** Row where the instructions begin, from the ride's corner. */
   foot: number;
+  /** Size of the words under the logo. */
+  sub: number;
 }
 /** Lines of instructions at a time. */
 export const ROWS = 2;
 /** The logo is this much as high as it is wide. */
 export const LOGO_RATIO = 0.41;
 const BIGGEST = 430;
+/** How far the sun sticks up over the horizon, in radiuses. */
+export const SUN_UP = 1.18;
 
 /** `u` is the size of the small print. */
 export function stage(L: Layout, u: number): Stage {
@@ -33,7 +37,7 @@ export function stage(L: Layout, u: number): Stage {
   const best = L.deck ? 4 : 15 * u;
   const hor = Math.round(Math.max(c.y + best + logoH * 0.93, c.y + H * (split ? 0.44 : 0.4)));
   return {
-    split, hor, cx, logoW, foot, logoY: Math.round(hor - logoH * 0.9), sunR: Math.round(clamp(logoW * 0.4, 40, hor - c.y - best)),
+    split, hor, cx, logoW, foot, sub: Math.max(u, Math.round(logoW / 150)), logoY: Math.round(hor - logoH * 0.9), sunR: Math.floor(clamp(logoW * 0.4, 40, (hor - 3 - c.y - best) / SUN_UP)),
     skiX: split ? Math.round(c.x + c.w * 0.75) : ride.px, skiY: Math.round(hor + (foot - hor) * (split ? 0.66 : 0.58)),
   };
 }

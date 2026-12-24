@@ -1,11 +1,12 @@
-import { CY, FW, INK, OR, YL, type Pal } from '../core/palette';
+import { CY, FW, INK, MG, OR, YL, type Pal } from '../core/palette';
 import { hexLerp } from '../core/color';
 import { TAU, clamp, easeOutBack, wrapPi } from '../core/math';
 import { cutLogo, sprIsle, sprLH, type Logo } from '../art';
 import type { Painter } from '../gfx/painter';
 import { FROM, TO } from '../sim/show';
 import type { Game, Show } from '../sim/types';
-import type { Stage } from '../ui/stage';
+import { SUN_UP, type Stage } from '../ui/stage';
+import { text } from '../ui/text';
 import { beast, bigFin, churn, circleOf, flying, front, leaping, rear, settle, shadow, trail } from './shark/common';
 import type { View } from './view';
 
@@ -37,7 +38,7 @@ const SUN = ['#fff7b0', '#ffe94d', '#ffd23a', '#ffb03a', '#ff8a3f', '#ff5f56', '
 /** Cut into slices that sink towards the sea and get thicker on the way. */
 function sun(p: Painter, v: View, t: number, pal: Pal, st: Stage): void {
   const r = st.sunR, x = st.cx, foot = st.hor - 3, low = clamp((titleHour(t) - 40) / 90, 0, 1) * 0.35;
-  const mid = foot - Math.round(r * 0.18);
+  const mid = foot - Math.round(r * (SUN_UP - 1));
   for (const [k, a] of [[1.34, 0.1], [1.16, 0.14]] as const) {
     const R = Math.round(r * k);
     for (let dy = -R; mid + dy < foot; dy++) {
@@ -47,7 +48,7 @@ function sun(p: Painter, v: View, t: number, pal: Pal, st: Stage): void {
   }
   const step = Math.max(7, Math.round(r * 0.15)), slide = (t * 3) % step;
   for (let dy = -r; mid + dy < foot; dy++) {
-    const y = mid + dy, half = Math.floor(Math.sqrt(r * r - dy * dy) || 0), k = (dy + r) / (r * 1.18);
+    const y = mid + dy, half = Math.floor(Math.sqrt(r * r - dy * dy) || 0), k = (dy + r) / (r * SUN_UP);
     if (y < 0 || !half) continue;
     if (k > 0.42 && (((dy + r - slide) % step) + step) % step < step * 0.72 * ((k - 0.42) / 0.58)) continue;
     p.rect(x - half, y, half * 2, 1, hexLerp(SUN[Math.min(SUN.length - 1, Math.floor(k * SUN.length))]!, pal.skyM, low));
@@ -96,6 +97,8 @@ export function drawLogo(p: Painter, g: Game, st: Stage, m: Mood): void {
     }
   }
   glint(p, L, x0, y0, t, high, m);
+  const up = clamp((t - 0.95) / 0.2, 0, 1) * (1 - clamp(m.leaving * 5, 0, 1));
+  if (up) text(p, 'OPEN WATER', st.cx, y0 + L.h + 3, { sc: st.sub, align: 'c', out: MG, wave: m.calm ? 0 : 1, t: t * 0.6, alpha: up });
 }
 /** A light that runs over it now and then. */
 function glint(p: Painter, L: Logo, x0: number, y0: number, t: number, high: number, m: Mood): void {
