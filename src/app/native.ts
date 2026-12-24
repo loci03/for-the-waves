@@ -39,10 +39,18 @@ const send = (name: string, m: unknown): boolean => {
   return true;
 };
 
-export function vibrate(ms: number | number[]): void {
-  const strength = Array.isArray(ms) ? ms.reduce((a, b) => a + b, 0) / ms.length : ms;
-  if (send('haptic', strength)) return;
-  try { navigator.vibrate?.(ms); } catch { /* not allowed before the first touch */ }
+/** Safari on an iPhone cannot, and neither can most computers: the app can. */
+export const canVibrate = (): boolean => !!window.webkit?.messageHandlers?.haptic || typeof navigator.vibrate === 'function';
+/** How much of it is left at each setting: off, light and full. */
+const STRENGTH = [0, 0.42, 1] as const;
+export type Haptics = 0 | 1 | 2;
+/** One knock, as long as the longest of a pattern that goes on, off, on. */
+export function vibrate(ms: number | number[], level: Haptics): void {
+  const longest = Array.isArray(ms) ? Math.max(...ms.filter((_, i) => i % 2 === 0)) : ms;
+  if (!level || !(longest > 0)) return;
+  const knock = Math.max(1, Math.round(longest * STRENGTH[level]));
+  if (send('haptic', knock)) return;
+  try { navigator.vibrate?.(knock); } catch { /* not allowed before the first touch */ }
 }
 export const tellMode = (mode: string): void => { send('game', { type: 'mode', mode }); };
 

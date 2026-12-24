@@ -20,8 +20,8 @@ export function stage(k: Kit, under: Under): Stage {
     return { cx: Math.round(c.x + c.w / 2), y, w: c.w - 10, side: 0, x0: L.ride.x, x1: right(L.ride) };
   }
   const left = ski - LANE - c.x, room = right(c) - ski - LANE;
-  // on a low screen what you are carrying already fills the left
-  const side = room > left + 20 || (!L.deck && c.h < 230 * u) ? 1 : -1, span = side > 0 ? room : left;
+  // on a low screen what you are carrying already fills one side: the left, unless you boost with that hand
+  const low = !L.deck && c.h < 230 * u, side = low ? (k.opts.left ? -1 : 1) : room > left + 20 ? 1 : -1, span = side > 0 ? room : left;
   const w = Math.min(span - 12 * u, 270 * u);
   const y = Math.max(Math.round(hor + (L.ride.py - L.ride.hor) * 0.22), (side > 0 ? under.right : under.left) + 8 * u);
   const cx = side > 0 ? ski + LANE + span / 2 : ski - LANE - span / 2;

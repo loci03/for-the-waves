@@ -48,7 +48,7 @@ export function createGame(opts: GameOptions = {}): Game {
 
 function newRun(o: GameOptions): Run {
   return {
-    t: 0, score: 0, scoreShown: 0, scorePop: 0, rings: 0, ringsTotal: 0, quota: 50, ringPulse: 0, meterFull: false,
+    t: 0, score: 0, scoreShown: 0, scorePop: 0, rings: 0, ringsTotal: 0, quota: 50, ringPulse: 0, ringTap: 0, meterFull: false,
     ringStreak: 0, ringStreakT: 0, cycleT: 120, cycle: 1, fedBanks: 0, laps: 0, cpIdx: 0, cpNag: 26,
     combo: 0, streak: 0, trickyT: 0, bestTrick: 0, bestTrickName: '', tdChain: 0, tdChainT: 0,
     heat: 0, stars: 0, tickets: 0, emergCd: 0, deepWarnCd: 0,

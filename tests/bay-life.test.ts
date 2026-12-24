@@ -311,6 +311,7 @@ describe('grind rails', () => {
     expect(Math.hypot(r.wx - end.x, r.wy - end.y)).toBeLessThan(4);
     expect(g.run.score - before).toBeGreaterThan(250 + 650 * secs);
     expect(said(g, 'RAIL SLIDE +')).toBe(true);
+    expect(g.cues.some((c) => c.k === 'buzz' && c.ms === 20), 'and you feel the end of it').toBe(true);
     expect(r.vh).toBeGreaterThan(125);
     const out = bearing(rail, dir > 0 ? last - 1 : 0) + (dir > 0 ? 0 : Math.PI);
     expect(Math.abs(wrap(r.h - out)), 'and point the way you leave').toBeLessThan(0.45);

@@ -407,7 +407,8 @@ async function grinding(ph, check, left) {
     return rail.len`);
   if (!check('coming down on a rail grinds it', await ph.until('r.grind', 400), got)) return;
   await ph.flick(1, ...left, 60, 0);
-  check('a flick on a rail is no trick', await ph.look('!!r.grind && !T.tricks().length'));
+  check('a flick on a rail is a trick, and you stay on it', await ph.until(`r.grind && T.tricks().includes('spinR')`, 200),
+    await ph.look('[!!r.grind, T.tricks()]'));
   const score = await ph.look('g.run.score');
   await ph.tap(...left);
   check('a tap hops off the rail and keeps the points',
@@ -429,6 +430,14 @@ async function pausing(ph, check, left, free) {
   check('sound works in the pause',
     await ph.look('f.ui.opts.sound') === !sound && await ph.look(`g.mode === 'pause' && !g.pause.resume`));
   await ph.hit('sound');
+  for (const want of ['0', '1', '2']) {
+    await ph.hit('haptics'); await ph.look('T.frame()');
+    const now = await ph.look('[String(f.ui.opts.haptics), localStorage.ftw_duo_haptics, g.mode]');
+    check(`vibration goes to ${['off', 'light', 'full'][want]} in the pause and is kept`, show(now) === show([want, want, 'pause']), now);
+  }
+  await ph.hit('hand'); await ph.look('T.frame()');
+  check('the left hand is chosen in the pause and kept',
+    show(await ph.look('[f.ui.opts.left, localStorage.ftw_duo_hand, g.mode]')) === show([true, 'left', 'pause']));
   await ph.tap(...free);
   check('a tap counts down', await ph.until('g.pause.resume > 0', 200));
   await ph.tap(...free); await sleep(400);
@@ -437,6 +446,12 @@ async function pausing(ph, check, left, free) {
   const t0 = Date.now();
   check('and the ride goes on after three beats', await ph.until(`g.mode === 'play'`, 1600) && near(Date.now() - t0, 900, 180),
     Date.now() - t0);
+  const offMid = () => ph.look(`const b = f.ui.buttons.find((it) => it.act === 'boost'), a = f.view.deck ?? f.view.clear;
+    return b.x + b.w / 2 - a.x - a.w / 2`), lefty = await offMid();
+  await ph.look('r.boostCd = r.boostT = 0; return 1'); await ph.hit('boost');
+  check('turbo is under the left thumb now, and works there', lefty < 0 && await ph.until('r.boostT > 0', 300), lefty);
+  await ph.look(`f.ui.opts.left = false; localStorage.ftw_duo_hand = 'right'; r.boostT = r.boostCd = 0; return T.frame()`);
+  check('and back under the right one', await offMid() > 0);
   await ph.move(1, left[0] - 50, left[1]); await ph.look('T.frame()');
   check('a thumb left over from before the pause does not steer', await ph.look('g.in.steer') === 0);
   await ph.lift(1);
@@ -698,16 +713,17 @@ async function keeping(html) {
   const check = checker('keep'), browser = await playwright.chromium.launch({ args: GL_ARGS }), d = DEVICES.pro15;
   const open = async (before, more = {}) => { const ph = await Phone.open(browser, d, { html, before, ...more });
     await ph.look('T.blind()'); return ph; };
-  const settings = (ph) => ph.look('[g.run.hi, g.run.bestT, f.ui.opts.sound, f.ui.opts.guide, f.ui.opts.table]');
+  const settings = (ph) => ph.look(`[g.run.hi, g.run.bestT, f.ui.opts.sound, f.ui.opts.guide, f.ui.opts.table,
+    f.ui.opts.left, f.ui.opts.haptics]`);
   const die = async (ph, score, t) => { await ph.look(`g.run.score = ${score}; g.run.t = ${t}; await T.die(); return 1`); };
   try {
     /* what the classic left behind */
     let ph = await open(() => {
       if (!localStorage.ftw_hi) Object.entries({ ftw_hi: '12345', ftw_time: '99', ftw_mute: '1', ftw_guide: '1',
-        ftw_table: '1' }).forEach(([k, v]) => localStorage.setItem(k, v));
+        ftw_table: '1', ftw_duo_hand: 'left', ftw_duo_haptics: '1' }).forEach(([k, v]) => localStorage.setItem(k, v));
     });
     check('the classic game\'s records and settings are still there',
-      show(await settings(ph)) === show([12345, 99, false, true, true]), await settings(ph));
+      show(await settings(ph)) === show([12345, 99, false, true, true, true, 1]), await settings(ph));
     await ph.ride();
     await die(ph, 500, 20);
     check('a poorer run changes nothing',
@@ -736,7 +752,7 @@ async function keeping(html) {
     check('closing the page saves too', await ph.look('localStorage.ftw_hi') === '30000', await ph.look('localStorage.ftw_hi'));
     await ph.page.reload(); await ph.ready();
     check('everything is there after a reload',
-      show(await settings(ph)) === show([30000, Number(await ph.look('localStorage.ftw_time')), false, true, true]),
+      show(await settings(ph)) === show([30000, Number(await ph.look('localStorage.ftw_time')), false, true, true, true, 1]),
       await settings(ph));
     check('no errors', !ph.errors.length, ph.errors.slice(0, 3));
     await ph.close();
@@ -746,9 +762,9 @@ async function keeping(html) {
       ['{"a":1}', 'null', [0, 0]], ['1234.9', ' 42 ', [1234, 42]]]) {
       ph = await open(`localStorage.setItem('ftw_hi', ${JSON.stringify(hi)});
         localStorage.setItem('ftw_time', ${JSON.stringify(time)});
-        for (const k of ['mute', 'guide', 'table']) localStorage.setItem('ftw_' + k, 'maybe');`);
+        for (const k of ['mute', 'guide', 'table', 'duo_hand', 'duo_haptics']) localStorage.setItem('ftw_' + k, 'maybe');`);
       const got = await settings(ph);
-      check(`${show(hi)} as the best score is read as ${seen[0]}`, show(got) === show([...seen, true, false, false]), got);
+      check(`${show(hi)} as the best score is read as ${seen[0]}`, show(got) === show([...seen, true, false, false, false, 2]), got);
       await ph.ride(); await die(ph, 2000, 50);
       check('and can be beaten', await ph.look('localStorage.ftw_hi') === '2000' && await ph.look('g.run.newHi'),
         await ph.look('localStorage.ftw_hi'));

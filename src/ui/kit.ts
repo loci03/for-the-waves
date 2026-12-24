@@ -8,9 +8,15 @@ import type { Layout, Rect } from './layout';
 import { text } from './text';
 
 /** Settings the screens show and change. */
-export interface Options { sound: boolean; guide: boolean; table: boolean }
+export interface Options {
+  sound: boolean; guide: boolean; table: boolean;
+  /** The boost button is under the left thumb. */
+  left: boolean;
+  /** Off, light or full, or null where nothing can shake. */
+  haptics: 0 | 1 | 2 | null;
+}
 /** What a tap on something means. */
-export type Action = 'start' | 'pause' | 'resume' | 'quit' | 'boost' | 'sound' | 'guide' | 'table';
+export type Action = 'start' | 'pause' | 'resume' | 'quit' | 'boost' | 'sound' | 'guide' | 'table' | 'hand' | 'haptics';
 export interface Button extends Rect { act: Action }
 
 /** Everything a screen or gauge needs to draw itself this frame. */
@@ -90,10 +96,13 @@ export function choiceRow(k: Kit, list: readonly Choice[], cx: number, cy: numbe
   const h = 20 * k.u, gap = 6 * k.u, all = list.length * (w + gap) - gap;
   list.forEach((c, i) => choice(k, c, { x: Math.round(cx - all / 2) + i * (w + gap), y: Math.round(cy - h / 2), w, h }, within));
 }
-const onOff = (k: Kit, act: keyof Options): Choice => (
+const onOff = (k: Kit, act: 'sound' | 'guide' | 'table'): Choice => (
   { act, label: `${act.toUpperCase()} ${k.opts[act] ? 'ON' : 'OFF'}`, on: k.opts[act] });
 export const soundChoice = (k: Kit): Choice => onOff(k, 'sound');
 export const guideChoice = (k: Kit): Choice => onOff(k, 'guide');
+export const handChoice = (k: Kit): Choice => ({ act: 'hand', label: k.opts.left ? 'LEFT HAND' : 'RIGHT HAND', on: true });
+export const hapticsChoice = ({ opts: { haptics: h } }: Kit): Choice => (
+  { act: 'haptics', label: 'HAPTICS ' + (h === null ? 'N/A' : ['OFF', 'LIGHT', 'FULL'][h]!), on: !!h });
 /** Nothing to switch once the phone itself says that it is half folded. */
 export const tableChoice = (k: Kit): Choice[] => (k.L.canTable && (k.opts.table || !k.L.deck) ? [onOff(k, 'table')] : []);
 
@@ -174,6 +183,18 @@ export function star(p: Painter, x: number, y: number, s: number, col: string): 
 export function laptopIcon(p: Painter, cx: number, cy: number, s: number, col: string): void {
   p.rect(cx - 6 * s, cy - 6 * s, 13 * s, 7 * s, col); p.rect(cx - 5 * s, cy - 5 * s, 11 * s, 5 * s, INK);
   p.rect(cx - 7 * s, cy + 2 * s, 15 * s, 4 * s, col); p.rect(cx - 5 * s, cy + 3 * s, 7 * s, 2 * s, INK);
+}
+/** A phone with a thumb on it, low on the left or on the right. */
+export function handIcon(p: Painter, cx: number, cy: number, s: number, left: boolean, col: string): void {
+  p.rect(cx - 9 * s, cy - 5 * s, 19 * s, 10 * s, col); p.rect(cx - 8 * s, cy - 4 * s, 17 * s, 8 * s, INK);
+  p.rect(left ? cx - 7 * s : cx + 4 * s, cy - s, 4 * s, 4 * s, OR);
+}
+/** A phone that shakes: `h` lines on either side of it. */
+export function shakeIcon(p: Painter, cx: number, cy: number, s: number, h: number, col: string): void {
+  p.rect(cx - 3 * s, cy - 6 * s, 7 * s, 12 * s, col); p.rect(cx - 2 * s, cy - 5 * s, 5 * s, 9 * s, INK);
+  for (let i = 1; i <= h; i++) for (const side of [-1, 1]) {
+    p.rect(cx + side * (2 + 3 * i) * s, cy - (5 - i) * s, s, (9 - 2 * i) * s, col);
+  }
 }
 export function fin(p: Painter, x: number, y: number, s: number): void {
   p.img(FIN, x - 3 * s, y - 5 * s, FIN.w * s, FIN.h * s);

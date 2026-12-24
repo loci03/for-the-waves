@@ -75,6 +75,8 @@ export interface Run {
   t: number;
   score: number; scoreShown: number; scorePop: number;
   rings: number; ringsTotal: number; quota: number; ringPulse: number; meterFull: boolean;
+  /** From when a ring may be felt again: a whole row of them is a purr, not a drill. */
+  ringTap: number;
   ringStreak: number; ringStreakT: number;
   /** Seconds until feeding time. */
   cycleT: number; cycle: number; fedBanks: number;

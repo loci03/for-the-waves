@@ -1,6 +1,6 @@
 import { FW, YL } from '../core/palette';
 import { clamp, wrapPi } from '../core/math';
-import { banner, part, pop, sfx, shake } from './fx';
+import { banner, buzz, part, pop, sfx, shake } from './fx';
 import type { Game, Grind, Rider } from './types';
 
 /* Getting on, getting paid and getting off, the same for a gunwale, an airliner's nose and a rail on posts. */
@@ -75,6 +75,7 @@ function cashIn(g: Game, gr: Grind): number {
   gr.on.cd = REST;
   r.grind = null;
   r.air = true; r.airT = 0;
+  buzz(g, 20);
   return won;
 }
 /** Out of rail: it throws you off the end with a moment of TRICKY. */

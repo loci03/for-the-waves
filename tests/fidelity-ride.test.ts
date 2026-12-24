@@ -197,6 +197,42 @@ describe('air', () => {
   });
 });
 
+describe('what you feel', () => {
+  /** The knocks since the last look. */
+  const felt = (g: Game): (number | number[])[] => g.cues.splice(0).flatMap((c) => (c.k === 'buzz' ? [c.ms] : []));
+  it('is every ring, but a whole row of them purrs rather than drills', () => {
+    const g = openWater();
+    felt(g);
+    let knocks = 0;
+    const at = (n: number): void => {
+      for (let i = 0; i < n; i++) g.bay.rings.push({ k: 'ring', wx: 0, wy: 0, air: false, taken: false, rT: 0, bloom: false, temp: true });
+    };
+    at(1); ride(g, 1 / 60);
+    expect(felt(g)).toEqual([6]);
+    ride(g, 0.2);
+    for (let i = 0; i < 30; i++) { at(1); ride(g, 1 / 60); knocks += felt(g).length; }
+    expect(g.run.ringsTotal).toBe(31);
+    expect(knocks).toBeGreaterThanOrEqual(5);
+    expect(knocks).toBeLessThanOrEqual(7);
+  });
+  it('is a full meter, and not the ring that filled it', () => {
+    const g = openWater();
+    felt(g);
+    g.run.rings = g.run.quota - 1;
+    g.bay.rings.push({ k: 'ring', wx: 0, wy: 0, air: false, taken: false, rT: 0, bloom: false, temp: true });
+    ride(g, 1 / 60);
+    expect(felt(g)).toEqual([[15, 30, 25]]);
+  });
+  it('is the boost', () => {
+    const g = openWater();
+    felt(g);
+    boost(g);
+    expect(felt(g)).toEqual([32]);
+    boost(g);
+    expect(felt(g), 'nothing while it cools').toEqual([]);
+  });
+});
+
 describe('the levels', () => {
   it('ask for more and send more, all the way to the last', () => {
     const row = (i: number): number[] => {

@@ -12,7 +12,7 @@ export type { Action, Button, Options } from './kit';
 
 /** Draws the gauges, menus and deck, and says what was tapped. Coordinates are frame pixels. */
 export class Ui {
-  opts: Options = { sound: true, guide: false, table: false };
+  opts: Options = { sound: true, guide: false, table: false, left: false, haptics: null };
   /** Rebuilt by every draw: whatever can be tapped right now. */
   readonly buttons: Button[] = [];
   private eye = new View();

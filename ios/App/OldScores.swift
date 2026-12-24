@@ -45,7 +45,7 @@ final class OldScores: NSObject, WKNavigationDelegate {
       return
     }
     #endif
-    let names = "['ftw_hi', 'ftw_time', 'ftw_mute', 'ftw_guide']"
+    let names = "['ftw_hi', 'ftw_time', 'ftw_mute', 'ftw_guide', 'ftw_duo_hand', 'ftw_duo_haptics']"
     let script = "JSON.stringify(Object.fromEntries(\(names).map(name => [name, localStorage.getItem(name)])))"
     webView.evaluateJavaScript(script) { [weak self] value, _ in
       self?.finish((value as? String).map { Self.keepBetter(than: $0) })
@@ -72,7 +72,7 @@ final class OldScores: NSObject, WKNavigationDelegate {
         const old = \(json);
         for (const name of ['ftw_hi', 'ftw_time'])
           if (Number(old[name]) > Number(localStorage.getItem(name))) localStorage.setItem(name, old[name]);
-        for (const name of ['ftw_mute', 'ftw_guide'])
+        for (const name of ['ftw_mute', 'ftw_guide', 'ftw_duo_hand', 'ftw_duo_haptics'])
           if (old[name] !== null && localStorage.getItem(name) === null) localStorage.setItem(name, old[name]);
       }
       """

@@ -45,6 +45,7 @@ export function boost(g: Game): void {
   r.spd = Math.min(r.spd + 60, 420);
   sharkOnBoost(g);
   sfx(g, 'boost');
+  buzz(g, 32);
 }
 
 /** How hard a ramp throws the ski up at the speed it is doing. */
