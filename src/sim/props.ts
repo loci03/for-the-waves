@@ -1,18 +1,19 @@
-import { AG, OR, YL } from '../core/palette';
+import { AG, YL } from '../core/palette';
 import { bearingOf, clamp, hypot2, wrapPi } from '../core/math';
-import { banner, part, pop, sfx, shake, shockwave } from './fx';
+import { banner, part, pop, sfx, shockwave } from './fx';
 import { ahead, aside } from './hull';
 import { coastR } from './land';
 import { completeLap } from './progress';
+import { rideRamps } from './ramps';
 import { launch, wipeout } from './rider';
-import type { Buoy, Game, Isle, Log, Ramp, Wreck } from './types';
+import type { Buoy, Game, Isle, Log, Wreck } from './types';
 
 /** Everything fixed that you can ride through, over or into: flags, ramps, buoys, logs, kelp, the wreck, the shore. */
 export function stepProps(g: Game, dt: number): void {
   const bay = g.bay;
   passFlag(g);
   for (const isle of bay.isles) meetShore(g, isle, dt);
-  for (const e of bay.ramps) rideRamp(g, e);
+  rideRamps(g, dt);
   for (const e of bay.buoys) dodge(g, e, BUOY);
   for (const e of bay.logs) dodge(g, e, LOG);
   for (const e of bay.wrecks) rideWreck(g, e);
@@ -60,22 +61,7 @@ function meetShore(g: Game, isle: Isle, dt: number): void {
   if (Math.abs(off) < Math.abs(alongShore)) r.h += clamp((alongShore - off) * 4, -2 * dt, 2 * dt);
 }
 
-/* ---------- ramps ---------- */
-
-function rideRamp(g: Game, e: Ramp): void {
-  const r = g.rider, reach = e.mega ? 17 : 11;
-  if (r.air || r.wipeT > 0 || hypot2(e.wx - r.wx, e.wy - r.wy) >= reach * reach) return;
-  // up either end is a launch; into the side of it is a bump
-  const off = Math.abs(wrapPi(bearingOf(r.velx, r.vely) - e.face));
-  if (off < 1.25 || off > Math.PI - 1.25) launch(g, e.mega);
-  else if (r.bumpCd <= 0) {
-    r.bumpCd = 1;
-    r.spd *= 0.7;
-    shake(g, 2);
-    sfx(g, 'bump');
-    pop(g, 'BUMP!', e.wx, e.wy, OR, 1);
-  }
-}
+/* ---------- the wreck ---------- */
 
 /** The SEA WOLF: her sloping deck is the biggest ramp in the bay, and right behind it is the steel. */
 function rideWreck(g: Game, e: Wreck): void {

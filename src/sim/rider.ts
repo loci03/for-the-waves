@@ -11,7 +11,7 @@ export function newRider(): Rider {
     wx: 0, wy: 0, h: 0, spd: 0, velx: 0, vely: 0, steer: 0, bank: 0, carveHold: 0,
     hgt: 0, vh: 0, air: false, airT: 0, airPeak: 0, hangDone: false,
     trick: null, trickQ: [], airTricks: 0, trickPts: 0, spin: 0, pitch: 0, roll: 0, throwOut: 0, offSki: 0,
-    grind: null, boostT: 0, boostCd: 0, wipeT: 0, invT: 0, wipeDir: 1, wipeSplash: false, celebT: 0, hopCd: 0, bumpCd: 0,
+    grind: null, ramp: null, boostT: 0, boostCd: 0, wipeT: 0, invT: 0, wipeDir: 1, wipeSplash: false, celebT: 0, hopCd: 0, bumpCd: 0,
     drowsy: 0, chop: 0, chopT: 0.6, squash: 0, stretch: 0, trickFlash: 0,
     turbo: 0, engine: 0, paint: -1, mk3: 0, dist: 0,
   };
@@ -28,7 +28,8 @@ const inControl = (g: Game): boolean => g.mode === 'play' && g.shark.st !== 'eat
 export function hop(g: Game): void {
   const r = g.rider;
   if (!inControl(g) || hopOff(g)) return;
-  if (r.air || r.wipeT > 0) return;
+  // on a ramp the big jump is already on its way
+  if (r.air || r.ramp || r.wipeT > 0) return;
   r.stretch = 0.4;
   r.air = true; r.airT = 0; r.hgt = 0.01; r.vh = 112; r.hangDone = false;
   spray(g, r.wx, r.wy, 8, FW, 60, true);
@@ -41,22 +42,28 @@ export function boost(g: Game): void {
   if (r.boostCd > 0 && r.turbo <= 0) return;
   r.boostT = 1.6;
   r.boostCd = r.turbo > 0 ? 0 : 5.5;
-  r.spd = Math.min(r.spd + 52, 360);
+  r.spd = Math.min(r.spd + 60, 420);
   sharkOnBoost(g);
   sfx(g, 'boost');
 }
 
+/** How hard a ramp throws the ski up at the speed it is doing. */
+export const launchSpeed = (r: Rider, mega: boolean): number => (mega ? 225 : 172) * (0.85 + (r.spd / 300) * 0.35);
+
+/** Dead straight up the middle of a ramp goes higher, and pays. */
+const CLEAN_LIFT = 1.1, CLEAN_PAY = 100;
 /** Off a ramp. A label means it was something better than a ramp. */
-export function launch(g: Game, mega: boolean, label?: string): void {
+export function launch(g: Game, mega: boolean, label?: string, clean = false): void {
   const r = g.rider;
   r.air = true; r.airT = 0; r.hgt = Math.max(r.hgt, 0.01); r.hangDone = false;
-  r.stretch = mega ? 1 : 0.7; r.squash = 0;
+  r.stretch = mega || clean ? 1 : 0.7; r.squash = 0;
   shockwave(g, r.wx, r.wy, 4, mega ? 44 : 28, 0.5, CY);
-  r.vh = (mega ? 225 : 172) * (0.85 + (r.spd / 300) * 0.35);
-  g.run.score += mega ? 150 : 50;
+  r.vh = launchSpeed(r, mega) * (clean ? CLEAN_LIFT : 1);
+  g.run.score += (mega ? 150 : 50) + (clean ? CLEAN_PAY : 0);
   spray(g, r.wx, r.wy, 16, FW, 90, true);
   shake(g, 2);
-  pop(g, label ?? (mega ? 'MEGA AIR!' : 'AIR!'), r.wx, r.wy, label ? YL : mega ? MG : CY, mega || label ? 2 : 1);
+  pop(g, label ?? (clean ? 'PERFECT ' : '') + (mega ? 'MEGA AIR!' : 'AIR!'), r.wx, r.wy, label || clean ? YL : mega ? MG : CY, mega || label ? 2 : 1);
+  if (clean) sfx(g, 'close');
   if (g.run.hint.trick < 2.5 && g.run.t < 120) g.run.hint.trick = 2.5;
   sfx(g, 'launch');
 }
@@ -69,7 +76,7 @@ export function wipeout(g: Game, why = 'WIPEOUT!'): void {
   r.wipeDir = g.crng.sign(); r.wipeSplash = false;
   r.squash = 0; r.stretch = 0;
   // finished tricks are not lost: the next clean landing pays for them
-  r.air = false; r.hgt = 0; r.vh = 0;
+  r.air = false; r.hgt = 0; r.vh = 0; r.ramp = null;
   clearTricks(g);
   g.run.combo = 0; g.run.streak = 0; g.run.trickyT = 0;
   splashCrown(g, r.wx, r.wy, 30, 120);
@@ -160,11 +167,20 @@ export function tickRider(g: Game, dt: number): void {
   }
 }
 
+/** What the ski does by itself. Everybody who chases you is tuned to it (law.ts, raider.ts, pink.ts, gators.ts, shark/charge.ts). */
+export const CRUISE = 185;
+/** It picks up a little as the run goes on: this much at most, and this much a second. */
+const CREEP = 35, CREEP_RATE = 0.1;
+
+/** How fast the ski comes round with the bars hard over, in radians a second. */
+export const turnRate = (r: Rider): number =>
+  (2.8 - Math.min(0.26, r.spd / 1000) + r.carveHold * 0.55) * (r.boostT > 0 ? 0.88 : 1) * (r.air ? 0.35 : 1);
+
 export function stepRider(g: Game, dt: number): void {
   const r = g.rider;
   // speed: a gentle creep over the run, engine upgrades, turbo, TRICKY MODE
-  const creep = Math.min(45, g.run.t * 0.13);
-  const target = (150 + creep) * (1 + engineLevel(r) * 0.08) * (r.boostT > 0 ? 1.45 : 1)
+  const creep = Math.min(CREEP, g.run.t * CREEP_RATE);
+  const target = (CRUISE + creep) * (1 + engineLevel(r) * 0.08) * (r.boostT > 0 ? 1.45 : 1)
     * (r.wipeT > 0 ? 0.3 : 1) * (g.run.trickyT > 0 ? 1.1 : 1);
   r.spd = follow(r.spd, target, 1.8, dt);
 
@@ -179,8 +195,7 @@ export function stepRider(g: Game, dt: number): void {
   // a committed carve bites harder the longer it is held
   if (!r.air && Math.abs(steer) > 0.6) r.carveHold = Math.min(1, r.carveHold + dt * 2.2);
   else r.carveHold = Math.max(0, r.carveHold - dt * 3.5);
-  const turn = (2.55 - Math.min(0.26, r.spd / 1000) + r.carveHold * 0.55) * (r.boostT > 0 ? 0.88 : 1);
-  r.h += steer * turn * (r.air ? 0.35 : 1) * dt;
+  r.h += steer * turnRate(r) * dt;
   r.bank = follow(r.bank, steer, 8, dt);
 
   const fx = Math.sin(r.h), fy = -Math.cos(r.h), rx = Math.cos(r.h), ry = Math.sin(r.h);
@@ -190,9 +205,10 @@ export function stepRider(g: Game, dt: number): void {
   r.dist += r.spd * dt;
   g.run.score += r.spd * dt * 0.05;
 
-  if (!r.air && r.wipeT <= 0) hullSpray(g, dt, steer, fx, fy, rx, ry);
+  const wet = !r.air && !r.ramp && r.wipeT <= 0;
+  if (wet) hullSpray(g, dt, steer, fx, fy, rx, ry);
   if (r.chop > 0) r.chop = Math.max(0, r.chop - dt * 26);
-  stepWake(g, dt, !r.air && r.wipeT <= 0);
+  stepWake(g, dt, wet);
   if (r.air) fly(g, dt); else r.airPeak = 0;
   stepTricks(g, dt);
   tickGhosts(g, dt);

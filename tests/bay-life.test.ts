@@ -46,10 +46,10 @@ describe('ramps', () => {
     const g = calm(), ramp = g.bay.ramps.find((e) => e.mega && !e.onWing)!;
     g.bay.ramps = [ramp];
     place(g, ramp, ramp.face + Math.PI / 2, 30);
-    ride(g, 0.5);
+    ride(g, 1, () => said(g, 'BUMP!'));
     expect(said(g, 'BUMP!')).toBe(true);
     expect(g.rider.air).toBe(false);
-    expect(g.rider.spd).toBeLessThan(140);
+    expect(g.rider.spd).toBeLessThan(130);
   });
   it('makes the wreck a ramp from the bow and a wall from the stern', () => {
     const g = calm(), wreck = g.bay.wrecks[0]!;

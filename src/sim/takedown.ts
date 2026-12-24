@@ -98,7 +98,7 @@ export function stepTakedown(g: Game, n: Npc, dt: number): void {
       shout(g, 0.09, false);
     }
   }
-  if (td.t >= td.dur) { n.td = null; n.ret = 0; n.spd = g.rng.rnd(90, 130); }
+  if (td.t >= td.dur) { n.td = null; n.ret = 0; n.spd = g.rng.rnd(105, 152); }
 }
 function stepHelmet(n: Npc, dt: number): void {
   const lid = n.td!.lid;

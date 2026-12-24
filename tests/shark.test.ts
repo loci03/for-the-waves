@@ -50,6 +50,22 @@ describe('feeding time', () => {
     expect(Math.hypot(g.rider.wx - g.shark.lwx, g.rider.wy - g.shark.lwy), 'the jaws stay on screen').toBeLessThan(60);
   });
 
+  it('is not fooled by a lazy curve, only by a real turn', () => {
+    /** Seconds until half of the riders who hold the bars like this have been eaten. */
+    const lives = (steer: number): number => {
+      const all = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((seed) => {
+        const g = alone(seed);
+        g.run.cycleT = 0.1;
+        ride(g, 60, () => { g.in.steer = steer; });
+        return g.run.t;
+      });
+      return all.sort((x, y) => x - y)[4]!;
+    };
+    expect(lives(0)).toBeLessThan(15);
+    expect(lives(0.25)).toBeLessThan(15);
+    expect(lives(1)).toBeGreaterThan(20);
+  });
+
   it('dives when it gets its rings, and the meter and clock start over', () => {
     const g = alone();
     g.run.cycleT = 0.5; g.run.rings = 20;

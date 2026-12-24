@@ -67,7 +67,7 @@ function newFx(): Fx {
 export function startRun(opts: GameOptions): Game {
   const g = createGame(opts);
   g.mode = 'play';
-  g.rider.spd = 120;
+  g.rider.spd = 150;
   g.run.hint.cp = 6;
   banner(g, 'RIDE!', CY, 1.1);
   g.cues.push({ k: 'song' });

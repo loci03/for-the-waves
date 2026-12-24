@@ -80,7 +80,8 @@ function airLeft(g: Game): number {
 /** Queues the first trick of the list that fits. Returns what was picked, if anything. */
 export function queueTrick(g: Game, wish: TrickId | readonly TrickId[]): TrickId | null {
   const r = g.rider;
-  if (!r.air || r.wipeT > 0 || r.grind || g.shark.st === 'eat') return null;
+  // a flick on the way up a ramp counts, and waits for the lip
+  if (!(r.air || r.ramp) || r.wipeT > 0 || r.grind || g.shark.st === 'eat') return null;
   let room = airLeft(g);
   if (r.trick) room -= Math.max(0, r.trick.dur - r.trick.t);
   for (const q of r.trickQ) room -= TRICKS[q].dur;
@@ -107,6 +108,7 @@ export function clearTricks(g: Game): void {
 
 export function stepTricks(g: Game, dt: number): void {
   const r = g.rider;
+  if (r.ramp) return;
   if (!r.trick && r.trickQ.length) {
     const type = r.trickQ.shift()!;
     r.trick = { type, t: 0, dur: TRICKS[type].dur, reps: 1, held: 0, back: false };

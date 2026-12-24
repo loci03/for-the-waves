@@ -121,6 +121,8 @@ describe('the harbour patrol', () => {
   });
   it('gives up and leaves you a star if you outrun it', () => {
     const g = openWater();
+    // a long way to go before the open deep has something to say as well
+    g.rider.wy = 2600;
     startPursuit(g);
     Object.assign(g.cops[0]!, { wx: 0, wy: g.rider.wy + 400, h: 0 });
     until(g, () => g.cops.length === 0, 40, fullTurbo);

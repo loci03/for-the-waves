@@ -5,7 +5,8 @@ import { fallOff } from '../grind';
 import { landAhead } from '../land';
 import { companionSaves } from '../loot';
 import { curLevel } from '../progress';
-import type { Game, Heading, Shark } from '../types';
+import { turnRate } from '../rider';
+import type { Game, Heading, Pt, Rider, Shark } from '../types';
 
 export const fromRider = (g: Game, wx: number, wy: number): number => Math.hypot(g.rider.wx - wx, g.rider.wy - wy);
 
@@ -78,4 +79,17 @@ export function cleared(g: Game, title: string, pts: number, life: number, slow:
   slowmo(g, slow);
   if (white > 0) flash(g, white, FW);
   sfx(g, 'hurdle');
+}
+
+/**
+ * It leads you, and reads a little of the bend you are in: enough that a lazy curve at cruising speed is as deadly as it
+ * always was, and a hard turn still leaves it behind.
+ */
+const READS = 0.27;
+/** How far round, in radians, it expects you to be bending over the next `secs`. */
+export const readTurn = (r: Rider, secs: number): number => (READS * r.steer * turnRate(r) * secs) / 2;
+/** Where it thinks you will be. */
+export function whereIn(g: Game, secs: number): Pt {
+  const r = g.rider, a = readTurn(r, secs), cos = Math.cos(a) * secs, sin = Math.sin(a) * secs;
+  return { wx: r.wx + r.velx * cos - r.vely * sin, wy: r.wy + r.velx * sin + r.vely * cos };
 }

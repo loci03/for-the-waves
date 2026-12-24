@@ -116,7 +116,9 @@ jobs:
           $WITHIN 420 xcrun simctl bootstatus "$SIM" -b
       - name: Let it finish waking up
         # A new simulator goes on indexing for minutes, and everything after it crawls until that is over.
+        # This only waits, it checks nothing: on a machine that never calms down, the checks below still have to run.
         timeout-minutes: 6
+        continue-on-error: true
         run: |
           for _ in $(seq 20); do
             busy=$(sysctl -n vm.loadavg | awk '{ print int($2) }')

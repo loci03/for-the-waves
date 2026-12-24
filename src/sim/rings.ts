@@ -47,7 +47,7 @@ function collectRing(g: Game, ring: Ring): void {
   const run = g.run, r = g.rider, c = g.crng, { wx, wy } = ring;
   ring.taken = true;
   // they grow back faster as the quota climbs; an emergency ring never does
-  ring.rT = ring.temp ? 9999 : Math.round(75 - curLevel(g).idx * 1.6);
+  ring.rT = ring.temp ? 9999 : Math.round(61 - curLevel(g).idx * 1.3);
   run.rings++; run.ringsTotal++;
   run.ringStreak++; run.ringStreakT = 1.4;
   run.ringPulse = 1;

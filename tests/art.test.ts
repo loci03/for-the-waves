@@ -5,8 +5,8 @@ import { Px } from '../src/gfx/px';
 
 const all: Record<string, unknown> = { ...art };
 /**
- * Taken from the running classic: name -> size and FNV-1a of its RGBA bytes. The people, boats and animals are not among
- * them any more: they were redrawn as solids, like the jet ski (see cast.test.ts).
+ * Taken from the running classic: name -> size and FNV-1a of its RGBA bytes. The people, boats, animals and ramps are
+ * not among them any more: they were redrawn as solids, like the jet ski (see cast.test.ts and ramps.test.ts).
  */
 const classic: Record<string, string> =
   JSON.parse(readFileSync(new URL('./fixtures/classic-sprites.json', import.meta.url), 'utf8'));

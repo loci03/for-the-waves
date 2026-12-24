@@ -3,6 +3,7 @@ import type { Body, V3 } from '../../art/ski3d';
 import { bearingOf, clamp, follow, wrapPi } from '../../core/math';
 import type { Turn } from '../../gfx/voxel';
 import type { Game, Heading, Npc, Pink, Raider } from '../../sim/types';
+import { onDeck } from '../ramps';
 
 /* What everybody else on a ski is doing. Like the player's, it is only for show and changes nothing in the game. */
 
@@ -68,7 +69,8 @@ export function rivalAct(g: Game, n: Npc, view: number): Act {
     const wave = { ...waving(t, n.skin % 2 ? 1 : -1), look: d < 260 ? eyesOn(g, n) : 0 };
     body = strike(body, wave, gesture(t - note.at, 1.3));
   }
-  return { body, turn: tilt(g, n, view, s, n.skin * 1.7), yaw: s * 0.5 };
+  const turn = tilt(g, n, view, s, n.skin * 1.7);
+  return { body, turn: n.ramp ? { ...turn, ...onDeck(n.ramp, n) } : turn, yaw: s * 0.5 };
 }
 /** Out of the water and back on, `k` of the way. */
 export const climbing = (side: number, k: number): Body => strike(strike(seated(0), haul(side), 1), seated(0), ease(k, 0.25, 1));

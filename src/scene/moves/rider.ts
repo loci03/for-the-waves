@@ -4,6 +4,7 @@ import { clamp, wrapPi } from '../../core/math';
 import type { Turn } from '../../gfx/voxel';
 import { hunting } from '../../sim/shark/hunt';
 import type { Game, Rider } from '../../sim/types';
+import { onDeck } from '../ramps';
 import { performTrick, recoil, shiver } from './tricks';
 
 /* What the player's rider and ski are doing, worked out afresh for every frame from the ride itself. Nothing here changes it. */
@@ -20,6 +21,8 @@ export function stanceOf(g: Game): Stance {
   let body = seated(yaw);
   if (r.grind) body = strike(body, balance(teeter(g), r.grind.on.k !== 'rail'), ease(r.grind.t, 0, 0.14));
   else if (r.air) body = flying(body, g);
+  // down over the bars for the climb, ready to spring
+  else if (r.ramp) body = strike(body, CROUCH, 0.85);
   else body = riding(body, g);
   return { body, turn: lie(g), yaw };
 }
@@ -36,6 +39,7 @@ function lie(g: Game): Turn {
     const [pitch, roll] = type ? recoil(type, r.throwOut, g.t) : [0, 0];
     return { spin: r.spin, pitch: (nac ? -r.pitch : r.pitch) + pitch, roll: r.roll + roll };
   }
+  if (r.ramp) return { spin: r.bank * 0.3, ...onDeck(r.ramp, r) };
   if (r.air) return { spin: 0, pitch: clamp(-r.vh / 420, -0.42, 0.3), roll: r.bank * 0.35 };
   const spent = BOOST - r.boostT, kick = r.boostT > 0 && spent < 0.42 ? Math.sin((spent / 0.42) * Math.PI) : 0;
   const jolt = shock(r) * Math.sin(r.bumpCd * 38);
@@ -130,7 +134,8 @@ function flying(b: Body, g: Game): Body {
   const r = g.rider, big = clamp(r.airPeak / 45, 0.35, 1);
   // squashed by the ramp, up on his feet, off the seat at the top, legs out for the landing
   const rise = clamp(r.vh / 120, -1, 1), top = 1 - Math.abs(rise);
-  let up = strike(b, STAND, ease(r.airT, 0, 0.14) * big);
+  // a fist still up from the last landing comes back to the bars
+  let up = strike(strike(cheering(b, g), b, ease(r.airT, 0, 0.14)), STAND, ease(r.airT, 0, 0.14) * big);
   up = sway(up, [0, -rise * 1.2 * big, top * 2 * big], [r.bank * 1.5, -rise * 2.2 * big, top * 1.6 * big],
     [r.bank * 2, -rise * 2.8 * big, top * 1.6 * big], r.bank * 0.5);
   up = strike(up, SLAMMED, clamp(r.stretch * 1.3 - 0.35, 0, 0.7));

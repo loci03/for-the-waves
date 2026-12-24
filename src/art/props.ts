@@ -1,7 +1,6 @@
-import { lerp } from '../core/math';
 import { CY, FW, MG, YL } from '../core/palette';
 import { Px } from '../gfx/px';
-import { Sketch, glaze } from './sketch';
+import { Sketch } from './sketch';
 
 /** A gold ring `wide` pixels across: narrower ones are the same ring turning away. */
 function ring(wide: number): Px {
@@ -104,23 +103,3 @@ function gifted(crate: Px): Px {
 }
 export const sprCrateFake = gifted(sprCrate);
 
-/** A floating jump ramp seen from behind: narrow lip at the top, hazard strips, two chevrons and foam. */
-function ramp(w: number, h: number, mega: boolean): Px {
-  const px = new Px(w, h), strip = mega ? MG : '#d4256a', arrow = mega ? '#8a2be2' : '#8a5a00';
-  for (let y = 0; y < h; y++) {
-    const t = y / h, wide = Math.round(lerp(w * 0.42, w, t)), x0 = Math.round((w - wide) / 2);
-    px.fill(x0, y, wide, 1, y < 2 ? FW : y === 2 ? CY : t < 0.3 ? '#ffd84a' : '#f2b41d');
-    px.fill(x0, y, 1, 1, CY).fill(x0 + wide - 1, y, 1, 1, CY);
-    if (y > 4 && y < h - 3 && (y + (mega ? 0 : 2)) % 8 < 2) {
-      const sw = Math.max(2, Math.round(wide * 0.14));
-      px.fill(w / 2 - wide * 0.3, y, sw, 1, strip).fill(Math.round(w / 2 + wide * 0.3 - sw), y, sw, 1, strip);
-    }
-  }
-  const cx = Math.round(w / 2), cy = Math.round(h * 0.42);
-  for (const y of [cy, cy + 5]) for (let i = 0; i < (mega ? 6 : 4); i++) {
-    px.fill(cx - i, y + i, 1, 1, arrow).fill(cx + i, y + i, 1, 1, arrow);
-  }
-  for (let x = 0; x < w; x += 2) glaze(px, x, h - (x % 3 === 0 ? 2 : 1), 'rgba(232,244,255,0.85)');
-  return px;
-}
-export const sprKicker = ramp(25, 20, false), sprMega = ramp(39, 28, true);

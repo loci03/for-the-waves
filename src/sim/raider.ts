@@ -28,7 +28,7 @@ export function stepRaider(g: Game, dt: number): void {
   dodgeTurbo(g, R, toYou, d, dt);
   runMouth(g, R, d);
   if (r.boostT > 0 && d < 16 && R.st !== 'leave' && catchable(r)) { takeDownRaider(g, R); return; }
-  if (avoidLand(g, R, dt, 2.8, 40)) {
+  if (avoidLand(g, R, dt, 3, 48)) {
     runAground(g, R, 'WIPEOUT!');
     sendOff(g, 0.9, 1.5);
     banner(g, 'RAIDER WIPED OUT', AG, 1.8, 'HE PILED INTO THE SAND');
@@ -48,7 +48,7 @@ function waitForRaider(g: Game, dt: number): void {
   const r = g.rng, a = r.angle();
   g.raider = {
     wx: g.rider.wx + Math.sin(a) * 460, wy: g.rider.wy - Math.cos(a) * 460, h: a + Math.PI,
-    spd: 190, st: 'close', t: 0, attacks: 0, maxAttacks: r.int(4, 7), cool: 0, aim: 0, bob: r.rnd(6),
+    spd: 222, st: 'close', t: 0, attacks: 0, maxAttacks: r.int(4, 7), cool: 0, aim: 0, bob: r.rnd(6),
     jink: 0, jinkDir: 1, dodgeCd: 0, tauntCd: g.crng.rnd(2, 5),
   };
   banner(g, 'RAIDER INBOUND', AG, 1.8, 'GREEN SKI - DODGE THE BOMBS');
@@ -69,30 +69,30 @@ function stalk(R: Raider, cool: number): void {
 function plot(g: Game, R: Raider, toYou: number, d: number, dt: number): boolean {
   switch (R.st) {
     case 'close':
-      turnTo(R, toYou, 2.6, dt);
-      R.spd = follow(R.spd, 236, 1.4, dt);
+      turnTo(R, toYou, 2.8, dt);
+      R.spd = follow(R.spd, 276, 1.4, dt);
       if (d < 250) { R.st = 'stalk'; R.t = 0; }
       return false;
     case 'stalk':
       turnTo(R, toYou + (d < 140 ? 1.15 : 0.5) * (R.bob > 3 ? 1 : -1), 2.3, dt);
-      R.spd = follow(R.spd, 218, 1, dt);
+      R.spd = follow(R.spd, 255, 1, dt);
       if (R.cool <= 0 && R.t > 0.7) pickAttack(g, R);
       return false;
     case 'ram':
-      turnTo(R, toYou, 2.6, dt);
-      R.spd = follow(R.spd, 330, 3, dt);
+      turnTo(R, toYou, 2.8, dt);
+      R.spd = follow(R.spd, 386, 3, dt);
       if (d < 15 && g.rider.boostT <= 0 && catchable(g.rider)) ramRider(g, R);
       else if (R.t > 3.4) stalk(R, 2.4);
       return false;
     case 'aim':
       turnTo(R, toYou, 1.6, dt);
-      R.spd = follow(R.spd, 150, 2, dt);
+      R.spd = follow(R.spd, 175, 2, dt);
       R.aim -= dt;
       if (R.aim <= 0) { lobBomb(g, R, d); stalk(R, g.rng.rnd(1.5, 2.7)); }
       return false;
     case 'leave':
       turnTo(R, toYou + Math.PI, 1.8, dt);
-      R.spd = follow(R.spd, 260, 1, dt);
+      R.spd = follow(R.spd, 304, 1, dt);
       return d > 900 || R.t > 12;
   }
 }
@@ -146,7 +146,7 @@ function dodgeTurbo(g: Game, R: Raider, toYou: number, d: number, dt: number): v
   if (R.jink <= 0) return;
   R.jink -= dt;
   turnTo(R, toYou + Math.PI + R.jinkDir * 0.95, 5, dt);
-  R.spd = follow(R.spd, 330, 4, dt);
+  R.spd = follow(R.spd, 386, 4, dt);
   if (c.chance(dt * 30)) spray(g, R.wx, R.wy, 2, FW, 70, true);
 }
 function runMouth(g: Game, R: Raider, d: number): void {

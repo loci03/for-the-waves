@@ -26,6 +26,7 @@ export function underRider(p: Painter, v: View, g: Game): void {
   // the camera is close on the title and as a run starts, and pulls back
   pic = shootSki(g, 1 + Math.max(0, 1 - g.run.t * 2.6) / 3);
   if (r.air) shadow(p, r, x, y);
+  else if (r.ramp) shadow(p, r, x, y - Math.round(r.hgt));
   else wash(p, g, x + onSki(0, 18, 0)[0], y);
 }
 /** The shape of what is up there, flat on the water. It slides off to the lower right and shrinks as the ski climbs. */
@@ -49,7 +50,7 @@ export function drawRider(p: Painter, v: View, g: Game): void {
   const r = g.rider;
   drawGhosts(p, v, g);
   if (hidden(g)) return;
-  const bob = r.air ? 0 : Math.sin(g.t * 7 + r.dist * 0.02) * 1.4 + Math.sin(g.t * 11.3) * 0.6;
+  const bob = r.air || r.ramp ? 0 : Math.sin(g.t * 7 + r.dist * 0.02) * 1.4 + Math.sin(g.t * 11.3) * 0.6;
   const x = v.px, y = Math.round(v.py - r.hgt + bob - r.chop);
   if (r.wipeT > 0) { drawWipeout(p, g, x, y); return; }
   // just back from a crash, nothing can touch you

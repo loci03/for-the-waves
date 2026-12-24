@@ -42,12 +42,12 @@ export class View {
     const y = this.sy(wx, wy);
     return y > this.hor - m && y < this.h + m;
   }
-  /** Adds something that stands on the sea. Everything queued is drawn far to near. */
-  queue<E>(wx: number, wy: number, m: number, draw: DrawAt<E>, e: E): void {
+  /** Adds something that stands on the sea. Everything queued is drawn far to near; `back` counts it as that much further off. */
+  queue<E>(wx: number, wy: number, m: number, draw: DrawAt<E>, e: E, back = 0): void {
     const x = this.sx(wx, wy), y = this.sy(wx, wy);
     if (x < -m || x > this.w + m || y < this.hor - m || y > this.h + m) return;
     const it = (this.items[this.n++] ??= { y: 0, draw, e, sx: 0, sy: 0 } as Item);
-    it.y = y; it.draw = draw as DrawAt<never>; it.e = e; it.sx = Math.round(x); it.sy = Math.round(y);
+    it.y = y - back; it.draw = draw as DrawAt<never>; it.e = e; it.sx = Math.round(x); it.sy = Math.round(y);
   }
   drawQueue(p: Painter, g: Game): void {
     // sorted by hand, in place, so that no list is made and thrown away for every frame

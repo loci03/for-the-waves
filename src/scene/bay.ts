@@ -1,17 +1,18 @@
 import { FW, INK, OR, YL } from '../core/palette';
 import { TAU, clamp, hypot2, lerp } from '../core/math';
 import {
-  FLAG_F, KLP_F, sprBuoy, sprCP, sprKicker, sprLH, sprLog, sprMega, sprPalm, sprPlaneA, sprPlaneB, sprWreck,
+  FLAG_F, KLP_F, sprBuoy, sprCP, sprLH, sprLog, sprPalm, sprPlaneA, sprPlaneB, sprWreck,
 } from '../art';
 import type { Painter } from '../gfx/painter';
 import { coastR } from '../sim/land';
-import type { Boat, Buoy, Checkpoint, Game, Heading, Isle, Log, Palm, Plane, Ramp, Sail, SkiBoat, Wreck } from '../sim/types';
+import type { Boat, Buoy, Checkpoint, Game, Heading, Isle, Log, Palm, Plane, Sail, SkiBoat, Wreck } from '../sim/types';
 import { text } from '../ui/text';
 import { TREES, TREE_TALL } from './life/shore';
 import { GULLS } from './life/flocks';
 import { handle, shootSail, shootSkier, shootSpeedboat, shootTowboat, towPoint } from './fleet';
 import { grain, lap, rung, wakeBehind } from './foam';
 import { drawRail, drawRailShadow, railReach } from './rails';
+import { queueRamp } from './ramps';
 import type { View } from './view';
 
 /* Everything in the bay that was there before you came: palms, flags, ramps, floats, wrecks, boats and rails. */
@@ -68,7 +69,8 @@ export function queueBay(v: View, g: Game): void {
   const bay = g.bay;
   for (const isle of bay.isles) if (v.sees(isle.wx, isle.wy, isle.r + 40)) queueIsle(v, g, isle);
   // an airliner's wings are ramps too, but they look like wings
-  for (const e of bay.ramps) if (!e.onWing) v.queue(e.wx, e.wy, 24, drawRamp, e);
+  const night = nightOf(g);
+  for (const e of bay.ramps) if (!e.onWing) queueRamp(v, e, night);
   for (const e of bay.rails) v.queue(e.wx, e.wy, railReach(e), drawRail, e);
   for (const e of bay.buoys) v.queue(e.wx, e.wy, 14, drawBuoy, e);
   for (const e of bay.logs) v.queue(e.wx, e.wy, 16, drawLog, e);
@@ -83,7 +85,7 @@ export function queueBay(v: View, g: Game): void {
   if (g.mode === 'title') return;
   for (const e of bay.cps) v.queue(e.wx, e.wy, 78, drawFlag, e);
   const next = bay.cps[g.run.cpIdx];
-  if (next) v.light(next.wx, next.wy, 46, YL, 0.1 + nightOf(g) * 0.2);
+  if (next) v.light(next.wx, next.wy, 46, YL, 0.1 + night * 0.2);
 }
 /** Nothing that stands in the bay is ever drawn above the ski. */
 export function overBay(_p: Painter, _v: View, _g: Game): void {}
@@ -151,15 +153,6 @@ function drawLighthouse(p: Painter, _v: View, g: Game, _e: Isle, x: number, y: n
 }
 
 /* ---------- things to ride at ---------- */
-
-function drawRamp(p: Painter, v: View, _g: Game, e: Ramp, x: number, y: number): void {
-  const s = e.mega ? sprMega : sprKicker;
-  p.push();
-  p.translate(x, y);
-  p.rotate(e.face - v.head);
-  p.img(s, -(s.w >> 1), -(s.h >> 1) - 2);
-  p.pop();
-}
 
 function drawFlag(p: Painter, v: View, g: Game, e: Checkpoint, x: number, y: number): void {
   const next = e.idx === g.run.cpIdx, t = g.t;
