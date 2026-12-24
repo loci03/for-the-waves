@@ -14,6 +14,15 @@ final class OldScores: NSObject, WKNavigationDelegate {
     set { UserDefaults.standard.set(newValue, forKey: movedKey) }
   }
 
+  #if DEBUG
+  /// Tests: -ftwOldScore 1234 leaves a record behind the way the old app did, for the next launch to find.
+  static let recordToLeave: Int? = {
+    let arguments = ProcessInfo.processInfo.arguments
+    guard let flag = arguments.firstIndex(of: "-ftwOldScore"), flag + 1 < arguments.count else { return nil }
+    return Int(arguments[flag + 1])
+  }()
+  #endif
+
   private let web = WKWebView(frame: .zero)
   private var completion: ((String?) -> Void)?
 
@@ -23,6 +32,9 @@ final class OldScores: NSObject, WKNavigationDelegate {
     guard let page = Bundle.main.url(forResource: "old-scores", withExtension: "html") else { return finish(nil) }
     web.navigationDelegate = self
     web.loadFileURL(page, allowingReadAccessTo: page)
+    #if DEBUG
+    if Self.recordToLeave != nil { return }
+    #endif
     // Nobody should wait at a dark screen for an old score. There is another chance at the next launch.
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(3))
@@ -37,10 +49,7 @@ final class OldScores: NSObject, WKNavigationDelegate {
 
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     #if DEBUG
-    // Tests: -ftwOldScore 1234 leaves a record behind the way the old app did, for the next launch to find.
-    let arguments = ProcessInfo.processInfo.arguments
-    if let flag = arguments.firstIndex(of: "-ftwOldScore"), flag + 1 < arguments.count, let score = Int(arguments[flag + 1]) {
-      Self.areMoved = false
+    if let score = Self.recordToLeave {
       webView.evaluateJavaScript("localStorage.setItem('ftw_hi', '\(score)')") { [weak self] _, _ in self?.finish(nil) }
       return
     }

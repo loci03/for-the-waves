@@ -53,10 +53,19 @@ final class PoseTests: XCTestCase {
     idle(3)
     before.terminate()
 
-    let after = launch(query: "seed=7&fps=4")
-    XCTAssertEqual(try waitUntilReady(after).hi, record, "The old app's best score was lost")
-    idle(3)
-    after.terminate()
+    // The app gives up on the old records after three seconds and tries again at the next launch. A cloud machine can
+    // be that slow, so a launch that gave up gets its next one here too.
+    var after: Status
+    var tries = 0
+    repeat {
+      tries += 1
+      let app = launch(query: "seed=7&fps=4")
+      after = try waitUntilReady(app)
+      idle(3)
+      after = report(app) ?? after
+      app.terminate()
+    } while !after.moved && tries < 4
+    XCTAssertEqual(after.hi, record, "The old app's best score was lost. After \(tries) launches: \(after.raw)")
     XCTAssertEqual(try waitUntilReady(launch(query: "seed=7&fps=4")).hi, record, "The best score was gone a launch later")
   }
 
@@ -135,13 +144,14 @@ final class PoseTests: XCTestCase {
     var loads: Int
     var launches: Int
     var hi: Int
+    var moved: Bool
     var w, h: Double
     var state: State?
     var errors: [String]
     var raw = ""
 
     private enum CodingKeys: String, CodingKey {
-      case ready, mode, loads, launches, hi, w, h, state, errors
+      case ready, mode, loads, launches, hi, moved, w, h, state, errors
     }
   }
 

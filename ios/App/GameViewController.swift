@@ -82,6 +82,10 @@ final class GameViewController: UIViewController {
     super.viewIsAppearing(animated)
     guard pageLoads == 0, oldScores == nil else { return }
     view.layoutIfNeeded()
+    #if DEBUG
+    // Any launch before this one has moved the records already, and then nothing would look at the old ones again.
+    if OldScores.recordToLeave != nil { OldScores.areMoved = false }
+    #endif
     if OldScores.areMoved {
       loadGame()
     } else {
