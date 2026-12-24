@@ -39,7 +39,7 @@ final class StatusProbe: UIView {
       JSON.stringify({
         ready: window.__ftwReady === true, mode: '\(game.mode.rawValue)', loads: \(game.pageLoads),
         w: innerWidth, h: innerHeight, state: window.__ftwDeviceState || null, errors: window.__ftwErrors || [],
-        launches: Number(localStorage.getItem('ftw_test_launches')),
+        launches: Number(localStorage.getItem('ftw_test_launches')), hi: Number(localStorage.getItem('ftw_hi')),
       })
       """
     game.web.evaluateJavaScript(script) { [weak self] value, _ in

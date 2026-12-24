@@ -86,7 +86,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: app
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -163,8 +163,12 @@ jobs:
         run: ios/ci/run-test.sh ${{ matrix.device }} testPlayingInEveryPose
       - name: Leaving pauses, and progress is kept
         if: ${{ !cancelled() && env.SIM != '' }}
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: ios/ci/run-test.sh ${{ matrix.device }} testLeavingPausesAndProgressIsKept
+      - name: Records from the app before this one come along
+        if: ${{ !cancelled() && env.SIM != '' }}
+        timeout-minutes: 8
+        run: ios/ci/run-test.sh ${{ matrix.device }} testOldRecordsComeAlong
       - name: Collect the pictures
         if: ${{ !cancelled() }}
         run: |

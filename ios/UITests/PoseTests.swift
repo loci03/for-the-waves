@@ -32,6 +32,20 @@ final class PoseTests: XCTestCase {
     XCTAssertGreaterThan(second.launches, first.launches, "What the page saved was lost when the app closed")
   }
 
+  func testOldRecordsComeAlong() throws {
+    let record = 87_654_321
+    let before = launch(query: "seed=7&fps=4", more: ["-ftwOldScore", String(record)])
+    XCTAssertLessThan(try waitUntilReady(before).hi, record)
+    idle(3)
+    before.terminate()
+
+    let after = launch(query: "seed=7&fps=4")
+    XCTAssertEqual(try waitUntilReady(after).hi, record, "The old app's best score was lost")
+    idle(3)
+    after.terminate()
+    XCTAssertEqual(try waitUntilReady(launch(query: "seed=7&fps=4")).hi, record, "The best score was gone a launch later")
+  }
+
   // MARK: The tour
 
   private struct Pose {
@@ -140,19 +154,20 @@ final class PoseTests: XCTestCase {
     var mode: String
     var loads: Int
     var launches: Int
+    var hi: Int
     var w, h: Double
     var state: State?
     var errors: [String]
     var raw = ""
 
     private enum CodingKeys: String, CodingKey {
-      case ready, mode, loads, launches, w, h, state, errors
+      case ready, mode, loads, launches, hi, w, h, state, errors
     }
   }
 
-  private func launch(query: String) -> XCUIApplication {
+  private func launch(query: String, more arguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-ftwQuery", query]
+    app.launchArguments = ["-ftwQuery", query] + arguments
     app.launch()
     return app
   }
