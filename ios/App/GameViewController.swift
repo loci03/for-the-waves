@@ -84,16 +84,22 @@ final class GameViewController: UIViewController {
     view.layoutIfNeeded()
     #if DEBUG
     // Any launch before this one has moved the records already, and then nothing would look at the old ones again.
-    if OldScores.recordToLeave != nil { OldScores.areMoved = false }
+    if OldScores.recordToLeave != nil {
+      OldScores.areMoved = false
+      OldScores.lateScript = nil
+    }
     #endif
     if OldScores.areMoved {
+      loadGame()
+    } else if let late = OldScores.lateScript {
+      oldScoresScript = late
       loadGame()
     } else {
       oldScores = OldScores()
       oldScores?.read { [weak self] script in
         self?.oldScoresScript = script
         self?.loadGame()
-        self?.oldScores = nil
+        if script != nil { self?.oldScores = nil }
       }
     }
   }
@@ -196,7 +202,10 @@ extension GameViewController: WKNavigationDelegate {
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     webView.scrollView.pinchGestureRecognizer?.isEnabled = false
     webView.becomeFirstResponder() // so a keyboard's keys reach the game without a tap first
-    if oldScoresScript != nil { OldScores.areMoved = true }
+    if oldScoresScript != nil {
+      OldScores.areMoved = true
+      OldScores.lateScript = nil
+    }
     lastSent = nil // anything sent while the page was still loading may have gone to the old one
     watchDevice()
   }

@@ -53,8 +53,8 @@ final class PoseTests: XCTestCase {
     idle(3)
     before.terminate()
 
-    // The app gives up on the old records after three seconds and tries again at the next launch. A cloud machine can
-    // be that slow, so a launch that gave up gets its next one here too.
+    // The app starts without the old records after three seconds, and the next launch then brings them over. A cloud
+    // machine can be that slow, so a launch that did not wait for them gets its next one here too.
     var after: Status
     var tries = 0
     repeat {

@@ -8,10 +8,17 @@ import WebKit
 @MainActor
 final class OldScores: NSObject, WKNavigationDelegate {
   private static let movedKey = "oldScoresMoved"
+  private static let lateKey = "oldScoresLate"
 
   static var areMoved: Bool {
     get { UserDefaults.standard.bool(forKey: movedKey) }
     set { UserDefaults.standard.set(newValue, forKey: movedKey) }
+  }
+
+  /// What came in after the game had started without it, as a script for the next launch.
+  static var lateScript: String? {
+    get { UserDefaults.standard.string(forKey: lateKey) }
+    set { UserDefaults.standard.set(newValue, forKey: lateKey) }
   }
 
   #if DEBUG
@@ -26,7 +33,8 @@ final class OldScores: NSObject, WKNavigationDelegate {
   private let web = WKWebView(frame: .zero)
   private var completion: ((String?) -> Void)?
 
-  /// Answers once: with a script for the game's page, or with nil if the old records could not be read this time.
+  /// Answers once: with a script for the game's page, or with nil if the old records could not be read in time.
+  /// Hold on to the reader after a nil: a late answer is kept as `lateScript`.
   func read(completion: @escaping (String?) -> Void) {
     self.completion = completion
     guard let page = Bundle.main.url(forResource: "old-scores", withExtension: "html") else { return finish(nil) }
@@ -35,7 +43,7 @@ final class OldScores: NSObject, WKNavigationDelegate {
     #if DEBUG
     if Self.recordToLeave != nil { return }
     #endif
-    // Nobody should wait at a dark screen for an old score. There is another chance at the next launch.
+    // Nobody should wait at a dark screen for an old score. If it comes later than this, the next launch brings it over.
     Task { [weak self] in
       try? await Task.sleep(for: .seconds(3))
       self?.finish(nil)
@@ -43,7 +51,11 @@ final class OldScores: NSObject, WKNavigationDelegate {
   }
 
   private func finish(_ script: String?) {
-    completion?(script)
+    if let completion {
+      completion(script)
+    } else if let script {
+      Self.lateScript = script
+    }
     completion = nil
   }
 
