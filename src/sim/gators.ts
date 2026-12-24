@@ -74,7 +74,7 @@ function chase(g: Game, a: Gator, d2: number, dt: number): void {
   a.leash -= dt;
   a.lunge -= dt;
   turnTo(a, bearingOf(r.wx - a.wx, r.wy - a.wy), 2.9, dt);
-  let spd = 128 + bold * 16;
+  let spd = 150 + bold * 19;
   // short explosive lunges once it is close
   if (d2 < 130 * 130) {
     if (a.lunge <= 0) { a.lunge = g.rng.rnd(1.4, 2.4); a.burst = 0.45; sfx(g, 'hiss'); }

@@ -48,6 +48,8 @@ export interface Rider extends Heading {
   /** Which off-the-ski trick comes up next. */
   offSki: number;
   grind: Grind | null;
+  /** The ramp the ski is climbing right now. */
+  ramp: Ramp | null;
   boostT: number; boostCd: number;
   wipeT: number; invT: number; wipeDir: 1 | -1; wipeSplash: boolean;
   celebT: number; hopCd: number; bumpCd: number;
@@ -91,7 +93,8 @@ export interface Isle extends Pt {
   palms: Palm[];
 }
 export interface Ring extends Pt { k: 'ring'; air: boolean; taken: boolean; rT: number; bloom: boolean; temp: boolean }
-export interface Ramp extends Pt { k: 'ramp'; face: number; mega: boolean; onWing: boolean }
+/** It points along `face`, up the deck. `hitT` is when somebody last rode it, for the rocking. */
+export interface Ramp extends Pt { k: 'ramp'; face: number; mega: boolean; onWing: boolean; hitT: number }
 export interface Buoy extends Pt { k: 'buoy'; nm: boolean }
 export interface Log extends Pt { k: 'log'; nm: boolean }
 export interface Kelp extends Pt { k: 'kelp'; v: 0 | 1 }
@@ -156,6 +159,8 @@ export interface Npc extends Heading {
   spd: number;
   /** Where he is off to, seconds until he changes his mind, and the ramp he is lining up for. */
   tx: number; ty: number; ret: number; after: Ramp | null;
+  /** The one he is climbing. */
+  ramp: Ramp | null;
   /** `spin` is an extra turn of the ski while he is in the air. */
   air: boolean; hgt: number; vh: number; spin: number; spinV: number; wakeT: number;
   /** Which of the rivals' colours (NPC_BOX in art/crew.ts) this one wears. */

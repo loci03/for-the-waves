@@ -10,6 +10,14 @@ It must still be the same game: same world, handling, timings, scores, jokes and
 numbers exactly. Do not "improve" tuning, wording or art unless the brief lists the change. Do not
 copy the classic's structure, comments or global state: write clean TypeScript of your own.
 
+Changed on purpose since, because the owner asked for it on 23 December, so do not "fix" these back:
+
+- **Speed.** The ski cruises at `CRUISE` = 185 (55 knots; the classic did 150) and turns a little quicker. Police, raider,
+  pink rider, rivals, gators, the shark and the ring regrowth are tuned to that number. Change it and you retune them all.
+- **Ramps.** You ride up the deck and leave from the lip (`src/sim/ramps.ts`), at the height the picture shows: rules and
+  drawing share `src/core/ramp.ts`. Dead straight up the middle is a PERFECT jump; the sides are solid; a flick on the way
+  up counts. Planes' wings and wrecks still launch you on contact, as in the classic.
+
 ## Layers (imports only point downwards)
 
 | Folder | Job | May import |
@@ -86,7 +94,8 @@ copy the classic's structure, comments or global state: write clean TypeScript o
 `RING_F`, ...), as a `Px` or an array of `Px`. Import them from `'../art'`.
 
 Everybody in the bay is made of cubes instead, one cube to a pixel: `ski3d.ts`, `kit3d.ts` (what each rival wears),
-`fleet3d.ts` (boats, helicopter), `folk3d.ts` (people and their poses) and `beasts3d.ts` (animals). The scene
+`fleet3d.ts` (boats, helicopter), `folk3d.ts` (people and their poses) and `beasts3d.ts` (animals). So are the ramps
+(`ramps3d.ts`, posed by `src/scene/ramps.ts`). The scene
 photographs them from the side you see them from: `src/scene/album.ts` keeps the pictures, `ski.ts`, `fleet.ts` and
 `life/*.ts` pose them. `stills.ts` has one fixed picture of each for the shark's jaws and the results.
 

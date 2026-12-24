@@ -66,7 +66,7 @@ function scheme(g: Game, p: Pink, toYou: number, d: number, dt: number): void {
   switch (p.st) {
     case 'come': // swing in to say hello; nothing out here is quicker than an MK3
       turnTo(p, toYou, 2.2, dt);
-      p.spd = follow(p.spd, 288, 1.4, dt);
+      p.spd = follow(p.spd, 337, 1.4, dt);
       if (d < 230) begin(p, r.chance(0.65) ? 'flyby' : 'admire');
       break;
     case 'flyby': driveBy(g, p, toYou, d, dt); break;
@@ -74,14 +74,14 @@ function scheme(g: Game, p: Pink, toYou: number, d: number, dt: number): void {
     case 'slime': slimeRider(g, p, toYou, d, dt); break;
     case 'slip': // peel off to go and be awful
       turnTo(p, toYou + Math.PI, 1.6, dt);
-      p.spd = follow(p.spd, 278, 1, dt);
+      p.spd = follow(p.spd, 325, 1, dt);
       if (d > 620) begin(p, 'plant');
       break;
     case 'plant': // circle out of sight, never so far that you lose her for good
       if (d > 700) turnTo(p, toYou, 1.5, dt);
       else if (d < 420) turnTo(p, toYou + Math.PI, 1.4, dt);
       else turnTo(p, p.h + Math.sin(p.t * 0.7) * 0.8, 1.2, dt);
-      p.spd = follow(p.spd, 232, 1, dt);
+      p.spd = follow(p.spd, 270, 1, dt);
       if (r.chance(boredom(p.t, 4, 7, dt))) begin(p, 'come');
       break;
   }
@@ -92,10 +92,10 @@ const boredom = (t: number, from: number, to: number, dt: number): number =>
 
 /** She lines you up hard, and once she is close she holds that line and goes past flat out. */
 function driveBy(g: Game, p: Pink, toYou: number, d: number, dt: number): void {
-  if (p.passedClose) p.spd = follow(p.spd, 352, 2, dt);
+  if (p.passedClose) p.spd = follow(p.spd, 410, 2, dt);
   else {
     turnTo(p, toYou, 4.2, dt);
-    p.spd = follow(p.spd, 334, 2.5, dt);
+    p.spd = follow(p.spd, 390, 2.5, dt);
     if (d < 62) p.passedClose = true;
   }
   if (p.cooCd <= 0) { p.cooCd = 0.14; throwHeart(g, p, true); }
@@ -112,7 +112,7 @@ function driveBy(g: Game, p: Pink, toYou: number, d: number, dt: number): void {
 function admire(g: Game, p: Pink, toYou: number, d: number, dt: number): void {
   const c = g.crng, r = g.rider;
   turnTo(p, toYou + 1.05 * (p.bob > 3 ? 1 : -1), 1.9, dt);
-  p.spd = follow(p.spd, 218, 1, dt);
+  p.spd = follow(p.spd, 255, 1, dt);
   if (p.cooCd <= 0 && d < 260) {
     const showing = r.air || r.airTricks > 0 || g.run.trickyT > 0;
     p.cooCd = showing ? c.rnd(0.5, 1.1) : c.rnd(1.6, 2.8);
@@ -129,9 +129,9 @@ const DOSE = 0.5;
 function slimeRider(g: Game, p: Pink, toYou: number, d: number, dt: number): void {
   const c = g.crng, r = g.rider;
   p.slimeT -= dt;
-  turnTo(p, toYou, 2.18, dt);
+  turnTo(p, toYou, 2.35, dt);
   // close fast, then match you, or she would blow straight past
-  p.spd = follow(p.spd, d < 80 ? Math.max(90, r.spd * 1.06) : 316, 2.5, dt);
+  p.spd = follow(p.spd, d < 80 ? Math.max(90, r.spd * 1.06) : 370, 2.5, dt);
   if (c.chance(dt * 34)) {
     part(g, p.wx + c.rnd(-8, 8), p.wy + c.rnd(-8, 8), c.rnd(-24, 24), c.rnd(-24, 24), 0, 20, 90, 0.55, SLIME_DROP, 2);
   }

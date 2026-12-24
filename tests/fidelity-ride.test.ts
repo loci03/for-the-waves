@@ -2,11 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { mood } from '../src/app/mood';
 import { level } from '../src/core/levels';
 import { advance, startRun } from '../src/sim/game';
-import { boost, hop, launch, wipeout } from '../src/sim/rider';
+import { CRUISE, boost, hop, launch, wipeout } from '../src/sim/rider';
 import { queueTrick } from '../src/sim/tricks';
 import type { Game, TrickId } from '../src/sim/types';
 
-/* The ride by the numbers. Every expected value was read off the running classic game, put through the same moves. */
+/*
+ * The ride by the numbers, read off the running classic game, put through the same moves. The exceptions are speed and
+ * steering: since 23 December the ski cruises at 185 instead of 150 and comes round a little quicker, so those were read
+ * off this game.
+ */
 
 /** Rides for `secs`, always in the middle of the bay. Stops early when `each` says false. */
 const ride = (g: Game, secs: number, each?: () => boolean | void): number => {
@@ -19,7 +23,7 @@ const ride = (g: Game, secs: number, each?: () => boolean | void): number => {
   return secs;
 };
 /** Nothing out there, and no feeding time, so only the rider decides what happens. */
-const openWater = (spd = 150): Game => {
+const openWater = (spd = CRUISE): Game => {
   const g = startRun({ seed: 1 });
   for (const k of Object.keys(g.bay) as (keyof Game['bay'])[]) g.bay[k] = [];
   Object.assign(g, { npcs: [], barras: [], gators: [], beach: [], crateCd: 1e9, pinkCd: 1e9, raiderCd: 1e9, leapCd: 1e9 });
@@ -35,12 +39,12 @@ describe('speed', () => {
   it('builds from a standstill, then creeps up with the length of the run', () => {
     const g = openWater(0);
     let t = 0;
-    for (const [at, was] of [[0.5, 89.9], [1, 126], [2, 146.3], [4, 150.4], [40, 155.1]] as const) {
+    for (const [at, was] of [[0.5, 110.3], [1, 154.9], [2, 180.2], [4, 185.2], [40, 188.9]] as const) {
       ride(g, at - t);
       t = at;
       near(g.rider.spd, was, 0.015, `after ${at} s`);
     }
-    near(g.run.score, 301, 0.005, 'points for 40 seconds of riding');
+    near(g.run.score, 368.8, 0.005, 'points for 40 seconds of riding');
   });
   it('jumps with a boost, which lasts 1.6 seconds and is back after 5.5', () => {
     const g = openWater();
@@ -49,9 +53,9 @@ describe('speed', () => {
     expect(g.rider.boostT).toBeCloseTo(1.6);
     expect(g.rider.boostCd).toBeCloseTo(5.5);
     ride(g, 0.5);
-    near(g.rider.spd, 211.7, 0.005, 'boosting');
+    near(g.rider.spd, 259.2, 0.005, 'boosting');
     ride(g, 1.5);
-    near(g.rider.spd, 182.8, 0.01, 'afterwards');
+    near(g.rider.spd, 225.2, 0.01, 'afterwards');
   });
   it('is lost in a crash, along with the streak, but no rings and no points', () => {
     const g = openWater();
@@ -62,14 +66,14 @@ describe('speed', () => {
     expect([g.rider.wipeT, g.rider.invT]).toEqual([1.15, 2.2]);
     expect(g.run).toMatchObject({ rings: 9, streak: 0, combo: 0, trickyT: 0, score });
     ride(g, 1);
-    near(g.rider.spd, 62, 0.02, 'in the water');
+    near(g.rider.spd, 76.7, 0.02, 'in the water');
     ride(g, 1);
-    near(g.rider.spd, 131.7, 0.02, 'back up');
+    near(g.rider.spd, 161.1, 0.02, 'back up');
   });
 });
 
 describe('turning', () => {
-  it.each([[0.3, 0.72, 1.44], [0.5, 1.2, 2.4], [1, 2.837, 5.801]])('at %d of the way over', (steer, one, two) => {
+  it.each([[0.3, 0.784, 1.569], [0.5, 1.307, 2.615], [1, 3.052, 6.235]])('at %d of the way over', (steer, one, two) => {
     const g = openWater(), h = g.rider.h;
     ride(g, 3);
     g.in.steer = steer;
@@ -83,7 +87,7 @@ describe('turning', () => {
     launch(g, true);
     g.in.steer = 1;
     ride(g, 1);
-    near(g.rider.h - h, 0.84, 0.01, 'one second');
+    near(g.rider.h - h, 0.915, 0.01, 'one second');
   });
 });
 
@@ -123,7 +127,7 @@ describe('air', () => {
     const before = g.run.score;
     hop(g);
     ride(g, 1);
-    near(g.run.score - before, 807.7, 0.002, 'a plain hop');
+    near(g.run.score - before, 809.4, 0.002, 'a plain hop');
     expect(g.rider).toMatchObject({ airTricks: 0, trickPts: 0 });
   });
 });

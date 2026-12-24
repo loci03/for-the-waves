@@ -146,17 +146,17 @@ describe('the shark, as it always was', () => {
 });
 
 describe('the law, as it always was', () => {
-  it('shows up as far off and as fast', () => {
+  it('shows up as far off, and as much faster than you as before', () => {
     const company = (stars: number): string[] => {
       const g = alone();
       g.run.stars = stars;
       startPursuit(g);
       return g.cops.map((c) => `${c.kind} ${Math.round(Math.hypot(c.wx - g.rider.wx, c.wy - g.rider.wy))} ${c.top}`);
     };
-    expect(company(0)).toEqual(['police 520 190']);
-    expect(company(2)).toEqual(['police 520 190']);
-    expect(company(3)).toEqual(['police 520 198', 'police 520 198']);
-    expect(company(4)).toEqual(['military 520 202', 'heli 620 212']);
+    expect(company(0)).toEqual(['police 520 222']);
+    expect(company(2)).toEqual(['police 520 222']);
+    expect(company(3)).toEqual(['police 520 231', 'police 520 231']);
+    expect(company(4)).toEqual(['military 520 236', 'heli 620 248']);
   });
 
   it('writes the same tickets, and takes what you have if you cannot pay', () => {

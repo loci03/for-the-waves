@@ -42,13 +42,13 @@ export function startPursuit(g: Game): void {
 
 /** Just under your own cruising speed: coasting loses ground slowly and a turbo clearly opens the gap. */
 const topSpeed = (kind: CopKind, stars: number): number =>
-  kind === 'heli' ? 212 : kind === 'military' ? 202 : stars >= 3 ? 198 : 190;
+  kind === 'heli' ? 248 : kind === 'military' ? 236 : stars >= 3 ? 231 : 222;
 
 function newCop(g: Game, kind: CopKind): Cop {
   const r = g.rng, a = r.angle(), d = kind === 'heli' ? 620 : 520;
   return {
     kind, wx: g.rider.wx + Math.sin(a) * d, wy: g.rider.wy - Math.cos(a) * d, h: a + Math.PI,
-    spd: 150, top: topSpeed(kind, g.run.stars), st: 'chase', t: 0,
+    spd: 175, top: topSpeed(kind, g.run.stars), st: 'chase', t: 0,
     wireCd: 4.5, bombCd: r.rnd(3.5, 6), hailT: 0, wires: 0, giveUp: 0,
     leaveT: 0, searchT: 0, scanA: 0, rotor: 0, snarl: 0, snarlDir: 1,
   };
@@ -122,7 +122,7 @@ function search(g: Game, c: Cop, toYou: number, d: number, dt: number): Fate {
   c.searchT -= dt;
   c.scanA += dt * 1.5;
   turnTo(c, c.scanA, 1.4, dt);
-  c.spd = follow(c.spd, 90, 1, dt);
+  c.spd = follow(c.spd, 105, 1, dt);
   if (c.kind !== 'heli' && avoidLand(g, c, dt, 2.6, 46)) { runAground(g, c, 'AGROUND!'); return 'out'; }
   rideOn(c, c.spd, dt);
   if (d < 260 && c.t <= PATIENCE && Math.abs(wrapPi(toYou - c.h)) < 0.55) {
@@ -147,10 +147,10 @@ function slew(g: Game, c: Cop, dt: number): Fate {
 
 function chase(g: Game, c: Cop, toYou: number, d: number, dt: number): Fate {
   const r = g.crng, air = c.kind === 'heli', gunboat = c.kind === 'military';
-  turnTo(c, toYou + (air ? 0 : wireBias(g, c)), air ? 2.4 : 2.1, dt);
+  turnTo(c, toYou + (air ? 0 : wireBias(g, c)), air ? 2.55 : 2.25, dt);
   c.spd = follow(c.spd, c.top + Math.min(12, g.run.laps), 1.3, dt);
   // boats respect the shoreline, and can be led onto it
-  if (!air && avoidLand(g, c, dt, 2.9, 52)) {
+  if (!air && avoidLand(g, c, dt, 3.1, 62)) {
     runAground(g, c, gunboat ? 'BEACHED!' : 'AGROUND!');
     pop(g, gunboat ? 'GUNBOAT DOWN' : 'PATROL DOWN', c.wx, c.wy, AG);
     return 'out';

@@ -17,7 +17,7 @@ const FOAM = 'rgba(232,244,255,0.7)', BEAM = '#fff6c0', RED = '#ff2436', BLUE = 
 
 /** Flat on the water: razor wire, shadows, wakes, searchlights and the circles round live bombs. */
 export function underRivals(p: Painter, v: View, g: Game): void {
-  for (const n of g.npcs) if (!n.td && v.sees(n.wx, n.wy, 60)) wakeBehind(p, v, g, n, 6, 4, 14, !n.air);
+  for (const n of g.npcs) if (!n.td && v.sees(n.wx, n.wy, 60)) wakeBehind(p, v, g, n, 6, 4, 14, !n.air && !n.ramp);
   if (g.pink) wakeBehind(p, v, g, g.pink, 6, 4, 14);
   if (g.raider) wakeBehind(p, v, g, g.raider, 6, 4.5, 16);
   for (const w of g.wires) if (v.sees(w.wx, w.wy, 60)) drawWire(p, v, g, w);
@@ -130,8 +130,8 @@ function drawNpc(p: Painter, v: View, g: Game, n: Npc, x: number, y: number): vo
     p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.4, n.hgt / 220)), g.t, act, KITS[n.skin]), x, Math.round(y - n.hgt));
     return;
   }
-  p.rect(x - 3, y + 11, 7, 1, FOAM);
-  p.live(shootOther(n, box, RIVAL, g.t, act, KITS[n.skin]), x, y + bob(g, n.skin * 1.7));
+  if (!n.ramp) p.rect(x - 3, y + 11, 7, 1, FOAM);
+  p.live(shootOther(n, box, RIVAL, g.t, act, KITS[n.skin]), x, y + (n.ramp ? -Math.round(n.hgt) : bob(g, n.skin * 1.7)));
 }
 const bob = (g: Game, phase: number): number => Math.round(Math.sin(g.t * 6 + phase) * 1.2);
 

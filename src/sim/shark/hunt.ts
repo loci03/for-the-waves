@@ -3,7 +3,7 @@ import { bearingOf, clamp, follow } from '../../core/math';
 import { banner, flash, noise, pop, sfx, shake, slowmo, splashCrown, spray } from '../fx';
 import { curLevel, endRun } from '../progress';
 import { startCharge, stepCharge } from './charge';
-import { bite, cleared, fromRider } from './common';
+import { bite, cleared, fromRider, whereIn } from './common';
 import type { Game, Shark } from '../types';
 
 /* The hunt: a fin on your tail, closing, until it is fed, hurdled, or has you. */
@@ -130,13 +130,12 @@ function circle(g: Game, K: Shark, dt: number): void {
 }
 
 function lunge(g: Game, K: Shark, dt: number): void {
-  const r = g.rider;
   K.lungeT -= dt;
   if (K.lungeT > 0.25) {
     // it goes for where you will be when the jaws are up, so holding your line is fatal. Turn before it commits, or hop
-    const lead = K.lungeT + 0.24;
-    K.lwx = follow(K.lwx, r.wx + r.velx * lead, 9, dt);
-    K.lwy = follow(K.lwy, r.wy + r.vely * lead, 9, dt);
+    const at = whereIn(g, K.lungeT + 0.24);
+    K.lwx = follow(K.lwx, at.wx, 9, dt);
+    K.lwy = follow(K.lwy, at.wy, 9, dt);
   }
   if (K.lungeT > 0) return;
   K.st = 'breach'; K.lungeT = BREACH_TIME;
@@ -211,7 +210,7 @@ export function sharkOnBoost(g: Game): void {
   if (K.st === 'attack') K.dist += 20;
   if (C && (C.phase === 'sweep' || C.phase === 'sweepRise')) {
     C.outran = true;
-    g.rider.spd = Math.min(g.rider.spd + 46, 380);
+    g.rider.spd = Math.min(g.rider.spd + 54, 440);
     flash(g, 0.12, CY);
   }
 }

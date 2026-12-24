@@ -2,13 +2,13 @@ import { AG, CY, FW, MG } from '../../core/palette';
 import { bearingOf, clamp, follow, lerp, wrapPi } from '../../core/math';
 import { banner, buzz, flash, noise, plume, pop, sfx, shake, sharkSplash, splashCrown, spray, tone } from '../fx';
 import { curLevel } from '../progress';
-import { backToHunt, bite, cleared, fleck, fromRider } from './common';
+import { backToHunt, bite, cleared, fleck, fromRider, readTurn, whereIn } from './common';
 import type { ChargeMode, ChargePhase, Game, SharkCharge } from '../types';
 
 /* The four strikes. Each one winds up in plain sight, then commits to a place it can no longer change. */
 
 const WIND_UP = 0.9;
-const DASH_SPEED = 380;
+const DASH_SPEED = 440;
 /** Half the length of the lane a sweep runs, and the seconds it takes from end to end. */
 const LANE = 240, SWEEP_TIME = 1.62;
 const RISE_TIME = 0.66, MAW_TIME = 0.52, DIVE_TIME = 0.25, LEAP_TIME = 0.6;
@@ -54,9 +54,8 @@ function lock(g: Game, C: SharkCharge): void {
 }
 /** Puts the strike ring where you will be in `lead` seconds if nothing changes. */
 function lead(g: Game, C: SharkCharge, secs: number): void {
-  const r = g.rider;
-  C.aimX = r.wx + r.velx * secs;
-  C.aimY = r.wy + r.vely * secs;
+  const at = whereIn(g, secs);
+  C.aimX = at.wx; C.aimY = at.wy;
 }
 
 /* ---------- the wind-up ---------- */
@@ -86,8 +85,8 @@ const AIM: Record<ChargeMode, (g: Game, C: SharkCharge, dt: number) => void> = {
   },
   /** Across your bow, with its middle where you will be when the shark gets there. */
   sweep(g, C, dt) {
-    const K = g.shark, r = g.rider, sin = Math.sin(r.h), cos = Math.cos(r.h);
-    const ahead = clamp(Math.hypot(r.velx, r.vely) * (C.t + 0.82), 72, 320);
+    const K = g.shark, r = g.rider, h = r.h + readTurn(r, C.t + 0.82), sin = Math.sin(h), cos = Math.cos(h);
+    const ahead = clamp(Math.hypot(r.velx, r.vely) * (C.t + 0.82), 72, 395);
     C.aimX = r.wx + sin * ahead; C.aimY = r.wy - cos * ahead;
     C.sx0 = C.aimX - cos * LANE * C.side; C.sy0 = C.aimY - sin * LANE * C.side;
     C.ex = C.aimX + cos * LANE * C.side; C.ey = C.aimY + sin * LANE * C.side;
@@ -96,8 +95,8 @@ const AIM: Record<ChargeMode, (g: Game, C: SharkCharge, dt: number) => void> = {
   },
   /** Completely dark. The shadow under you chases and never predicts, so any change of pace leaves it behind. */
   maw(g, C, dt) {
-    C.aimX = follow(C.aimX, g.rider.wx, 1.85, dt);
-    C.aimY = follow(C.aimY, g.rider.wy, 1.85, dt);
+    C.aimX = follow(C.aimX, g.rider.wx, 2.28, dt);
+    C.aimY = follow(C.aimY, g.rider.wy, 2.28, dt);
     g.shark.sub = Math.max(g.shark.sub, 0.2);
   },
   pounce(g, C) { lead(g, C, C.t + DIVE_TIME + LEAP_TIME); },
@@ -169,7 +168,7 @@ function dash(g: Game, C: SharkCharge, dt: number): void {
   }
   if (C.t > 0) return;
   splashCrown(g, K.wx, K.wy, 20, 110);
-  if (!C.jumped && C.minDD < 45) dodged(g, 'DODGED!', 500);
+  if (!C.jumped && C.minDD < 55) dodged(g, 'DODGED!', 500);
   backToHunt(g, 60);
 }
 
@@ -199,8 +198,8 @@ function rollOver(g: Game, C: SharkCharge, dt: number, before: number): void {
   // it corrects on the way up, unless a turbo has already beaten it. Then it goes where it was pointed
   const bend = p < 0.45 && !C.outran ? 1.9 * dt : 0;
   C.rise += clamp(wrapPi(bearingOf(r.wx - K.wx, r.wy - K.wy) - C.rise), -bend, bend);
-  K.wx += Math.sin(C.rise) * 300 * dt;
-  K.wy -= Math.cos(C.rise) * 300 * dt;
+  K.wx += Math.sin(C.rise) * 350 * dt;
+  K.wy -= Math.cos(C.rise) * 350 * dt;
   C.arc = Math.sin(p * Math.PI) * 46;
   const d = fromRider(g, K.wx, K.wy);
   C.minDD = Math.min(C.minDD, d);
@@ -221,7 +220,7 @@ function rollOver(g: Game, C: SharkCharge, dt: number, before: number): void {
   sfx(g, 'snap');
   shake(g, 4);
   if (!C.jumped && C.outran) { g.run.score += 500; banner(g, 'OUTRAN IT!', CY, 1.1, '+500'); }
-  else if (!C.jumped && C.minDD < 60) dodged(g, 'DODGED!', 500);
+  else if (!C.jumped && C.minDD < 74) dodged(g, 'DODGED!', 500);
   backToHunt(g, 70);
 }
 function rollOverFx(g: Game, C: SharkCharge, d: number, dt: number, passed: (at: number) => boolean): void {
@@ -251,7 +250,7 @@ function mawUp(g: Game, C: SharkCharge, dt: number): void {
   const d = fromRider(g, C.aimX, C.aimY), over = g.rider.hgt >= 16;
   if (d < 24 && !over && hungry(g)) { bite(g); return; }
   if (d < 36 && over) cleared(g, 'OVER THE MAW!', 1500, 1.5, 0.4);
-  else if (d < 60) dodged(g, 'OUTRAN IT!', 700);
+  else if (d < 74) dodged(g, 'OUTRAN IT!', 700);
   else banner(g, 'IT SURFACED SHORT!', AG, 1.1);
   backToHunt(g, 70);
 }
@@ -290,7 +289,7 @@ function leap(g: Game, C: SharkCharge, dt: number): void {
   const d = fromRider(g, C.aimX, C.aimY), over = g.rider.hgt >= 14;
   if (d < 20 && !over && hungry(g)) { bite(g); return; }
   if (d < 30 && over) cleared(g, 'OVER THE JAWS!', 1000, 1.4, 0.35);
-  else if (d < 55) dodged(g, 'DODGED!', 500);
+  else if (d < 68) dodged(g, 'DODGED!', 500);
   else banner(g, 'IT MISSED!', AG, 1.1);
   backToHunt(g, 70);
 }

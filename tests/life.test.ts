@@ -81,7 +81,7 @@ describe('rings', () => {
     const g = empty();
     const ring = putRing(g, 0, 0);
     ride(g, 0.1, stay());
-    expect(ring.rT).toBeGreaterThan(70);
+    expect(ring.rT).toBeGreaterThan(55);
     ring.rT = 0.5;
     ride(g, 2, stay(200));
     expect(ring.taken, 'still in sight').toBe(true);

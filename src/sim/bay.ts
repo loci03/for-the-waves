@@ -13,7 +13,7 @@ const BAY_SEED = 73;
 const ring = (wx: number, wy: number, air = false): Ring =>
   ({ k: 'ring', wx, wy, air, taken: false, rT: 0, bloom: false, temp: false });
 const ramp = (wx: number, wy: number, face: number, mega: boolean, onWing = false): Ramp =>
-  ({ k: 'ramp', wx, wy, face, mega, onWing });
+  ({ k: 'ramp', wx, wy, face, mega, onWing, hitT: -99 });
 
 /** Compass offset: `along` ahead and `across` to the right of someone facing `h` at (x, y). */
 const off = (x: number, y: number, h: number, along: number, across = 0): Pt => ({

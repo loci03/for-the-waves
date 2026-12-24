@@ -6,6 +6,7 @@ import { GFIRE_F, RING_F } from '../art';
 import { lootIcon } from '../scene/loot';
 import { HEAT_LIMIT } from '../sim/law';
 import { curLevel } from '../sim/progress';
+import { CRUISE } from '../sim/rider';
 import type { Painter } from '../gfx/painter';
 import type { Game, LootKind } from '../sim/types';
 import type { Rect } from './layout';
@@ -128,12 +129,14 @@ export function perkIcon(p: Painter, icon: Perk['icon'], x: number, y: number, s
 /* ---------- speed ---------- */
 
 export const knots = (g: Game): number => Math.round(g.rider.spd * 0.3);
+/** 0 at a cruise, 1 flat out. */
+const warmth = (spd: number): number => clamp((spd - CRUISE + 10) / 200, 0, 1);
 /** Gold at a cruise, hot pink flat out. */
 export function heatOfSpeed(g: Game): { frac: number; col: string } {
-  const frac = clamp((g.rider.spd - 140) / 180, 0, 1);
+  const frac = warmth(g.rider.spd);
   return { frac, col: hexLerp(YL, MG, Math.round(frac * 12) / 12) };
 }
-const TOP = 380, TICKS = 26;
+const TOP = 440, TICKS = 26;
 /** A half-round dial standing on (cx, cy). */
 export function speedDial(k: Kit, cx: number, cy: number, R: number): void {
   const { p, g } = k, now = clamp(g.rider.spd / TOP, 0, 1), { col } = heatOfSpeed(g);
@@ -142,7 +145,7 @@ export function speedDial(k: Kit, cx: number, cy: number, R: number): void {
     for (let r = r0; r <= r1; r++) p.rect(Math.round(cx + x * r) - o, Math.round(cy + y * r) - o, th, th, c);
   };
   for (let i = 0; i <= TICKS; i++) {
-    const f = i / TICKS, lit = f <= now, hue = hexLerp(YL, MG, clamp((f * TOP - 140) / 180, 0, 1));
+    const f = i / TICKS, lit = f <= now, hue = hexLerp(YL, MG, warmth(f * TOP));
     spoke(f, R - 6, R, lit ? hue : '#1b2f42', 2);
     if (i % 5 === 0) spoke(f, R - 10, R - 8, '#8fa8bd', 1);
   }

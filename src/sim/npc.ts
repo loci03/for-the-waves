@@ -1,16 +1,17 @@
 import type { Rng } from '../core/rng';
 import { AG, CY, FW, MG, OR, YL } from '../core/palette';
-import { TAU, bearingOf, clamp, decay60, hypot2, lerp, wrapPi } from '../core/math';
+import { TAU, bearingOf, clamp, decay60, lerp, wrapPi } from '../core/math';
 import { banner, part, pop, sfx, shake, splashCrown, spray } from './fx';
 import { keepOffLand } from './hull';
 import { landAhead } from './land';
+import { rideRampAs } from './ramps';
 import { stepTakedown, takedown } from './takedown';
 import type { Game, Heading, Npc } from './types';
 
 export function newNpc(rng: Rng, i: number): Npc {
   const a = (i / 4) * TAU + 0.5, d = 500 + i * 240;
   return {
-    wx: Math.sin(a) * d, wy: -Math.cos(a) * d, h: rng.angle(), spd: rng.rnd(115, 150), tx: 0, ty: 0, ret: 0, after: null,
+    wx: Math.sin(a) * d, wy: -Math.cos(a) * d, h: rng.angle(), spd: rng.rnd(135, 175), tx: 0, ty: 0, ret: 0, after: null, ramp: null,
     air: false, hgt: 0, vh: 0, spin: 0, spinV: 0, wakeT: 0, skin: i % 4, td: null, eek: false, passed: false,
     fleeT: 0, fleeX: 0, fleeY: 0,
   };
@@ -106,18 +107,11 @@ function fly(g: Game, n: Npc, d: number, dt: number): void {
   if (d < 380 && g.crng.chance(0.5)) pop(g, 'WOO!', n.wx, n.wy, g.crng.pick([CY, MG, YL, AG]));
 }
 function hitRamps(g: Game, n: Npc): void {
-  for (const ramp of g.bay.ramps) {
-    const reach = ramp.mega ? 17 : 11;
-    if (hypot2(ramp.wx - n.wx, ramp.wy - n.wy) >= reach * reach) continue;
-    const off = Math.abs(wrapPi(n.h - ramp.face));
-    if (off < 1.25 || off > Math.PI - 1.25) {
-      n.air = true;
-      n.vh = g.rng.rnd(140, 205);
-      n.spinV = g.crng.chance(0.55) ? g.crng.rnd(4, 9) * g.crng.sign() : 0;
-      spray(g, n.wx, n.wy, 8, FW, 60, true);
-    }
-    return;
-  }
+  if (!rideRampAs(g, n)) return;
+  n.air = true;
+  n.vh = g.rng.rnd(140, 205);
+  n.spinV = g.crng.chance(0.55) ? g.crng.rnd(4, 9) * g.crng.sign() : 0;
+  spray(g, n.wx, n.wy, 8, FW, 60, true);
 }
 function leaveWake(g: Game, n: Npc, d: number, dt: number): void {
   n.wakeT -= dt;
