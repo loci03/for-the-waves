@@ -163,7 +163,7 @@ const input = new Input(canvas, {
     else if (g.mode === 'pause') act('resume');
     return g.mode !== 'play';
   },
-  airborne: () => g.mode === 'play' && g.rider.air && !g.rider.grind,
+  airborne: () => g.mode === 'play' && g.rider.air,
   tap: () => hop(g),
   trick: (wish) => { queueTrick(g, wish); },
   offSki: () => { queueOffSki(g); },

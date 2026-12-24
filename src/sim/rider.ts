@@ -75,8 +75,9 @@ export function wipeout(g: Game, why = 'WIPEOUT!'): void {
   r.wipeT = WIPE_TIME; r.invT = 2.2;
   r.wipeDir = g.crng.sign(); r.wipeSplash = false;
   r.squash = 0; r.stretch = 0;
-  // finished tricks are not lost: the next clean landing pays for them
   r.air = false; r.hgt = 0; r.vh = 0; r.ramp = null;
+  // a jump that ends like this pays nothing, not even on the next landing
+  r.airTricks = 0; r.trickPts = 0;
   clearTricks(g);
   g.run.combo = 0; g.run.streak = 0; g.run.trickyT = 0;
   splashCrown(g, r.wx, r.wy, 30, 120);

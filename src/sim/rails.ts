@@ -11,7 +11,9 @@ export { seedRails } from './railmap';
 const CATCH_LOW = 7, CATCH_HIGH = 24, CATCH_WIDE = 11, WITHIN = 1.05;
 /** No point locking on for the last few feet. */
 const LEAST_RIDE = 20;
-const PIPE_HEIGHT = 11, KICK = 130, BASE = 250, PER_SECOND = 700;
+const PER_SECOND = 700;
+/** It carries you to its end, however long that takes. */
+const PIPE = { base: 250, hgt: 11, kick: 130, longest: 99, word: 'SLIDE!' };
 /** The world turns with the rider, so on a bend it may only turn this fast (radians a second). */
 const MAX_TURN = 1.6;
 const SOUND_GAP = 0.12;
@@ -26,7 +28,7 @@ export function stepRails(g: Game, dt: number): void {
 
 function slide(g: Game, gr: Grind, rail: Rail, dt: number): void {
   const r = g.rider, before = gr.t;
-  rideGrind(g, gr, dt, PER_SECOND, PIPE_HEIGHT, 60);
+  rideGrind(g, gr, dt, PER_SECOND, 60);
   gr.along = clamp(gr.along, 0, rail.len);
   const i = segmentAt(rail, gr.along);
   seat(g, gr, pipeX(rail, i, gr.along), pipeY(rail, i, gr.along));
@@ -40,7 +42,7 @@ function slide(g: Game, gr: Grind, rail: Rail, dt: number): void {
   r.velx = Math.sin(way) * r.spd; r.vely = -Math.cos(way) * r.spd;
 
   if (Math.floor(gr.t / SOUND_GAP) !== Math.floor(before / SOUND_GAP)) sfx(g, 'grind', gr.t);
-  if (gr.along <= 0 ? gr.dir < 0 : gr.along >= rail.len && gr.dir > 0) finishGrind(g, gr, KICK);
+  if (gr.along <= 0 ? gr.dir < 0 : gr.along >= rail.len && gr.dir > 0) finishGrind(g, gr);
 }
 
 /** Locks the rider onto the nearest point of the pipe if he is over it and more or less lined up. */
@@ -52,7 +54,7 @@ function catchRail(g: Game, rail: Rail): boolean {
   if (hypot2(r.wx - x, r.wy - y) > CATCH_WIDE * CATCH_WIDE) return false;
   const dir = linedUp(r.h, bearingAt(rail, along), WITHIN);
   if (!dir || (dir > 0 ? rail.len - along : along) < LEAST_RIDE) return false;
-  startGrind(g, rail, along, dir, BASE, x, y, 'SLIDE!');
+  startGrind(g, rail, along, dir, { ...PIPE, from: 0, to: rail.len }, x, y);
   return true;
 }
 

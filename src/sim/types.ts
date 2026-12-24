@@ -32,13 +32,17 @@ export interface Grind {
   along: number;
   dir: 1 | -1;
   score: number;
+  /** Where it ends for somebody going `dir`, the longest it lasts, and how it throws him off: from that height, that fast. */
+  end: number; longest: number; hgt: number; kick: number;
   /** How far off the middle the rider touched down, eased out so nobody is yanked onto the rail. */
   ox: number; oy: number;
 }
 
 export interface Rider extends Heading {
   spd: number; velx: number; vely: number;
-  steer: number; bank: number; carveHold: number;
+  steer: number; bank: number;
+  /** How far the edge has dug in, 0..1. */
+  carveHold: number;
   hgt: number; vh: number; air: boolean; airT: number; airPeak: number; hangDone: boolean;
   trick: ActiveTrick | null; trickQ: TrickId[]; airTricks: number; trickPts: number;
   /** Rotation of the ski while tricking. */

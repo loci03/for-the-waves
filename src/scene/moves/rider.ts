@@ -19,8 +19,10 @@ const until = (left: number, len: number): number => clamp(left / len, 0, 1);
 export function stanceOf(g: Game): Stance {
   const r = g.rider, yaw = clamp(r.steer * 0.3 + r.bank * 0.3, -0.6, 0.6);
   let body = seated(yaw);
-  if (r.grind) body = strike(body, balance(teeter(g), r.grind.on.k !== 'rail'), ease(r.grind.t, 0, 0.14));
-  else if (r.air) body = flying(body, g);
+  if (r.grind) {
+    body = strike(body, balance(teeter(g), r.grind.on.k !== 'rail'), ease(r.grind.t, 0, 0.14));
+    if (r.trick) body = shiver(performTrick(body, r.trick, g.t), g.t, 0.35);
+  } else if (r.air) body = flying(body, g);
   // down over the bars for the climb, ready to spring
   else if (r.ramp) body = strike(body, CROUCH, 0.85);
   else body = riding(body, g);
@@ -32,7 +34,7 @@ const teeter = (g: Game): number => Math.sin(g.t * 8.5) * 0.6 + Math.sin(g.t * 5
 
 function lie(g: Game): Turn {
   const r = g.rider;
-  if (r.grind) return { spin: teeter(g) * 0.07, pitch: -0.1, roll: teeter(g) * 0.2 };
+  if (r.grind && !r.trick) return { spin: teeter(g) * 0.07, pitch: -0.1, roll: teeter(g) * 0.2 };
   if (r.trick || r.spin || r.pitch || r.roll) {
     // lifting the nose shows a nac-nac's leg going over; the classic's flat picture could not tell up from down
     const type = r.trick?.type, nac = type === 'nac' || type === 'nacro';

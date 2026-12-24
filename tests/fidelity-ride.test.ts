@@ -119,7 +119,7 @@ describe('air', () => {
     expect(g.rider.wipeT).toBe(0);
     expect(g.run).toMatchObject({ bestTrick: pts, bestTrickName: name });
   });
-  it('still pays for finished tricks after a slam, on the next clean landing', () => {
+  it('pays nothing for a jump that ends in a slam, not even on the next landing', () => {
     const g = openWater(200);
     launch(g, true);
     queueTrick(g, 'back');
@@ -127,7 +127,7 @@ describe('air', () => {
     const before = g.run.score;
     hop(g);
     ride(g, 1);
-    near(g.run.score - before, 809.4, 0.002, 'a plain hop');
+    near(g.run.score - before, 9.02, 0.002, 'a plain hop');
     expect(g.rider).toMatchObject({ airTricks: 0, trickPts: 0 });
   });
 });

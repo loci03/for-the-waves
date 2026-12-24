@@ -124,7 +124,8 @@ describe('rings', () => {
   });
   it('bloom afresh each level', () => {
     const g = startRun({ seed: 3 });
-    const seeded = g.bay.rings.length;
+    const seeded = g.bay.rings.filter((r) => !r.bloom).length;
+    expect(g.bay.rings, 'from the start').toHaveLength(seeded + 60);
     for (const laps of [5, 20]) {
       g.run.laps = laps;
       seedRingBloom(g, level(laps).bloom);
@@ -403,8 +404,8 @@ describe('the beach', () => {
   it('runs from a ski that roars past and calms down again', () => {
     const g = empty();
     seedBeach(g);
-    const wader = crowd(g).find((p) => p.kind === 'wade')!;
-    Object.assign(g.rider, { wx: wader.wx, wy: wader.wy + 60, spd: 150 });
+    const wader = crowd(g).find((p) => p.kind === 'wade')!, out = bearingOf(wader.wx - wader.isl.wx, wader.wy - wader.isl.wy);
+    Object.assign(g.rider, { wx: wader.wx + Math.sin(out) * 60, wy: wader.wy - Math.cos(out) * 60, spd: 150 });
     advance(g, FRAME);
     expect(wader.scare).toBeGreaterThan(2);
     ride(g, 1.5, stay());

@@ -8,7 +8,7 @@ import { newShow, stepTitle } from './show';
 import { stepProps } from './props';
 import { stepTraffic } from './traffic';
 import { seedRails } from './rails';
-import { stepRings } from './rings';
+import { seedRingBloom, stepRings } from './rings';
 import { newNpc, stepNpcs } from './npc';
 import { stepCops, stepWires } from './law';
 import { stepBombs, stepRaider } from './raider';
@@ -16,7 +16,7 @@ import { stepHearts, stepPink } from './pink';
 import { stepLoot } from './loot';
 import { seedBarras, seedBeach, seedGators, stepWild } from './wild';
 import { newShark, startAttack, stepShark } from './shark';
-import { resultCount, resultsIn, stepZoneLook } from './progress';
+import { curLevel, resultCount, resultsIn, stepZoneLook } from './progress';
 import type { Fx, Game, Run } from './types';
 
 /** The sim is tuned and tested at this step; app/main.ts never takes a bigger one. */
@@ -69,6 +69,7 @@ export function startRun(opts: GameOptions): Game {
   g.mode = 'play';
   g.rider.spd = 150;
   g.run.hint.cp = 6;
+  seedRingBloom(g, curLevel(g).bloom);
   banner(g, 'RIDE!', CY, 1.1);
   g.cues.push({ k: 'song' });
   return g;
