@@ -475,4 +475,15 @@ export interface Game {
   /** Why the run ended, and how long ago. */
   over: { why: string; t: number };
   pause: { t: number; resume: number };
+  /** What goes on behind the title. */
+  show: Show;
+}
+/** The little film behind the title. It starts over for as long as nobody taps. */
+export interface Show {
+  /** Seconds into this round, and how many went before. */
+  t: number; round: number;
+  /** The wave that is about to throw him into the air. */
+  swell: { wx: number; wy: number; h: number; t: number } | null;
+  /** The shark on his tail: `right` and `back` of the ski, and how far through its leap (0 while only the fin shows). */
+  hunter: { wx: number; wy: number; right: number; back: number; up: number; leap: number } | null;
 }

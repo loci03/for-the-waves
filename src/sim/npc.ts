@@ -137,9 +137,10 @@ function bumpFenders(g: Game, n: Npc): void {
   sfx(g, 'bump');
 }
 
-/** Behind the title they just wander. */
-export function stepTitleNpcs(g: Game, dt: number): void {
-  for (const n of g.npcs) {
+/** Behind the title they just wander, but for the first few: those are in the race (show.ts). */
+export function stepTitleNpcs(g: Game, dt: number, racers: number): void {
+  for (let i = racers; i < g.npcs.length; i++) {
+    const n = g.npcs[i]!;
     n.h += Math.sin(g.t * 0.4 + n.spd) * 0.5 * dt;
     keepOffLand(g, n, dt, 2, 80);
     if (Math.hypot(n.wx, n.wy) > 2200) n.h = bearingOf(-n.wx, -n.wy);

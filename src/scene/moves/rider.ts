@@ -75,25 +75,30 @@ function riding(b: Body, g: Game): Body {
   const off = easingOff(r);
   b = sway(b, [0, 0, 0], [0, off * 2, off], [0, off * 2.5, off]);
 
-  if (g.mode === 'title') b = lazing(b, t);
+  if (g.mode === 'title') b = showing(b, g);
   else if (hunting(g.shark) && g.mode === 'play') b = lookBack(b, g);
   b = stunned(b, g);
   b = cheering(b, g);
   return strike(b, SLAMMED, Math.min(1, r.squash * 1.25));
 }
 
-/** Behind the title: a look to either side, and a wave at you. */
-function lazing(b: Body, t: number): Body {
-  const at = t % 9, left = ease(at, 1, 1.4) * (1 - ease(at, 2.2, 2.6)), right = ease(at, 3, 3.4) * (1 - ease(at, 4, 4.4));
-  const wave = ease(at, 5.4, 5.8) * (1 - ease(at, 7.4, 7.8));
-  b = sway(b, [0, 0, 0], [0, 1.2, 0.6], [right - left, 1.6, 0.6], (right - left) * 1.3);
+/** Behind the title: a look at the rival on either side, a wave at you, and over the shoulder once the fin is up. */
+function showing(b: Body, g: Game): Body {
+  const { t: at, hunter } = g.show, t = g.t;
+  if (hunter) return glance(b, t, hunter.back < 110);
+  const left = ease(at, 0.1, 0.3) * (1 - ease(at, 0.55, 0.75)), right = ease(at, 0.75, 0.95) * (1 - ease(at, 1.15, 1.35));
+  const wave = ease(at, 3.95, 4.2) * (1 - ease(at, 4.95, 5.2));
+  b = sway(b, [0, 0, 0], [0, 0.6, 0.3], [right - left, 0.8, 0.3], (right - left) * 1.3);
   return strike(b, { ...fist(1), hands: [null, [11 + Math.sin(t * 11) * 3, 0, 25]], look: 2.6 }, wave);
 }
 /** Quick looks over the shoulder, and a long one at a shark that is right there. */
 function lookBack(b: Body, g: Game): Body {
   const K = g.shark, t = g.t, r = g.rider;
   if (K.st === 'circle') return sway(b, [0, 0, 0.5], [0, 0.5, 0.5], [0, 0.5, 0.5], clamp(wrapPi(K.ca - r.h), -2.6, 2.6));
-  const near = K.dist < 110, every = near ? 1.5 : 2.6, at = t % every, side = Math.floor(t / every) % 2 ? 1 : -1;
+  return glance(b, t, K.dist < 110);
+}
+function glance(b: Body, t: number, near: boolean): Body {
+  const every = near ? 1.5 : 2.6, at = t % every, side = Math.floor(t / every) % 2 ? 1 : -1;
   const k = ease(at, 0, 0.16) * (1 - ease(at, near ? 0.75 : 0.5, near ? 0.95 : 0.7));
   return sway(b, [side * k * 0.6, 0, k], [side * k * 2, k * 2, 0], [side * k * 4, k * 3.5, 0], side * 2.5 * k);
 }

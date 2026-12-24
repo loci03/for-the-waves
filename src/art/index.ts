@@ -14,3 +14,4 @@ export { RING_F, FLAG_F, sprBuoy, sprCP, sprLog, sprCrate, sprCrateFake, sprKick
 export { RAIL, sprRailPost, sprRailEnd } from './rails';
 export { sprIsle, sprLH, sprPalm, KLP_F } from './scenery';
 export { GFIRE_F } from './gauge';
+export { cutLogo, type Logo } from './logo';

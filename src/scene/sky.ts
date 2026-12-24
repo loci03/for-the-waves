@@ -19,7 +19,9 @@ export function orbs(v: View, pal: Pal): { x: number; glow: number } {
 }
 const orbX = (v: View, off: number): number => Math.round(v.w / 2 + (off / SKY_HALF) * (v.w / 2 + 50));
 
-export function drawSky(p: Painter, v: View, g: Game, pal: Pal): void {
+/** `own` paints the title's sky, which has clouds and gulls in common with this one. */
+export function drawSky(p: Painter, v: View, g: Game, pal: Pal, own?: () => void): void {
+  if (own) { p.clip(0, 0, v.w, v.hor - 2); own(); clouds(p, v, g, pal); p.unclip(); gulls(p, v, g); return; }
   p.clip(0, 0, v.w, v.hor - 6);
   stars(p, v, g, pal);
   const sun = wrapPi(SUN_AZ - v.head), moon = wrapPi(SUN_AZ + Math.PI - v.head);
@@ -27,7 +29,10 @@ export function drawSky(p: Painter, v: View, g: Game, pal: Pal): void {
   if (pal.night > 0.25 && Math.abs(moon) <= SKY_HALF) drawMoon(p, orbX(v, moon), moonRow(v));
   clouds(p, v, g, pal);
   p.unclip();
-  if (g.mode !== 'title') farIslands(p, v, g, pal);
+  farIslands(p, v, g, pal);
+  gulls(p, v, g);
+}
+function gulls(p: Painter, v: View, g: Game): void {
   for (const gull of g.gulls) {
     const x = v.sx(gull.wx, gull.wy);
     if (x < -8 || x > v.w + 8) continue;

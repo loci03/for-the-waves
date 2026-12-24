@@ -1,7 +1,8 @@
 import { AG, CY, FW, INK, MG, OR, YL } from '../core/palette';
 import { clamp, easeOutBack, fmt, mmss } from '../core/math';
 import { MAX_LEVEL } from '../core/levels';
-import { sprFin, sprJaw, sprRaider } from '../art';
+import { sprJaw, sprRaider } from '../art';
+import type { Painter } from '../gfx/painter';
 import { RESUME_BEAT } from '../sim/game';
 import { ROWS_AT, ROW_STEP, curLevel } from '../sim/progress';
 import type { Game } from '../sim/types';
@@ -12,7 +13,8 @@ import {
   CALM, GO, blink, bottom, choice, choiceRow, choiceW, dim, finger, guideChoice, right, soundChoice, tableChoice,
   type Choice, type Kit,
 } from './kit';
-import { text } from './text';
+import { ROWS, stage } from './stage';
+import { text, textW } from './text';
 
 /* Title, pause and results. Each fills a whole screen, or keeps to its halves when the screen is folded. */
 
@@ -23,83 +25,71 @@ const eased = (t: number, at: number, dur: number): number => easeOutBack(clamp(
 
 /* ---------- title ---------- */
 
+/** The name itself, and all that goes on around it, is part of the picture: scene/title.ts. */
 export function drawTitle(k: Kit): void {
-  const { L, g, t } = k, { ride } = L;
-  passingFin(k);
+  const { L, g, t, u } = k, c = L.clear, best = g.run.hi > 0 ? 'BEST ' + fmt(g.run.hi) : '';
   if (L.deck) {
-    const sub = g.run.hi > 0 ? 'BEST ' + fmt(g.run.hi) : '';
-    logo(k);
     drawMenuDeck(k, {
       info: (a) => howTo(k, a), infoH: 110, choices: [guideChoice(k), soundChoice(k), ...tableChoice(k)],
-      main: { act: 'start', label: 'TAP TO RIDE', look: GO, col: YL, blinks: true, sub }, ready: true,
+      main: { act: 'start', label: 'TAP TO RIDE', look: GO, col: YL, blinks: true, sub: best }, ready: true,
     });
     return;
   }
-  logo(k);
-  // the foot of a tall screen is the better one, wherever it leaves the ski and the call to ride in the open
-  const roomy = bottom(L.clear) - tallFootH(k) - 24 * k.u > ride.y + ride.h * 0.56 + 26;
-  const top = L.shape !== 'wide' || roomy ? tallFoot(k) : wideFoot(k);
-  if (t < 0.8 || (t > 1.5 && !blink(t, 1.6))) return;
-  text(k.p, 'TAP TO RIDE', middle(L.clear), top - 20 * k.u, { sc: 2 * k.u, col: YL, align: 'c', out: INK });
+  const st = stage(L, u), top = L.ride.y + st.foot, cx = L.ride.x + st.cx;
+  water(k, top);
+  if (st.split) wideFoot(k, top); else tallFoot(k, top);
+  if (best && t > 0.9) text(k.p, best, cx, c.y + 5 * u, { sc: u, col: YL, align: 'c', out: INK });
+  if (t > 0.9) call(k, cx, top, st.split ? Math.min(c.w * 0.49, 2 * (cx - c.x)) : c.w);
 }
-
-/** Drops in one line at a time: FOR THE stands on the horizon, WAVES floats on the water. Bigger on bigger screens. */
-function logo(k: Kit): void {
-  const { p, t, L } = k, s = clamp(Math.floor(Math.min(L.ride.w, L.ride.h) / 130), 2, 5), cx = middle(L.clear);
-  const rim = s > 2 ? 2 : 1, y = Math.max(L.clear.y + 6, L.ride.y + L.ride.hor - 8 * s);
-  text(p, 'FOR THE', cx, y - (1 - eased(t, 0.1, 0.45)) * 70, { sc: s, align: 'c', out: INK, wave: 1, t });
-  const low = y + 10 * s - (1 - eased(t, 0.22, 0.55)) * 100;
-  text(p, 'WAVES', cx, low, { sc: 2 * s, col: CY, align: 'c', out: MG, rim, wave: 2, t });
-  if (t > 0.6) text(p, 'OPEN WATER', cx, y + 27 * s + 4, { sc: Math.max(k.u, s >> 1), col: MG, align: 'c', out: INK });
+/** TAP TO RIDE, as big as it fits, on a beat, with arrows running in at both ends. */
+const PULSE = [YL, YL, YL, YL, FW, YL, YL, YL, YL, OR, MG, OR] as const;
+function call(k: Kit, cx: number, top: number, room: number): void {
+  const { p, t, u } = k, said = 'TAP TO RIDE', sc = [3 * u, 2 * u].find((n) => textW(said, n) + 28 * n <= room) ?? u;
+  const w = textW(said, sc), beat = (t * 1.9) % 1, y = Math.round(top - 13 * sc + (beat < 0.14 ? -sc : 0));
+  text(p, said, cx, y, { sc, col: PULSE[Math.floor(t * 11) % PULSE.length], align: 'c', out: INK, rim: sc > 2 ? 2 : 1 });
+  for (let side = -1; side <= 1; side += 2) for (let i = 0; i < 2; i++) {
+    const near = 5 * sc + i * 4 * sc + Math.round((1 - beat) * 2) * sc;
+    chevron(p, Math.round(cx + side * (w / 2 + near)), y, sc, -side, i ? OR : YL);
+  }
 }
-/** The shark is out there. */
-function passingFin(k: Kit): void {
-  const { p, t, L: { ride } } = k, x = ride.x + Math.round((t * 14) % (ride.w + 60)) - 30, y = ride.y + Math.round(ride.h * 0.68);
-  p.clip(ride.x, ride.y, ride.w, ride.h);
-  p.lit(sprFin, x, y - 14, sprFin.w * 2, sprFin.h * 2, 0.85);
-  for (let i = 1; i < 8; i++) p.rect(x + 13 - i * 2, y + 14 + i, i * 3, 1, FW, 0.4);
-  p.unclip();
+/** Seven rows high and three wide, pointing to `dir`. */
+function chevron(p: Painter, x: number, y: number, s: number, dir: number, col: string): void {
+  for (let pass = 0; pass < 2; pass++) for (let r = 0; r < 7; r++) {
+    const at = x + dir * (3 - Math.abs(r - 3)) * s - s, o = pass ? 0 : 1;
+    p.rect(at - o, y + r * s - o, 2 * s + 2 * o, s + 2 * o, pass ? col : INK);
+  }
 }
-/** A dark strip along the bottom to read on. Returns its top. */
-function strip(k: Kit, top: number): number {
-  const { p, L } = k;
-  dim(p, { x: 0, y: top, w: L.w, h: L.h - top }, 0.72);
-  p.rect(0, top, L.w, 1, CY, 0.35);
-  return top;
+/** The foot of the screen is under water: dark enough to read on, with a line of foam on top. */
+function water(k: Kit, top: number): void {
+  const { p, L, t } = k, step = 3 * k.u;
+  dim(p, { x: 0, y: top + 4, w: L.w, h: L.h - top - 4 }, 0.8);
+  for (let x = 0; x < L.w; x += step) {
+    const y = top + Math.round(Math.sin(x * 0.05 + t * 2.4) * 1.8 + Math.sin(x * 0.13 - t * 1.7) * 1.2);
+    p.rect(x, y, step, top + 4 - y, '#04101f', 0.8);
+    p.rect(x, y - 1, step, 1, CY, 0.75);
+    if ((x / step + Math.floor(t * 5)) % 7 < 2) p.rect(x, y - 2, step, 1, FW, 0.8);
+  }
 }
-const ROWS = 4;
-const tallFootH = (k: Kit): number => finger(k.L) + (ROWS * 11 + 22 + (k.g.run.hi > 0 ? 12 : 0)) * k.u;
-/** Instructions, best score and options, one under the other. */
-function tallFoot(k: Kit): number {
-  const { L, g, u } = k, c = L.clear, cx = middle(c), btn = finger(L), top = strip(k, bottom(c) - tallFootH(k));
-  instructions(k, cx, top + 7 * u, ROWS);
-  if (g.run.hi > 0) text(k.p, 'BEST ' + fmt(g.run.hi), cx, top + (ROWS * 11 + 14) * u, { sc: u, col: YL, align: 'c' });
-  const list = [guideChoice(k), soundChoice(k), ...tableChoice(k)];
-  choiceRow(k, list, cx, bottom(c) - 4 * u - btn / 2, choiceW(u, 9), c);
-  return top;
+/** Instructions and options, one under the other. */
+function tallFoot(k: Kit, top: number): void {
+  const { L, u } = k, c = L.clear, cx = middle(c);
+  instructions(k, cx, top + 9 * u, ROWS);
+  choiceRow(k, [guideChoice(k), soundChoice(k), ...tableChoice(k)], cx, bottom(c) - 4 * u - finger(L) / 2, choiceW(u, 9), c);
 }
 /** Sideways there is little height: the options go to either side of the instructions. */
-function wideFoot(k: Kit): number {
-  const { L, g, u } = k, c = L.clear, cx = middle(c), w = choiceW(u, 9), gap = 6 * u;
+function wideFoot(k: Kit, top: number): void {
+  const { L, u } = k, c = L.clear, cx = middle(c), w = choiceW(u, 9), gap = 6 * u, h = 20 * u;
   const options = [guideChoice(k), soundChoice(k), ...tableChoice(k)];
-  if (c.w < 264 * u + 2 * (w + 2 * gap)) {
-    // no room beside them either: the options go up to the corners
-    const top = strip(k, bottom(c) - 45 * u);
-    instructions(k, cx, top + 5 * u, 2);
-    if (g.run.hi > 0) text(k.p, 'BEST ' + fmt(g.run.hi), cx, top + 33 * u, { sc: u, col: YL, align: 'c' });
-    choice(k, options[0]!, { x: c.x + gap, y: c.y + gap, w, h: 20 * u }, c);
-    choice(k, options[1]!, { x: right(c) - gap - w, y: c.y + gap, w, h: 20 * u }, c);
-    return top;
+  instructions(k, cx, top + 7 * u, ROWS);
+  const inner = 134 * u + gap, most = Math.ceil(options.length / 2);
+  if (c.w / 2 < inner + most * (w + gap)) {
+    // no room beside them either: the options go up to the corner over the ride
+    const row = (i: number): Rect => ({ x: right(c) - gap - w - i * (w + gap), y: c.y + gap, w, h });
+    options.reverse().forEach((o, i) => choice(k, o, row(i), c));
+    return;
   }
-  const best = g.run.hi > 0 ? 11 * u : 0, top = strip(k, bottom(c) - (52 + best) * u);
-  const cy = Math.round((top + bottom(c)) / 2), h = 20 * u;
-  instructions(k, cx, top + 5 * u, 4);
-  if (best) text(k.p, 'BEST ' + fmt(g.run.hi), cx, bottom(c) - 9 * u, { sc: u, col: YL, align: 'c' });
-  const inner = 140 * u + gap, slot = (x: number): Rect => ({ x: Math.round(x), y: cy - h / 2, w, h });
-  choice(k, options[0]!, slot(Math.max(c.x + gap, cx - inner - w)), c);
-  choice(k, options[1]!, slot(Math.min(right(c) - gap - w, cx + inner)), c);
-  if (options[2]) choice(k, options[2], slot(Math.min(right(c) - gap - w, cx + inner + w + gap)), c);
-  return top;
+  const y = Math.round((top + bottom(c)) / 2) + u - h / 2;
+  options.forEach((o, i) => choice(k, o, { x: Math.round(i ? cx + inner + (i - 1) * (w + gap) : cx - inner - w), y, w, h }, c));
 }
 function instructions(k: Kit, cx: number, y: number, rows: number): void {
   const { u } = k, pg = page(k, rows);

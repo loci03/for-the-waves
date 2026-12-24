@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { cutLogo } from '../src/art';
 import { TAU } from '../src/core/math';
 import { MAX_LEVEL, level } from '../src/core/levels';
 import { buildPal } from '../src/core/palette';
@@ -9,7 +10,9 @@ import { createGame, pauseGame, startRun } from '../src/sim/game';
 import { startPursuit } from '../src/sim/law';
 import type { Banner, Game } from '../src/sim/types';
 import { HOW_TO } from '../src/ui/hints';
+import { smallPrint } from '../src/ui/kit';
 import { layout, type Fold, type Layout, type Rect } from '../src/ui/layout';
+import { SUN_UP, stage } from '../src/ui/stage';
 import { fit, textW, wrap } from '../src/ui/text';
 import { Ui, type Action } from '../src/ui/ui';
 import { DEVICES } from '../tools/devices.mjs';
@@ -202,13 +205,30 @@ describe('the interface', () => {
       expect(faults(letters, L.deck ? [L.clear, L.deck] : [L.clear]), name).toEqual([]);
     }
   });
-  it('stands its name on the horizon and in the water', () => {
+  it('stands its name on the horizon, whole, and clear of everything else', () => {
     for (const [name, L] of screens) {
-      const { letters } = show(L, GAMES.title), sea = L.ride.y + L.ride.hor, waves = letters.slice(6, 11);
-      expect(words(letters), name).toMatch(/^FORTHEWAVES/);
-      expect(Math.min(...waves.map((a) => a.y)), name).toBeGreaterThan(sea - 4);
-      expect(Math.min(...waves.map((a) => a.y)), name).toBeLessThan(sea + 24);
+      const st = stage(L, smallPrint(L)), { ride, clear } = L, { h } = cutLogo(st.logoW);
+      const logo = { x: ride.x + st.cx - st.logoW / 2, y: ride.y + st.logoY, w: st.logoW, h };
+      // it rolls on the swell
+      expect(inside({ ...logo, y: logo.y - 3, h: h + 6 }, clear), name).toBe(true);
+      expect(st.logoY + h - st.hor, `${name}: in the water`).toBeGreaterThan(0);
+      expect(st.logoY + h - st.hor, `${name}: but not under it`).toBeLessThan(h * 0.25);
+      const { letters } = show(L, GAMES.title);
+      expect(letters.filter((a) => meet(a, logo)).map((a) => `${a.ch} at ${say(a)}`), name).toEqual([]);
+      const says = words(letters);
+      const best = letters.slice(says.indexOf('BEST128,450'), says.indexOf('BEST128,450') + 11);
+      if (!L.deck) expect(Math.max(...best.map((a) => a.y + a.h)) - ride.y, `${name}: the best score over the sun`).toBeLessThan(st.hor - st.sunR * SUN_UP);
+      for (const w of ['TAPTORIDE', 'BEST128,450', 'SOUNDON']) expect(says, name).toContain(w);
+      expect(st.skiY, name).toBeGreaterThan(st.logoY + h);
+      expect(st.skiY, name).toBeLessThan(st.foot);
     }
+  });
+  it('keeps the title off the crease of an open iPhone Duo', () => {
+    const L = screen(DEVICES.duoWide!, false), st = stage(L, smallPrint(L)), crease = L.w / 2;
+    expect(L.ride.x + st.cx + st.logoW / 2).toBeLessThan(crease);
+    expect(L.ride.x + st.skiX - 60).toBeGreaterThan(crease);
+    const call = show(L, GAMES.title).letters.filter((a) => a.y + a.h < L.ride.y + st.foot);
+    expect(Math.max(...call.map((a) => a.x + a.w))).toBeLessThan(crease);
   });
   it('says what the ride is worth and what the shark wants, with a deck or without', () => {
     const g = make('busy');

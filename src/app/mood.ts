@@ -6,13 +6,14 @@ import type { Game } from '../sim/types';
 
 const QUIET = { hz: 60, cutoff: 480, gain: 0 };
 /** The hunt and its music, against the calm of the bay. */
-const PLAY = 0.5, HUNTED = 0.06, AFTER = 0.35, DANGER = 0.9;
+const PLAY = 0.5, TITLE = 0.42, HUNTED = 0.06, AFTER = 0.35, DANGER = 0.9;
 
 /** What the game should sound like right now. */
 export function mood(g: Game): Mix {
   const lv = curLevel(g), r = g.rider, tricky = g.run.trickyT > 0, over = g.mode === 'over';
   const base = { song: lv.music, tempo: lv.tempo * (tricky ? 1.14 : 1), tricky, over, danger: 0, engine: QUIET };
   if (over) return { ...base, music: AFTER, running: g.over.t > 1.6 };
+  if (g.mode === 'title') return { ...base, music: TITLE, running: true };
   if (g.mode !== 'play') return { ...base, music: PLAY, running: false };
   const hunted = g.shark.st !== 'deep', up = engineLevel(r);
   return {
