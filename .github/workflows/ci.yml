@@ -1,0 +1,193 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths-ignore: ['docs/**', '**/*.md']
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web game
+    # A claude/** branch in this repository is already checked by its own push, so its pull request is not checked twice.
+    if: >-
+      github.event_name != 'pull_request' || !startsWith(github.head_ref, 'claude/') ||
+      github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - name: Check that the committed build is up to date
+        run: |
+          if ! git diff --stat --exit-code index.html sw.js; then
+            echo "::error::index.html or sw.js does not match the source. Run npm run build and commit both files."
+            exit 1
+          fi
+
+  app:
+    name: iPhone app
+    needs: web
+    # The standard runner, free for public repositories. Never a -large or -xlarge label: those are billed.
+    runs-on: xcode-27
+    timeout-minutes: 25
+    env:
+      PROJECT: -project ios/ForTheWaves.xcodeproj -scheme ForTheWaves
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Choose Xcode and the simulators
+        run: ios/ci/choose-xcode.sh
+      - name: Build the app and its tests
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing $PROJECT -destination "id=$DUO" -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO | tee results/build.log | xcbeautify --renderer github-actions
+          tar -czf app.tgz -C ios/build/Build Products
+      - uses: actions/upload-artifact@v7
+        with:
+          name: app-for-testing
+          path: app.tgz
+          retention-days: 3
+      - name: Build the App Store version, unsigned
+        run: |
+          set -o pipefail
+          xcodebuild build $PROJECT -configuration Release -destination 'generic/platform=iOS' -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO | tee results/release.log | xcbeautify --renderer github-actions
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: build-logs
+          path: results
+          retention-days: 14
+
+  poses:
+    name: ${{ matrix.name }}
+    needs: app
+    runs-on: xcode-27
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { device: duo, name: Every pose on the iPhone Duo }
+          - { device: iphone, name: Every turn on an ordinary iPhone }
+    env:
+      APP_ID: com.wasabiari.forthewaves
+      APP: build/Products/Debug-iphonesimulator/ForTheWaves.app
+      # Small steps with a limit each: a simulator that stops answering then says where it did.
+      WITHIN: ios/ci/within.sh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: app-for-testing
+      - name: Choose Xcode and the simulators
+        run: |
+          mkdir -p build shots raw && tar -xzf app.tgz -C build
+          ios/ci/choose-xcode.sh
+      - name: Pick the phone
+        run: echo "SIM=${{ matrix.device == 'duo' && '$DUO' || '$PHONE' }}" >> "$GITHUB_ENV"
+      - name: Start it
+        timeout-minutes: 8
+        run: |
+          sysctl hw.memsize hw.ncpu
+          $WITHIN 420 xcrun simctl bootstatus "$SIM" -b
+      - name: Let it finish waking up
+        # A new simulator goes on indexing for minutes, and everything after it crawls until that is over.
+        timeout-minutes: 6
+        run: |
+          for _ in $(seq 20); do
+            busy=$(sysctl -n vm.loadavg | awk '{ print int($2) }')
+            [ "$busy" -lt 6 ] && break
+            sleep 15
+          done
+          { echo "### Machine"; echo '```'; uptime; vm_stat | head -8; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Install the game
+        timeout-minutes: 3
+        run: $WITHIN 150 xcrun simctl install "$SIM" "$APP"
+      - name: One still picture
+        timeout-minutes: 3
+        run: |
+          $WITHIN 60 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "still=1&seed=7"
+          sleep 10
+          $WITHIN 40 xcrun simctl io "$SIM" screenshot "shots/${{ matrix.device }}-still.png"
+          uptime; vm_stat | head -8
+          $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
+      # Kept at once: if the machine locks up later on, this and the summary are all there is to go by.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: still-${{ matrix.device }}
+          path: shots
+          retention-days: 14
+          overwrite: true
+      - name: A few seconds of play
+        timeout-minutes: 3
+        run: |
+          $WITHIN 60 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "autoplay=1&seed=7&fps=4"
+          sleep 8
+          $WITHIN 60 xcrun simctl io "$SIM" screenshot "shots/${{ matrix.device }}-play.png"
+          { echo "### While playing"; echo '```'; uptime; vm_stat | head -8; top -l 1 -n 12 -o cpu | tail -13; echo '```'; } |
+            tee -a "$GITHUB_STEP_SUMMARY"
+          $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
+      - name: The title in every pose
+        if: ${{ !cancelled() && env.SIM != '' }}
+        timeout-minutes: 8
+        run: ios/ci/run-test.sh ${{ matrix.device }} testTitleInEveryPose
+      - name: Playing in every pose
+        if: ${{ !cancelled() && env.SIM != '' }}
+        timeout-minutes: 8
+        run: ios/ci/run-test.sh ${{ matrix.device }} testPlayingInEveryPose
+      - name: Leaving pauses, and progress is kept
+        if: ${{ !cancelled() && env.SIM != '' }}
+        timeout-minutes: 5
+        run: ios/ci/run-test.sh ${{ matrix.device }} testLeavingPausesAndProgressIsKept
+      - name: Collect the pictures
+        if: ${{ !cancelled() }}
+        run: |
+          for bundle in results/*.xcresult; do
+            [ -d "$bundle" ] || continue
+            name=$(basename "$bundle" .xcresult)
+            xcrun xcresulttool export attachments --path "$bundle" --output-path "raw/$name" &&
+              python3 ios/ci/name-shots.py "raw/$name" shots "${{ matrix.device }}"
+          done
+          for table in shots/*-poses.txt; do
+            [ -f "$table" ] || continue
+            { echo "### $(basename "$table" .txt)"; echo '```'; cat "$table"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            grep '^MISSING' "$table" | sed "s|^|::warning::$(basename "$table" .txt): |" || true
+          done
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: screenshots-${{ matrix.device }}
+          path: shots
+          retention-days: 14
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: test-results-${{ matrix.device }}
+          path: results
+          retention-days: 14
+          overwrite: true

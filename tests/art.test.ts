@@ -1,0 +1,34 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import * as art from '../src/art';
+import { Px } from '../src/gfx/px';
+
+const all: Record<string, unknown> = { ...art };
+/** Taken from the running classic: name -> size and FNV-1a of its RGBA bytes. (Not sprMilitary: its wash had a missing colour.) */
+const classic: Record<string, string> =
+  JSON.parse(readFileSync(new URL('./fixtures/classic-sprites.json', import.meta.url), 'utf8'));
+
+/** Size and hash of a picture. See-through pixels count as the same whatever colour they hide. */
+function print(px: Px): string {
+  const b = px.bytes;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < b.length; i++) h = Math.imul(h ^ (b[i | 3] ? b[i]! : 0), 0x01000193);
+  return `${px.w}x${px.h}:${(h >>> 0).toString(16).padStart(8, '0')}`;
+}
+/** Every picture in the module under its classic name, lists as `NAME[2]`. */
+function pictures(name: string, v: unknown): [string, Px][] {
+  if (v instanceof Px) return [[name, v]];
+  return Array.isArray(v) ? v.flatMap((e, i) => pictures(`${name}[${i}]`, e)) : [];
+}
+const mine = new Map(Object.entries(all).flatMap(([name, v]) => pictures(name, v)));
+
+describe('classic sprites', () => {
+  it('has every one of them', () => {
+    expect(Object.keys(classic).filter((name) => !mine.has(name))).toEqual([]);
+  });
+  it('matches them pixel for pixel', () => {
+    const now = Object.fromEntries(Object.keys(classic).map((name) => [name, print(mine.get(name)!)]));
+    expect(now).toEqual(classic);
+  });
+});
+

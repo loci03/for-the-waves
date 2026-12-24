@@ -1,11 +1,11 @@
 {
   "name": "For the Waves",
   "short_name": "For the Waves",
-  "description": "Open-water neon pixel wave racer. Ride the bay, chain tricks, feed the meter — or feed the shark.",
+  "description": "Open-water neon pixel wave racer. Ride the bay, chain tricks, feed the meter, or feed the shark.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait",
+  "orientation": "any",
   "background_color": "#040B1A",
   "theme_color": "#040B1A",
   "categories": ["games"],
