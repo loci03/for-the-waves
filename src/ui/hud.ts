@@ -243,7 +243,7 @@ function underSki(k: Kit): void {
 /** How high you are and what the jump is worth so far, from the row `top` down. */
 function airReadout(k: Kit, top: number): void {
   const { p, g, L, u } = k, r = g.rider;
-  const y = Math.max(L.ride.y + L.ride.py - r.hgt - 46 * near(r.hgt), top + 11 * u);
+  const y = Math.max(L.ride.y + L.ride.py - r.hgt - 42 * near(r.hgt), top + 11 * u);
   text(p, Math.round(r.hgt / 4) + 'FT', k.mid, y, { sc: u, col: CY, align: 'c', out: INK });
   if (r.airTricks > 0) {
     const worth = fmt(r.trickPts * r.airTricks * (g.run.trickyT > 0 ? 3 : 1));

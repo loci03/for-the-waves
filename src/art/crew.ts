@@ -1,6 +1,6 @@
 import { Px } from '../gfx/px';
 import { P_SKI, SKI_ROWS } from './ski';
-import { paintBox } from './ski3d';
+import { bareheaded, paintBox } from './ski3d';
 
 /* ---------- other people on skis: the player's rows in their own colours ---------- */
 
@@ -42,6 +42,9 @@ const RAIDER_COLOURS: Colours = {
 /** Flat pictures of them, for the results and the shark's meals; and their paint boxes for the ski made of cubes. */
 export const NPC_SKINS = NPC_COLOURS.map(onSki), sprPink = onSki(PINK_COLOURS), sprRaider = onSki(RAIDER_COLOURS);
 export const NPC_BOX = NPC_COLOURS.map(paintBox), PINK_BOX = paintBox(PINK_COLOURS), RAIDER_BOX = paintBox(RAIDER_COLOURS);
+/** The colours of the rivals' helmets, and the rivals without them. */
+export const LIDS = NPC_COLOURS.map((c) => c.R!);
+export const NPC_BARE = ['#2a1a12', '#6b3a1c', '#14100e', '#c08a3a'].map((hair, i) => bareheaded(NPC_BOX[i]!, hair));
 
 const HEART = [
   '.MM.MM.',

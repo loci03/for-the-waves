@@ -3,7 +3,8 @@ import { TAU, clamp } from '../core/math';
 import type { Painter } from '../gfx/painter';
 import type { Live } from '../gfx/px';
 import type { Game, Rider } from '../sim/types';
-import { SIZE, isOffSki, near, onSki, poseOf, shootEmpty, shootGhost, shootRider, shootSki } from './ski';
+import { WATERLINE, ease, flail, haul, seated, strike, swim } from '../art/poses';
+import { isOffSki, near, onSki, poseOf, shootGhost, shootLoose, shootRider, shootSki } from './ski';
 import type { View } from './view';
 
 const WIPE = 1.15;
@@ -23,9 +24,9 @@ export function underRider(p: Painter, v: View, g: Game): void {
     return;
   }
   // the camera is close on the title and as a run starts, and pulls back
-  pic = shootSki(r, 1 + Math.max(0, 1 - g.run.t * 2.6) / 3);
+  pic = shootSki(g, 1 + Math.max(0, 1 - g.run.t * 2.6) / 3);
   if (r.air) shadow(p, r, x, y);
-  else wash(p, g, x + onSki(0, 12, 0)[0], y);
+  else wash(p, g, x + onSki(0, 18, 0)[0], y);
 }
 /** The shape of what is up there, flat on the water. It slides off to the lower right and shrinks as the ski climbs. */
 function shadow(p: Painter, r: Rider, x: number, y: number): void {
@@ -56,7 +57,7 @@ export function drawRider(p: Painter, v: View, g: Game): void {
     if (r.air && r.hgt > 26) drawHeight(p, g, x, v.py, y);
     if (r.air && !isOffSki(poseOf(r))) spinArcs(p, g, x, Math.round(v.py - r.hgt));
     drawSki(p, g, x, y);
-    if (r.boostT > 0 && !r.air) flame(p, g, x + onSki(0, 13, 1)[0], y + onSki(0, 13, 1)[1]);
+    if (r.boostT > 0 && !r.air) flame(p, g, x + onSki(0, 20, 1)[0], y + onSki(0, 20, 1)[1]);
     if (r.grind) star(p, g, x, y);
   }
 }
@@ -78,7 +79,7 @@ function drawSki(p: Painter, g: Game, x: number, y: number): void {
 }
 /** Two strokes of wind off his heels. */
 function slipstream(p: Painter, g: Game, x: number, y: number): void {
-  const beat = Math.floor(g.t * 14) % 3, [fx, fy] = onSki(0, 25, 17);
+  const beat = Math.floor(g.t * 14) % 3, [fx, fy] = onSki(0, 31, 21);
   p.rect(x + fx - 4, y + fy + beat, 1, 5, FW, 0.8);
   p.rect(x + fx + 3, y + fy + 1 + ((beat + 1) % 3), 1, 5, FW, 0.8);
 }
@@ -136,24 +137,31 @@ const TRICKY = [CY, MG, YL];
 const wipeDone = (r: Rider): number => 1 - r.wipeT / WIPE;
 const thrownUp = (r: Rider): number => Math.sin(clamp(wipeDone(r) / 0.5, 0, 1) * Math.PI) * 24;
 
-/** Both are thrown clear, turning over twice. The rider comes down beside the ski, bobs there, and climbs back on. */
+/**
+ * Both are thrown clear. The ski turns over twice and comes to rest; the rider comes down beside it with arms and legs going,
+ * swims back, hauls himself over the side and sits up.
+ */
 function drawWipeout(p: Painter, g: Game, x: number, y: number): void {
-  const r = g.rider, q = wipeDone(r), fly = clamp(q / 0.5, 0, 1), side = r.wipeDir;
+  const r = g.rider, t = g.t, q = wipeDone(r), fly = clamp(q / 0.5, 0, 1), side = r.wipeDir;
   const turn = side * (1 - (1 - clamp(q / 0.62, 0, 1)) ** 3) * TAU * 2;
-  const size = SIZE * (q > 0.5 ? 1 - Math.sin(((q - 0.5) / 0.5) * Math.PI) * 0.14 : 1 + Math.sin(fly * Math.PI) * 0.2);
-  const seated = q < 0.08 || q > 0.95, up = y - Math.round(thrownUp(r));
-  if (seated) { p.live(shootSki(r, 1), x, up); return; }
-  p.live(shootEmpty({ spin: turn / 2, pitch: 0, roll: turn }, size, r.paint), x, up);
-  // out to the side and up on his own arc, and back to the seat at the end
-  const out = clamp((q - 0.05) / 0.4, 0, 1) * clamp((0.95 - q) / 0.2, 0, 1);
-  const rx = x + Math.round(side * 24 * out), ry = y + Math.round(5 + 5 * out);
+  const climb = ease(q, 0.8, 1), aboard = q > 0.8, up = y - Math.round(thrownUp(r));
+  const size = 1 + Math.sin(fly * Math.PI) * 0.16 * (q < 0.5 ? 1 : 0);
+  // it tips towards him while he climbs
+  const dip = aboard ? side * Math.sin(climb * Math.PI) * 0.4 : 0;
+  const body = aboard ? strike(strike(seated(0), haul(side), 1), seated(0), ease(q, 0.86, 1)) : null;
+  p.live(shootLoose({ spin: turn / 2, pitch: 0, roll: turn + dip }, size, r.paint, body), x, up);
+  if (aboard) return;
+  // out to the side on his own arc, and back to the ski
+  const out = clamp((q - 0.04) / 0.4, 0, 1) * (1 - 0.55 * ease(q, 0.58, 0.8));
+  const rx = x + Math.round(side * 25 * out), ry = y + Math.round(6 * out);
   if (q < 0.5) {
-    const up = Math.round(Math.sin(fly * Math.PI) * 38);
-    p.live(shootRider('loose', { spin: -turn * 0.5, pitch: turn * 0.75, roll: 0 }), rx, ry - up);
+    const high = Math.round(Math.sin(fly * Math.PI) * 38);
+    p.live(shootRider(flail(t), { spin: -turn * 0.5, pitch: turn * 0.75, roll: 0 }), rx, ry - high);
     return;
   }
-  // only helmet, arms and shoulders are above the water
-  p.live(shootRider('swim'), rx, ry + Math.round(Math.sin(g.t * 6)));
+  const back = ease(q, 0.56, 0.64);
+  const swimmer = shootRider(swim(t * 1.6), { spin: -side * 1.2 * back, pitch: 0, roll: 0 }, WATERLINE);
+  p.live(swimmer, rx, ry + Math.round(Math.sin(t * 6)));
   p.rect(rx - 9, ry + 2, 19, 1, FW, 0.85);
   p.rect(rx - 6, ry + 4, 13, 1, CY, 0.5);
 }

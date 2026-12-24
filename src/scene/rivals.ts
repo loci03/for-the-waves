@@ -1,11 +1,13 @@
 import { AG, FW, INK, OR, YL } from '../core/palette';
 import { TAU, clamp, hypot2 } from '../core/math';
-import { HEART_F, NPC_BOX, PINK_BOX, RAIDER_BOX, sprHeli, sprMilitary, sprPolice, sprWire } from '../art';
+import { HEART_F, LIDS, NPC_BARE, NPC_BOX, PINK_BOX, RAIDER_BOX, sprHeli, sprMilitary, sprPolice, sprWire } from '../art';
 import type { Painter } from '../gfx/painter';
 import { BLAST_R } from '../sim/raider';
 import type { Bomb, Cop, Game, Heart, Npc, Pink, Raider, Takedown, Wire } from '../sim/types';
 import { text, textW } from '../ui/text';
-import { shootOther } from './ski';
+import { WATERLINE, flail, swim } from '../art/poses';
+import { climbing, pinkAct, raiderAct, rivalAct } from './moves/crew';
+import { shootOther, shootOverboard } from './ski';
 import type { View } from './view';
 
 const FOAM = 'rgba(232,244,255,0.7)', BEAM = '#fff6c0', RED = '#ff2436', BLUE = '#39b6ff', ARMY = '#8aff5a';
@@ -40,7 +42,7 @@ export function queueRivals(v: View, g: Game): void {
   for (const n of g.npcs) {
     v.queue(n.wx, n.wy, 40, drawNpc, n);
     const lid = n.td?.lid;
-    if (lid) v.queue(lid.x, lid.y, 40, drawHelmet, lid);
+    if (lid) v.queue(lid.x, lid.y, 40, drawHelmet, n);
   }
   if (pink) v.queue(pink.wx, pink.wy, 30, drawPink, pink);
   for (const h of g.hearts) v.queue(h.wx, h.wy, 12, drawHeart, h);
@@ -111,40 +113,53 @@ function fan(p: Painter, x: number, y: number, ang: number, f: Fan, col: string,
 
 /* ---------- rivals ---------- */
 
-const RIVAL = 1.3;
+const RIVAL = 0.9;
 function drawNpc(p: Painter, v: View, g: Game, n: Npc, x: number, y: number): void {
-  const box = NPC_BOX[n.skin]!, turn = n.h - v.head;
-  if (n.td) { drawWrecked(p, g, n, n.td, box, x, y, turn); return; }
+  const box = NPC_BOX[n.skin]!;
+  if (n.td) { drawWrecked(p, v, g, n, n.td, box, x, y); return; }
+  const act = rivalAct(g, n, v.head);
   if (n.air) {
-    p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.4, n.hgt / 220)), turn + n.spin), x, Math.round(y - n.hgt));
+    p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.4, n.hgt / 220)), g.t, act), x, Math.round(y - n.hgt));
     return;
   }
-  p.rect(x - 3, y + 8, 7, 1, FOAM);
-  p.live(shootOther(n, box, RIVAL, turn), x, y + bob(g, n.skin * 1.7));
+  p.rect(x - 3, y + 11, 7, 1, FOAM);
+  p.live(shootOther(n, box, RIVAL, g.t, act), x, y + bob(g, n.skin * 1.7));
 }
 const bob = (g: Game, phase: number): number => Math.round(Math.sin(g.t * 6 + phase) * 1.2);
 
-/** The ski cartwheels and comes to rest upright; its rider comes up beside it, dazed and without his helmet. */
-function drawWrecked(p: Painter, g: Game, n: Npc, td: Takedown, box: Uint32Array, x: number, y: number, turn: number): void {
-  const roll = TAU * 2 * (1 - Math.exp(-3 * td.t));
-  p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.45, td.hgt / 200)), turn, roll, !td.surfaced), x, Math.round(y - td.hgt));
-  if (!td.surfaced) return;
-  p.rect(x - 1, y + Math.round(Math.sin(g.t * 5)), 3, 3, '#e8a878');
-  p.rect(x - 4, y + 4, 9, 1, FW);
+/** Seconds he spends in the air, and climbing back on at the end. */
+const TOSSED = 1, CLIMB = 0.4;
+/** The ski cartwheels off and comes to rest upright. Its rider flies his own way without his helmet, shouts, and climbs back on. */
+function drawWrecked(p: Painter, v: View, g: Game, n: Npc, td: Takedown, box: Uint32Array, x: number, y: number): void {
+  const roll = TAU * 2 * (1 - Math.exp(-3 * td.t)), side = td.spin < 0 ? -1 : 1, left = td.dur - td.t;
+  const body = left < CLIMB ? climbing(side, 1 - left / CLIMB) : null;
+  const act = { body, turn: { spin: n.h - v.head, pitch: 0, roll }, yaw: 0 };
+  p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.45, td.hgt / 200)), g.t, act), x, Math.round(y - td.hgt));
+  if (body) return;
+  const fly = clamp(td.t / TOSSED, 0, 1), rx = x + Math.round(side * 24 * Math.min(1, fly * 1.4)), ry = y + Math.round(8 * fly);
+  const bare = NPC_BARE[n.skin]!;
+  if (fly < 1) {
+    const turn = { spin: side * td.t * 5, pitch: td.t * 8, roll: 0 };
+    p.live(shootOverboard(td, bare, g.t, turn, flail(g.t)), rx, ry - Math.round(Math.sin(fly * Math.PI) * 34));
+    return;
+  }
+  p.live(shootOverboard(td, bare, g.t, { spin: 0, pitch: 0, roll: 0 }, swim(g.t, td.surfaced), WATERLINE), rx, ry + bob(g, n.skin));
+  p.rect(rx - 8, ry + 3, 17, 1, FW, 0.8);
 }
-function drawHelmet(p: Painter, _v: View, _g: Game, lid: NonNullable<Takedown['lid']>, x: number, y: number): void {
+function drawHelmet(p: Painter, _v: View, _g: Game, n: Npc, x: number, y: number): void {
+  const lid = n.td!.lid!;
   p.push();
   p.translate(x, Math.round(y - lid.z));
   p.rotate(lid.t * lid.spin);
-  p.rect(-3, -3, 6, 5, '#FF0080');
+  p.rect(-3, -3, 6, 5, LIDS[n.skin]!);
   p.rect(-3, 0, 6, 2, INK);
   p.pop();
 }
 
 function drawPink(p: Painter, v: View, g: Game, k: Pink, x: number, y: number): void {
-  p.rect(x - 3, y + 8, 7, 1, FOAM);
-  p.live(shootOther(k, PINK_BOX, RIVAL, k.h - v.head), x, y + bob(g, k.bob));
-  if (k.st === 'admire' && beat(g, 2)) p.img(HEART_F[0]!, x - 3, y - 22);
+  p.rect(x - 3, y + 11, 7, 1, FOAM);
+  p.live(shootOther(k, PINK_BOX, RIVAL, g.t, pinkAct(g, k, v.head)), x, y + bob(g, k.bob));
+  if (k.st === 'admire' && beat(g, 2)) p.img(HEART_F[0]!, x - 3, y - 26);
 }
 function drawHeart(p: Painter, _v: View, g: Game, h: Heart, x: number, y: number): void {
   const q = clamp(h.t / h.dur, 0, 1), size = h.big ? 1.6 : 1;
@@ -158,8 +173,8 @@ function drawHeart(p: Painter, _v: View, g: Game, h: Heart, x: number, y: number
 /* ---------- the raider and the bombs ---------- */
 
 function drawRaider(p: Painter, v: View, g: Game, R: Raider, x: number, y: number): void {
-  p.rect(x - 4, y + 9, 9, 1, FOAM);
-  p.live(shootOther(R, RAIDER_BOX, 1.45, R.h - v.head), x, y + bob(g, R.bob));
+  p.rect(x - 4, y + 12, 9, 1, FOAM);
+  p.live(shootOther(R, RAIDER_BOX, 1, g.t, raiderAct(g, R, v.head)), x, y + bob(g, R.bob));
 }
 
 function drawFlyingBomb(p: Painter, v: View, g: Game, b: Bomb): void {

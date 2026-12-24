@@ -59,7 +59,7 @@ type Meal = (p: Painter, g: Game, R: Rampage, q: number, rise: number) => void;
 const STYLES: Record<MealStyle, Meal> = { crosswise, capsize, drag, deathroll, gulp };
 
 /** Clamped across the mouth and shaken, while the empty ski cartwheels off on its own. */
-function crosswise(p: Painter, _g: Game, R: Rampage, q: number, rise: number): void {
+function crosswise(p: Painter, g: Game, R: Rampage, q: number, rise: number): void {
   p.push();
   p.translate(0, -rise);
   p.rotate(q > 0.28 && q < 0.8 ? Math.sin((q - 0.28) * Math.PI * 9) * 0.42 : 0);
@@ -73,7 +73,8 @@ function crosswise(p: Painter, _g: Game, R: Rampage, q: number, rise: number): v
   const x = Math.round(fly * 44), y = Math.round(-rise * 0.6 + fly * fly * 30 - 14);
   if (R.type === 'npc' || R.type === 'raider') {
     const box = R.type === 'npc' ? NPC_BOX[R.tgt.skin]! : RAIDER_BOX;
-    p.live(shootOther(R, box, 1.2, fly * 4, fly * 7.5, false), x, y, 1, 1, 1 - fly);
+    const turn = { spin: fly * 4, pitch: 0, roll: fly * 7.5 };
+    p.live(shootOther(R, box, 0.9, g.t, { body: null, turn, yaw: 0 }), x, y, 1, 1, 1 - fly);
     return;
   }
   p.push();

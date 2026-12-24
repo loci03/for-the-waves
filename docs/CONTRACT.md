@@ -56,7 +56,10 @@ copy the classic's structure, comments or global state: write clean TypeScript o
   Sprites are `Px` pictures (`src/gfx/px.ts`); the painter puts them on the GPU the first time they are used.
 - Skis and riders are solids: little cubes in `src/art/ski3d.ts`, photographed by `src/gfx/voxel.ts` at the game's own pixel
   size, from the camera's angle, into a `Live` picture. `src/scene/ski.ts` has a function for each case (`shootSki`,
-  `shootOther`, `shootEmpty`, `shootRider`); draw what it returns with `p.live`. A pose is a set of joints in `BODIES`.
+  `shootOther`, `shootLoose`, `shootRider`, `shootOverboard`); draw what it returns with `p.live`. One cube is one game pixel.
+- What they are doing is worked out for every frame in `src/scene/moves/`: `rider.ts` (yours), `tricks.ts` (one move per trick)
+  and `crew.ts` (rivals, pink rider, raider). They start from a body in `src/art/poses.ts` and `strike` a pose or `sway` it.
+  They only read the game and never change it. A new action needs a line in `ACTIONS` in `tests/moves.test.ts`.
 - Scene functions get `(p, v, g)`: painter, `View` (`src/scene/view.ts`) and game.
   `v.sx(wx, wy)`, `v.sy(wx, wy)` or `v.to(wx, wy)` place a world point on screen.
   `v.w v.h v.hor v.px v.py` are the view size, horizon row and rider's place on screen.
