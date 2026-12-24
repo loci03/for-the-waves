@@ -125,8 +125,8 @@ const MOVES: Record<TrickId, Move> = {
   skydive: (b, p, t) => {
     const w = (at: number): number => Math.sin(t * 9 - at) * 1.6;
     return strike(b, {
-      ...FLOAT, hips: [w(1) * 0.7, 17, 17 + w(1)], chest: [0, 9, 16 + w(0) * 0.5], head: [0, 5.5, 19.5 + w(0) * 0.5],
-      feet: [[-1.5 + w(2) * 1.4, 30, 16 + w(2.2)], [1.5 + w(2) * 1.4, 30, 16 + w(2.8)]],
+      ...FLOAT, hips: [w(1) * 0.7, 19.5, 17 + w(1)], chest: [0, 11, 16 + w(0) * 0.5], head: [0, 7.5, 19 + w(0) * 0.5],
+      feet: [[-2 + w(2) * 1.4, 33, 16 + w(2.2)], [2 + w(2) * 1.4, 33, 16 + w(2.8)]],
     }, hold(p, 0.45, 0.55));
   },
   // let go: he drifts off to one side, pedalling, and has to come back for the bars
