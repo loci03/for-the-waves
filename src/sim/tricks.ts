@@ -1,6 +1,7 @@
 import { AG, CY, FW, MG, YL } from '../core/palette';
 import { TAU, clamp } from '../core/math';
 import { part, pop, sfx, tone } from './fx';
+import { rideLeft } from './grind';
 import type { ActiveTrick, Game, Pose, TrickId } from './types';
 
 export const GRAVITY = 330;
@@ -71,17 +72,17 @@ export function trickForSwipe(dx: number, dy: number, mag: number, held: boolean
   return dy < 0 ? ['back', 'spinR'] : ['front', 'spinL'];
 }
 
-/** Seconds until the ski touches down. */
+/** Seconds until the ski touches down. On a rail: the rest of the ride, and the jump off its end. */
 function airLeft(g: Game): number {
-  const { vh, hgt } = g.rider;
-  return (vh + Math.sqrt(Math.max(0, vh * vh + 2 * GRAVITY * hgt))) / GRAVITY;
+  const r = g.rider, { vh, hgt } = r.grind ? { vh: r.grind.kick, hgt: r.grind.hgt } : r;
+  return rideLeft(r) + (vh + Math.sqrt(Math.max(0, vh * vh + 2 * GRAVITY * hgt))) / GRAVITY;
 }
 
 /** Queues the first trick of the list that fits. Returns what was picked, if anything. */
 export function queueTrick(g: Game, wish: TrickId | readonly TrickId[]): TrickId | null {
   const r = g.rider;
   // a flick on the way up a ramp counts, and waits for the lip
-  if (!(r.air || r.ramp) || r.wipeT > 0 || r.grind || g.shark.st === 'eat') return null;
+  if (!(r.air || r.ramp) || r.wipeT > 0 || g.shark.st === 'eat') return null;
   let room = airLeft(g);
   if (r.trick) room -= Math.max(0, r.trick.dur - r.trick.t);
   for (const q of r.trickQ) room -= TRICKS[q].dur;

@@ -25,7 +25,9 @@ The page is loaded from `ftw://game/index.html`, an address the app answers itse
 page's address. A `file://` address contains the app's folder, and iOS moves that folder on every update. `ftw://game`
 never changes, so scores and settings survive launches and updates. Changing the scheme or the host would lose them.
 
-Scores saved in the older test app stay behind if it used another address.
+The older test app (same bundle id, 17 December and before) used a `file://` page. On the first launch `OldScores.swift` opens
+an empty page at that old address, reads its best score, best time, sound, guide, hand and vibration settings, and hands them
+to the game. A record is only ever raised and a setting only filled in where there is none.
 
 Browsers do not count `ftw://` as a secure address, so service workers, `crypto.subtle` and AudioWorklet are not available
 to the page inside the app.
@@ -38,11 +40,13 @@ to the page inside the app.
 
   | ms | Hit |
   |---|---|
-  | under 12 | light, soft |
-  | 12 to 25 | light |
-  | 26 to 45 | medium |
-  | 46 to 75 | heavy |
-  | 76 and up | rigid |
+  | under 15 | light |
+  | 15 to 39 | medium |
+  | 40 to 75 | heavy |
+  | 76 and up | rigid, full strength |
+
+  Up to 75 the strength is 0.12 + ms / 68, at most 1, as in the older app. The page already takes the player's off, light or full
+  into account.
 
 - `webkit.messageHandlers.game.postMessage({ type: 'mode', mode })` with `'title'`, `'play'`, `'pause'` or `'over'`. In
   `'play'` only, the screen stays awake and the first swipe from a screen edge goes to the game instead of to iOS. iOS
@@ -93,12 +97,13 @@ The page must keep `viewport-fit=cover` and `user-scalable=no` in its viewport t
 
 1. **Web game**: types, tests, build, and that the committed `index.html` and `sw.js` match the source.
 2. **iPhone app**: builds the app, its tests and the App Store version, without signing.
-3. **Every pose on the iPhone Duo** and **Every turn on an ordinary iPhone**: each on a machine of its own, runs that app
+3. **Every turn on the iPhone Duo** and **Every turn on an ordinary iPhone**: each on a machine of its own, runs that app
    through `PoseTests`. The `screenshots-…` artifacts hold the pictures. The run's summary page lists the size, fold and
    safe area seen in each pose.
 
-The tests fold the Duo with `XCUIHinge`, which came with Xcode 27.3, and turn it with `XCUIDevice.orientation`. A pose
-the simulator would not take shows as a `MISSING` line and a warning. It does not fail the check, so look for those lines.
+A test cannot fold the simulated Duo: `XCUIDevice.hinge` calls it "unsupported on this device", and trying ends the test.
+So the cloud only sees the phone shut, turned every way. The layouts it never saw show as `MISSING` lines. The open and
+half-open ones are checked in the browser (`npm run e2e`) and, before a release, by folding a simulator or a phone by hand.
 
 To open the game in a set state in a debug build or a simulator: `-ftwQuery "autoplay=1&seed=7"`. The cloud checks add
 `fps=4` to stay light: those machines draw without a graphics chip.

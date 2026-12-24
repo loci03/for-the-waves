@@ -19,7 +19,7 @@ function drawWake(p: Painter, v: View, g: Game): void {
   for (let i = 0; i < n; i++) {
     const w = wake[i]!, age = 1 - w.a;
     // the game forgets the far end of it all at once
-    if (w.a > 0) rung(p, v, w.wx, w.wy, w.rx, w.ry, (4 + age * 26) * splay, Math.min(1.12 - age * 1.7, (i + 1) / 14, 1));
+    if (w.a > 0) rung(p, v, w.wx, w.wy, w.rx, w.ry, (4 + age * 26) * splay, Math.min(1.12 - age * 1.7, (i + 1) / 14, 1), w.turn);
   }
 }
 

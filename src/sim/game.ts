@@ -8,7 +8,7 @@ import { newShow, stepTitle } from './show';
 import { stepProps } from './props';
 import { stepTraffic } from './traffic';
 import { seedRails } from './rails';
-import { stepRings } from './rings';
+import { seedRingBloom, stepRings } from './rings';
 import { newNpc, stepNpcs } from './npc';
 import { stepCops, stepWires } from './law';
 import { stepBombs, stepRaider } from './raider';
@@ -16,7 +16,7 @@ import { stepHearts, stepPink } from './pink';
 import { stepLoot } from './loot';
 import { seedBarras, seedBeach, seedGators, stepWild } from './wild';
 import { newShark, startAttack, stepShark } from './shark';
-import { resultCount, resultsIn, stepZoneLook } from './progress';
+import { curLevel, resultCount, resultsIn, stepZoneLook } from './progress';
 import type { Fx, Game, Run } from './types';
 
 /** The sim is tuned and tested at this step; app/main.ts never takes a bigger one. */
@@ -35,7 +35,7 @@ export function createGame(opts: GameOptions = {}): Game {
     raider: null, raiderCd: rng.rnd(22, 40), bombs: [], pink: null, pinkCd: rng.rnd(10, 20), hearts: [],
     crateCd: rng.rnd(38, 62), loot: null, sac: null, comp: null,
     gulls: [], gullCd: 6, flock: null, flockCd: rng.rnd(8, 16), leap: null, leapCd: rng.rnd(14, 24),
-    boltT: 0, carveHiss: 0, wakeT: 0, timers: [], cues: [], over: { why: '', t: 0 }, pause: { t: 0, resume: 0 }, show: newShow(),
+    boltT: 0, carveHiss: 0, wakeT: 0, sprayCarry: 0, timers: [], cues: [], over: { why: '', t: 0 }, pause: { t: 0, resume: 0 }, show: newShow(),
   };
   for (let i = 0; i < 4; i++) g.npcs.push(newNpc(rng, i));
   const first = level(0);
@@ -48,7 +48,7 @@ export function createGame(opts: GameOptions = {}): Game {
 
 function newRun(o: GameOptions): Run {
   return {
-    t: 0, score: 0, scoreShown: 0, scorePop: 0, rings: 0, ringsTotal: 0, quota: 50, ringPulse: 0, meterFull: false,
+    t: 0, score: 0, scoreShown: 0, scorePop: 0, rings: 0, ringsTotal: 0, quota: 50, ringPulse: 0, ringTap: 0, meterFull: false,
     ringStreak: 0, ringStreakT: 0, cycleT: 120, cycle: 1, fedBanks: 0, laps: 0, cpIdx: 0, cpNag: 26,
     combo: 0, streak: 0, trickyT: 0, bestTrick: 0, bestTrickName: '', tdChain: 0, tdChainT: 0,
     heat: 0, stars: 0, tickets: 0, emergCd: 0, deepWarnCd: 0,
@@ -69,6 +69,7 @@ export function startRun(opts: GameOptions): Game {
   g.mode = 'play';
   g.rider.spd = 150;
   g.run.hint.cp = 6;
+  seedRingBloom(g, curLevel(g).bloom);
   banner(g, 'RIDE!', CY, 1.1);
   g.cues.push({ k: 'song' });
   return g;

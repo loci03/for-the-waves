@@ -32,13 +32,19 @@ export interface Grind {
   along: number;
   dir: 1 | -1;
   score: number;
+  /** Where it ends for somebody going `dir`, the longest it lasts, and how it throws him off: from that height, that fast. */
+  end: number; longest: number; hgt: number; kick: number;
   /** How far off the middle the rider touched down, eased out so nobody is yanked onto the rail. */
   ox: number; oy: number;
 }
 
 export interface Rider extends Heading {
   spd: number; velx: number; vely: number;
-  steer: number; bank: number; carveHold: number;
+  steer: number; bank: number;
+  /** How far the edge has dug in, 0..1. */
+  carveHold: number;
+  /** The same with a side to it, -1 to 1, and without the jumps: how far he hangs off the inside. For show. */
+  hang: number;
   hgt: number; vh: number; air: boolean; airT: number; airPeak: number; hangDone: boolean;
   trick: ActiveTrick | null; trickQ: TrickId[]; airTricks: number; trickPts: number;
   /** Rotation of the ski while tricking. */
@@ -56,7 +62,8 @@ export interface Rider extends Heading {
   /** Seconds left of the pink rider's slime: the ski wanders and steering goes mushy. */
   drowsy: number;
   chop: number; chopT: number;
-  squash: number; stretch: number; trickFlash: number;
+  /** Squashed flat and stretched tall, both 0 to 1. `rebound` is the stretch that follows a hard landing. */
+  squash: number; stretch: number; rebound: number; trickFlash: number;
   /** Power-ups that stick for the run. `paint` is -1 for none. */
   turbo: number; engine: number; paint: number; mk3: number;
   dist: number;
@@ -68,6 +75,8 @@ export interface Run {
   t: number;
   score: number; scoreShown: number; scorePop: number;
   rings: number; ringsTotal: number; quota: number; ringPulse: number; meterFull: boolean;
+  /** From when a ring may be felt again: a whole row of them is a purr, not a drill. */
+  ringTap: number;
   ringStreak: number; ringStreakT: number;
   /** Seconds until feeding time. */
   cycleT: number; cycle: number; fedBanks: number;
@@ -277,8 +286,22 @@ export interface Leap extends Flyover { showered: boolean }
  * `eat`: it has you.
  */
 export type SharkMode = 'deep' | 'attack' | 'charge' | 'circle' | 'lunge' | 'breach' | 'eat';
+/** What it makes of you in this hunt. */
+export interface SharkRead {
+  /** The side of you it is working on: -1 left, 1 right. */
+  side: 1 | -1;
+  /** Seconds you have held your line, and which way you have been leaning lately. */
+  steady: number; bias: number;
+  /** It never surprises you twice in a row. */
+  last: 'ambush' | 'charge' | null;
+  /** Seconds to its next pass alongside, and into the one under way: null for none. */
+  nextPass: number; pass: number | null;
+}
 export interface Shark extends Pt {
   st: SharkMode;
+  read: SharkRead;
+  /** This 'lunge' and 'breach' came out of nowhere: up ahead, at one spot, for you to cut away from. */
+  ambush: boolean;
   /** Units behind you while it hunts, 0..280. */
   dist: number;
   /** Rings still owed before it dives. */
@@ -305,7 +328,7 @@ export interface Shark extends Pt {
   subT: number; burstT: number; snapT: number;
   /** Seconds before it may strike again after a miss, before the next charge, cameo and idle sight. */
   missCd: number; chargeCd: number; cameoCd: number; ambCd: number;
-  /** Seconds to the next fin and heartbeat of the build-up to feeding time. */
+  /** Seconds to the next fin of the build-up to feeding time, and to the next heartbeat. */
   finT: number; beatT: number;
   /** Said once a cycle: the water feels cold. Said each time it closes in: it is right behind you. */
   warned: boolean; close: boolean;
@@ -353,6 +376,8 @@ export interface SharkIdle extends Pt {
   kind: 'cruise' | 'tail' | 'spy'; t: number; dur: number;
   /** Heading of the cruising fin (radians). */
   ang: number;
+  /** One that means you: how fast the water it swims in keeps up with you. */
+  stalk?: { vx: number; vy: number };
   /** How far out of the water it is, 0..1. */
   up: number;
 }
@@ -400,7 +425,8 @@ export interface Banner { t: string; col: string; life: number; max: number; sub
 export interface Shockwave extends Pt { r: number; r1: number; t: number; life: number; col: string }
 export interface Plume extends Pt { t: number; life: number; size: number }
 export interface Ghost extends Pt { hgt: number; spin: number; pitch: number; roll: number; pose: Pose | null; life: number; tt: number }
-export interface WakePt extends Pt { rx: number; ry: number; a: number }
+/** `turn` is how hard the ski was on its edge there: below 0 to the left, above 0 to the right. */
+export interface WakePt extends Pt { rx: number; ry: number; a: number; turn: number }
 /** The big card that announces a new zone. */
 export interface ZoneCard { t: number; dur: number; name: string; sub: string }
 
@@ -474,6 +500,8 @@ export interface Game {
   crateCd: number; loot: LootReveal | null; sac: Sacrifice | null; comp: Companion | null;
   gulls: Gull[]; gullCd: number; flock: Flyover | null; flockCd: number; leap: Leap | null; leapCd: number;
   boltT: number; carveHiss: number; wakeT: number;
+  /** The part of a drop of spray that is still to come. */
+  sprayCarry: number;
 
   timers: Timer[];
   cues: Cue[];

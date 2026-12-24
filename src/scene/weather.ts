@@ -124,6 +124,6 @@ function drowsy(p: Painter, v: View, g: Game, calm: boolean): void {
     p.rect(0, Math.round(y), v.w, 2, '#9fe8b4', 0.22 * q);
   }
   if (calm || Math.floor(g.t * 2) % 2 === 0) {
-    text(p, 'DROWSY  ' + Math.ceil(g.rider.drowsy) + 'S', v.px, v.hor + 26, { col: '#9fe8b4', align: 'c', out: INK });
+    text(p, 'DIZZY  ' + Math.ceil(g.rider.drowsy) + 'S', v.px, v.hor + 26, { col: '#9fe8b4', align: 'c', out: INK });
   }
 }

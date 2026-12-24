@@ -27,13 +27,26 @@ export function underRider(p: Painter, v: View, g: Game): void {
   pic = shootSki(g, 1 + Math.max(0, 1 - g.run.t * 2.6) / 3);
   if (r.air) shadow(p, r, x, y);
   else if (r.ramp) shadow(p, r, x, y - Math.round(r.hgt));
-  else wash(p, g, x + onSki(0, 18, 0)[0], y);
+  else { sheet(p, v, g, x, y); wash(p, g, x + onSki(0, 18, 0)[0], y); }
 }
 /** The shape of what is up there, flat on the water. It slides off to the lower right and shrinks as the ski climbs. */
 function shadow(p: Painter, r: Rider, x: number, y: number): void {
   const k = clamp(1 - r.hgt / 220, 0.35, 1), size = k / near(r.hgt);
   const sx = Math.round(x + r.hgt * 0.11), sy = Math.round(y + 6 + r.hgt * 0.045);
   p.live(pic, sx, sy, size, size * 0.42, clamp(0.34 * k, 0.06, 0.34), '#000');
+}
+/** Dug in, the hull lifts a sheet of water that clings to the outside of the turn before it breaks into drops. */
+function sheet(p: Painter, v: View, g: Game, x: number, y: number): void {
+  const r = g.rider, press = Math.abs(r.hang) * Math.min(1, r.spd / 160);
+  if (press < 0.1 || r.grind) return;
+  const side = -Math.sign(r.hang), wide = Math.round(20 * press), beat = Math.floor(g.t * 22), { foam, lit, trough } = v.water;
+  for (let i = 0; i < wide; i++) {
+    const q = i / wide, px = x + side * (8 + i), py = y + 9 + Math.round(i * (0.25 + q * 0.65));
+    const high = Math.round(press * (3 + 16 * q * (1 - q))) + ((beat + i * 7) % 3);
+    p.rect(px, py, 1, Math.ceil(high * 0.7), trough, 0.7);
+    p.rect(px, py - high, 1, high, lit);
+    if ((beat + i * 3) % 5) p.rect(px, py - high, 1, 2, foam);
+  }
 }
 /** Foam at the waterline and churned water straight off the nozzle. */
 function wash(p: Painter, g: Game, x: number, y: number): void {
@@ -51,7 +64,9 @@ export function drawRider(p: Painter, v: View, g: Game): void {
   drawGhosts(p, v, g);
   if (hidden(g)) return;
   const bob = r.air || r.ramp ? 0 : Math.sin(g.t * 7 + r.dist * 0.02) * 1.4 + Math.sin(g.t * 11.3) * 0.6;
-  const x = v.px, y = Math.round(v.py - r.hgt + bob - r.chop);
+  // a hard landing bounces
+  const bounce = r.air || r.squash > 0 ? 0 : r.stretch * 12;
+  const x = v.px, y = Math.round(v.py - r.hgt + bob - r.chop - bounce);
   if (r.wipeT > 0) { drawWipeout(p, g, x, y); return; }
   // just back from a crash, nothing can touch you
   if (r.invT <= 0 || g.mode !== 'play' || Math.floor(g.t * 12) % 2) {

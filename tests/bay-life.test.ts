@@ -5,6 +5,7 @@ import { createGame, startRun, step } from '../src/sim/game';
 import { coastR } from '../src/sim/land';
 import { hop } from '../src/sim/rider';
 import { hopOff } from '../src/sim/grind';
+import { queueTrick } from '../src/sim/tricks';
 import { seedRails } from '../src/sim/rails';
 import type { Bay, Game, Pt, Rail } from '../src/sim/types';
 
@@ -310,6 +311,7 @@ describe('grind rails', () => {
     expect(Math.hypot(r.wx - end.x, r.wy - end.y)).toBeLessThan(4);
     expect(g.run.score - before).toBeGreaterThan(250 + 650 * secs);
     expect(said(g, 'RAIL SLIDE +')).toBe(true);
+    expect(g.cues.some((c) => c.k === 'buzz' && c.ms === 20), 'and you feel the end of it').toBe(true);
     expect(r.vh).toBeGreaterThan(125);
     const out = bearing(rail, dir > 0 ? last - 1 : 0) + (dir > 0 ? 0 : Math.PI);
     expect(Math.abs(wrap(r.h - out)), 'and point the way you leave').toBeLessThan(0.45);
@@ -326,6 +328,25 @@ describe('grind rails', () => {
     hop(g);
     ride(g, 0.6, () => r.grind !== null);
     expect(r.grind?.on).toBe(rail);
+  });
+  it('let you do tricks on the way, as many as fit before the end', () => {
+    for (const rail of onABend().g.bay.rails) for (const wait of [0, 0.3, 0.7, 1.2]) {
+      const g = calm(4), r = g.rider, on = g.bay.rails.find((o) => o.id === rail.id)!;
+      place(g, { wx: on.pts[0]!.x, wy: on.pts[0]!.y }, bearing(on, 0), -8, 0, 300);
+      Object.assign(r, { air: true, hgt: 15, vh: -10 });
+      step(g, DT);
+      expect(r.grind?.on).toBe(on);
+      ride(g, wait);
+      let asked = 0;
+      // the turbo all the way is the shortest that a ride can be
+      ride(g, 5, () => {
+        r.boostT = 1; r.engine = 1; r.mk3 = 9;
+        if (r.grind) for (const id of ['rodeo', 'back', 'spinR'] as const) if (queueTrick(g, id)) asked++;
+        return !r.air;
+      });
+      expect(r.wipeT, `rail ${on.id} after ${wait} s, ${asked} tricks`).toBe(0);
+      if (!wait) expect(asked).toBeGreaterThan(0);
+    }
   });
   it('let you jump off anywhere and keep what you have', () => {
     const { g, rail } = onABend(), r = g.rider;

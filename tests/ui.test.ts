@@ -96,9 +96,9 @@ function make(scene: Scene): Game {
 }
 /** One of each for all the screens: drawing never changes a game. */
 const GAMES = Object.fromEntries(SCENES.map((s) => [s, make(s)])) as Record<Scene, Game>;
-function show(L: Layout, g: Game, table = false, guide = false): Seen & { ui: Ui } {
+function show(L: Layout, g: Game, table = false, guide = false, left = false): Seen & { ui: Ui } {
   const ui = new Ui(), { p, ...seen } = recorder();
-  ui.opts = { sound: true, guide, table };
+  ui.opts = { sound: true, guide, table, left, haptics: 1 };
   ui.draw(p, g, L, PAL, 1 / 60);
   return { ui, ...seen };
 }
@@ -114,8 +114,8 @@ const BANNERS = [
 
 describe.each(screens)('%s', (name, L) => {
   const table = name.endsWith('table'), rooms = L.deck ? [L.clear, L.deck] : [L.clear];
-  it.each(SCENES)('has buttons a finger can hit: %s', (scene) => {
-    const { ui } = show(L, GAMES[scene], table), { buttons } = ui;
+  it.each(SCENES.flatMap((s) => [[s, 'right'], [s, 'left']] as const))('has buttons a finger can hit: %s, %s hand', (scene, hand) => {
+    const { ui } = show(L, GAMES[scene], table, false, hand === 'left'), { buttons } = ui;
     for (const b of buttons) {
       expect(rooms.some((r) => inside(b, r)), `${b.act} at ${say(b)} is in the clear, on one side of the crease`).toBe(true);
       expect(Math.min(b.w, b.h) / L.perPt, `${b.act} in points`).toBeGreaterThanOrEqual(44 - 1e-6);
@@ -123,7 +123,7 @@ describe.each(screens)('%s', (name, L) => {
       for (const o of buttons) if (o !== b) expect(meet(b, o), `${b.act} over ${o.act}`).toBe(false);
     }
     const riding: Action[] = ['pause', 'sound', 'boost'];
-    const acts = { title: ['guide', 'sound'], play: riding, busy: riding, pause: ['sound', 'quit'], over: [] }[scene].slice();
+    const acts = { title: ['guide', 'sound'], play: riding, busy: riding, pause: ['sound', 'quit', 'hand', 'haptics'], over: [] }[scene].slice();
     // on a deck the big button is a button, and the results have their options too
     if (L.deck && scene === 'title') acts.push('start');
     if (L.deck && scene === 'pause') acts.push('resume');
@@ -132,21 +132,32 @@ describe.each(screens)('%s', (name, L) => {
     if (menu && L.canTable && (table || !L.deck)) acts.push('table');
     expect(buttons.map((b) => b.act).sort()).toEqual(acts.sort());
   });
-  it.each(SCENES)('has nothing cut off or on top of something else: %s', (scene) => {
-    const { letters, crooked } = show(L, GAMES[scene], table);
+  it.each(SCENES.flatMap((s) => [[s, 'right'], [s, 'left']] as const))('has nothing cut off or on top of something else: %s, %s hand', (scene, hand) => {
+    const { letters, crooked } = show(L, GAMES[scene], table, false, hand === 'left');
     expect(letters.length).toBeGreaterThan(10);
     expect(faults(letters, rooms)).toEqual([]);
     expect(crooked, 'between two pixels').toEqual([]);
     expect(Math.min(...letters.map((a) => a.h / L.perPt)), 'smallest letter in points').toBeGreaterThanOrEqual(6.9);
   });
-  it('shows every banner whole, beside the way ahead or far down it', () => {
+  it('puts turbo under the thumb you ask for, and the other two under the other', () => {
+    const at = (left: boolean, act: Action): number => {
+      const b = show(L, GAMES.play, table, false, left).ui.buttons.find((it) => it.act === act)!;
+      return b.x + b.w / 2 - (L.deck ?? L.clear).x - (L.deck ?? L.clear).w / 2;
+    };
+    expect(at(false, 'boost')).toBeGreaterThan(0);
+    expect(at(true, 'boost')).toBeCloseTo(-at(false, 'boost'), -1);
+    for (const act of L.deck ? ['pause', 'sound'] as const : []) expect(at(false, act) < 0 && at(true, act) > 0, act).toBe(true);
+  });
+  it.each([['right', false], ['left', true]] as const)('shows every banner whole, beside the way ahead or far down it: %s hand', (_, left) => {
     const g = make('busy'), ski = L.ride.x + L.ride.px, sea = L.ride.py - L.ride.hor;
     g.fx.banner = null;
-    const bare = new Set(show(L, g, table).letters.map(say));
+    const bare = new Set(show(L, g, table, false, left).letters.map(say));
     for (const [t, sub] of BANNERS) {
       g.fx.banner = says(t, sub);
-      const { letters } = show(L, g, table), words = letters.filter((a) => !bare.has(say(a)));
+      const { letters, ui } = show(L, g, table, false, left), words = letters.filter((a) => !bare.has(say(a)));
       expect(faults(letters, rooms), t).toEqual([]);
+      // sideways in Safari there is no room for both: the words are gone in two seconds, and the button still works
+      if (L.deck || L.clear.h >= 230 * smallPrint(L)) expect(words.filter((a) => ui.buttons.some((b) => meet(a, b))).map((a) => `${a.ch} at ${say(a)}`), `${t} on a button`).toEqual([]);
       if (L.shape === 'wide') expect(words.filter((a) => a.x < ski + 40 && a.x + a.w > ski - 40), t).toEqual([]);
       else expect(Math.max(...words.map((a) => a.y + a.h)) - L.ride.y - L.ride.hor, t).toBeLessThan(sea * 0.5);
     }
@@ -167,11 +178,11 @@ describe('the interface', () => {
   it('points at the next flag without covering anything, whichever way it is', () => {
     const g = make('busy'), bad: string[] = [];
     g.fx.banner = null; g.bay.rings = [];
-    for (const [name, L] of screens) for (let i = 0; i < 16; i++) {
+    for (const [name, L] of screens) for (let i = 0; i < 32; i++) {
       g.rider.h = (i / 16) * TAU;
-      const { letters, covered } = show(L, g, false, true);
+      const { letters, covered } = show(L, g, false, true, i > 15);
       const lost = [...faults(letters, L.deck ? [L.clear, L.deck] : [L.clear]), ...(L.deck ? [] : covered)];
-      if (lost.length) bad.push(`${name}, ${i * 22.5} degrees: ${lost[0]}`);
+      if (lost.length) bad.push(`${name}, ${i > 15 ? 'left' : 'right'} hand, ${(i % 16) * 22.5} degrees: ${lost[0]}`);
     }
     expect(bad).toEqual([]);
   });

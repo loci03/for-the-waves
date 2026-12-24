@@ -86,12 +86,12 @@ jobs:
     name: ${{ matrix.name }}
     needs: app
     runs-on: xcode-27
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { device: duo, name: Every pose on the iPhone Duo }
+          - { device: duo, name: Every turn on the iPhone Duo }
           - { device: iphone, name: Every turn on an ordinary iPhone }
     env:
       APP_ID: com.wasabiari.forthewaves
@@ -108,7 +108,10 @@ jobs:
           mkdir -p build shots raw && tar -xzf app.tgz -C build
           ios/ci/choose-xcode.sh
       - name: Pick the phone
-        run: echo "SIM=${{ matrix.device == 'duo' && '$DUO' || '$PHONE' }}" >> "$GITHUB_ENV"
+        # The iPhone Duo has two screens, and simctl wants to be told which. A new simulator is shut: 1 is the outer one.
+        run: |
+          echo "SIM=${{ matrix.device == 'duo' && '$DUO' || '$PHONE' }}" >> "$GITHUB_ENV"
+          echo "SCREEN=${{ matrix.device == 'duo' && '--display=1' || '' }}" >> "$GITHUB_ENV"
       - name: Start it
         timeout-minutes: 8
         run: |
@@ -134,7 +137,7 @@ jobs:
         run: |
           $WITHIN 60 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "still=1&seed=7"
           sleep 10
-          $WITHIN 40 xcrun simctl io "$SIM" screenshot "shots/${{ matrix.device }}-still.png"
+          $WITHIN 40 xcrun simctl io "$SIM" screenshot $SCREEN "shots/${{ matrix.device }}-still.png"
           uptime; vm_stat | head -8
           $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
       # Kept at once: if the machine locks up later on, this and the summary are all there is to go by.
@@ -149,7 +152,7 @@ jobs:
         run: |
           $WITHIN 60 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "autoplay=1&seed=7&fps=4"
           sleep 8
-          $WITHIN 60 xcrun simctl io "$SIM" screenshot "shots/${{ matrix.device }}-play.png"
+          $WITHIN 60 xcrun simctl io "$SIM" screenshot $SCREEN "shots/${{ matrix.device }}-play.png"
           { echo "### While playing"; echo '```'; uptime; vm_stat | head -8; top -l 1 -n 12 -o cpu | tail -13; echo '```'; } |
             tee -a "$GITHUB_STEP_SUMMARY"
           $WITHIN 30 xcrun simctl terminate "$SIM" "$APP_ID"
@@ -163,8 +166,12 @@ jobs:
         run: ios/ci/run-test.sh ${{ matrix.device }} testPlayingInEveryPose
       - name: Leaving pauses, and progress is kept
         if: ${{ !cancelled() && env.SIM != '' }}
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: ios/ci/run-test.sh ${{ matrix.device }} testLeavingPausesAndProgressIsKept
+      - name: Records from the app before this one come along
+        if: ${{ !cancelled() && env.SIM != '' }}
+        timeout-minutes: 8
+        run: ios/ci/run-test.sh ${{ matrix.device }} testOldRecordsComeAlong
       - name: Collect the pictures
         if: ${{ !cancelled() }}
         run: |
@@ -176,7 +183,7 @@ jobs:
           done
           for table in shots/*-poses.txt; do
             [ -f "$table" ] || continue
-            { echo "### $(basename "$table" .txt)"; echo '```'; cat "$table"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+            { echo "### $(basename "$table" .txt)"; echo '```'; cat "$table"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
             grep '^MISSING' "$table" | sed "s|^|::warning::$(basename "$table" .txt): |" || true
           done
       - uses: actions/upload-artifact@v7

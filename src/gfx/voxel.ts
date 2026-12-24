@@ -39,7 +39,7 @@ export interface Turn {
 }
 
 /** How far the camera leans back from straight above. */
-const TILT = 0.54;
+export const TILT = 0.54;
 /** Where the light comes from, on screen: the upper left, and mostly from above. */
 const LIGHT = [-0.46, -0.42, 0.78] as const;
 const HI = [255, 246, 226] as const, LO = [20, 22, 46] as const, OUTLINE = 0xff140e0a;

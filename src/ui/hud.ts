@@ -21,7 +21,7 @@ export function drawHud(k: Kit): void {
   const open = clamp(g.run.t * 2, 0, 1);
   if (open < 1) p.clip(Math.round(k.mid - (L.ride.w * open) / 2), L.ride.y, Math.round(L.ride.w * open), L.ride.h);
   const under = L.deck ? bareTop(k) : L.shape === 'wide' ? wideTop(k) : tallTop(k);
-  const pile = L.deck ? combo(k, bottom(L.clear) - 14 * k.u) : corners(k);
+  const pile = L.deck ? combo(k, L.clear.x + 10 * k.u, bottom(L.clear) - 14 * k.u, 'l') : corners(k, under);
   const next = g.bay.cps.find((c) => c.idx === g.run.cpIdx);
   if (next && k.opts.guide) flagMarker(k, next, under, pile);
   ringRadar(k, under, pile);
@@ -139,49 +139,72 @@ function flagLine(k: Kit, y: number): void {
 
 /* ---------- the bottom corners ---------- */
 
-/** Returns the top row of what is piled up on the left. */
-function corners(k: Kit): number {
-  const { p, g, L, u } = k, c = L.clear, base = bottom(c), x = c.x + 10 * u;
+/** What is piled up over the speed: the row it starts at, and how far it comes in from the edge. */
+interface Pile { top: number; wide: number }
+/** One column of loot, and the speed with everything it can say. */
+const LOOT = 52, SPEED = 76;
+/** Speed and loot in one corner and boost in the other, for whichever hand you ride with. */
+function corners(k: Kit, under: Under): Pile {
+  const { p, g, L, u } = k, { left } = k.opts, c = L.clear, base = bottom(c), edge = 10 * u, side = left ? -1 : 1;
+  const x = left ? right(c) - edge : c.x + edge, align = left ? 'r' : 'l';
   const { frac, col } = heatOfSpeed(g), flat = frac > 0.8 && blink(k.t, 6), sc = flat ? 2 * u : u;
-  text(p, knots(g) + ' KN', x, base - 7 * u - 7 * sc, { sc, col, out: INK });
-  let y = base - 38 * u;
-  if (g.run.combo > 1) { combo(k, base - 32 * u); y -= 12 * u; }
-  for (const it of perks(k)) { perk(k, it, x + 5 * u, y, u); y -= 15 * u; }
-  const size = 38 * u, edge = 10 * u, at = { x: right(c) - edge - size, y: base - edge - size, w: size, h: size };
+  text(p, knots(g) + ' KN', x, base - 7 * u - 7 * sc, { sc, col, align, out: INK });
+  let from = base - 38 * u;
+  if (g.run.combo > 1) { combo(k, x, base - 32 * u, align); from -= 12 * u; }
+  // up to the gauges above it, and from there on in a second column
+  const roof = (left ? under.right : under.left) + 4 * u;
+  let y = from, top = from, cols = 0;
+  for (const it of perks(k)) {
+    if (y < roof && y < from) { y = from; cols++; }
+    perk(k, it, x + side * (5 + cols * LOOT) * u, y, u, left);
+    top = Math.min(top, y);
+    y -= 15 * u;
+  }
+  const size = 38 * u, at = { x: left ? c.x + edge : right(c) - edge - size, y: base - edge - size, w: size, h: size };
   boostButton(k, at, u);
   if (g.mode === 'play') tap(k, 'boost', { x: at.x - 4 * u, y: at.y - 4 * u, w: size + 8 * u, h: size + 8 * u }, c);
-  return y + 9 * u;
+  return { top: top - 6 * u, wide: Math.max(SPEED, cols * LOOT + SPEED) * u };
 }
 
-/** On a deck this is all there is in the corner. Returns the row it starts at. */
-function combo(k: Kit, y: number): number {
+/** On a deck this is all there is in the corner. */
+function combo(k: Kit, x: number, y: number, align: 'l' | 'r'): Pile {
   const { L, g, u } = k;
-  if (g.run.combo < 2) return L.h;
-  text(k.p, 'COMBO X' + g.run.combo, L.clear.x + 10 * u, y, { sc: u, col: MG, out: INK });
-  return y - 4 * u;
+  if (g.run.combo < 2) return { top: L.h, wide: SPEED * u };
+  text(k.p, 'COMBO X' + g.run.combo, x, y, { sc: u, col: MG, align, out: INK });
+  return { top: y - 4 * u, wide: SPEED * u };
 }
 
 /* ---------- around the ski ---------- */
 
 /**
  * A point along the edge of the ride towards something `turn` radians off the bow, for a mark that reaches `above` and
- * `below` it. It stays `under` the gauges in the upper corners, climbs over what is in the lower ones (`pile` is the top
- * row of the left one), and goes under the words behind the ski. Where there is no room it goes beside all that.
+ * `below` it. It stays `under` the gauges in the upper corners, climbs over what is in the lower ones (the `pile` of
+ * loot and the boost button), and goes under the words behind the ski. Where there is no room it goes beside all that.
  */
 function rim(
-  k: Kit, turn: number, back: number, inset: number, above: number, below: number, under: Under, pile: number,
+  k: Kit, turn: number, back: number, inset: number, above: number, below: number, under: Under, pile: Pile,
+): [number, number] {
+  if (!k.opts.left || k.L.deck) return rimRight(k, turn, back, inset, above, below, under, pile);
+  // for the left hand all of it is the other way round
+  const [x, y] = rimRight(k, -turn, back, inset, above, below, { ...under, left: under.right, right: under.left }, pile);
+  return [Math.round(2 * k.mid - x), y];
+}
+function rimRight(
+  k: Kit, turn: number, back: number, inset: number, above: number, below: number, under: Under, pile: Pile,
 ): [number, number] {
   const { L, u, mid } = k, c = L.clear, { ride } = L, words = saying(k);
   let x = clamp(mid + Math.sin(turn) * (ride.w / 2 - inset), c.x + inset, right(c) - inset), low = bottom(c) - 4 * u;
   const half = Math.max(0, ...words.lines.map((ln) => textW(ln.s, u))) / 2 + inset;
   if (Math.abs(x - mid) < half && words.end + above + below > low) x = mid + (x < mid ? -half : half);
   const free = Math.abs(x - mid) < 40 * u ? 0 : x < mid ? under.left : under.right;
-  const high = Math.max(ride.y + ride.hor + 14 * u, free + above), beside = c.x + 76 * u, over = pile - 4 * u;
+  const high = Math.max(ride.y + ride.hor + 14 * u, free + above), beside = c.x + pile.wide, over = pile.top - 4 * u;
   if (x - inset < beside) {
     // with your hands full on a low screen there is no room left between the two
     if (over - below < high) { x = beside + inset; low = Math.min(low, words.y); } else low = Math.min(low, over);
   }
-  if (!L.deck && x + inset > right(c) - 52 * u) low = Math.min(low, bottom(c) - 54 * u);
+  if (!L.deck && x + inset > right(c) - 52 * u) {
+    if (bottom(c) - 54 * u - below < high) { x = right(c) - 52 * u - inset; low = Math.min(low, words.y); } else low = Math.min(low, bottom(c) - 54 * u);
+  }
   const far = ride.y + ride.py - back - Math.cos(turn) * (ride.h / 2 - back);
   return [Math.round(x), Math.round(clamp(far, high, low - below))];
 }
@@ -191,7 +214,7 @@ const onScreen = (k: Kit, wx: number, wy: number, side: number, below: number): 
 };
 
 /** The optional marker at the edge of the screen, pointing at the next flag. */
-function flagMarker(k: Kit, next: Checkpoint, under: Under, pile: number): void {
+function flagMarker(k: Kit, next: Checkpoint, under: Under, pile: Pile): void {
   const { p, g, u } = k, r = g.rider, dx = next.wx - r.wx, dy = next.wy - r.wy, d = Math.hypot(dx, dy);
   if (onScreen(k, next.wx, next.wy, 16, 30) && d < 620) return;
   const turn = wrapPi(bearingOf(dx, dy) - r.h), [x, y] = rim(k, turn, 40, 18 * u, 10 * u, 30 * u, under, pile);
@@ -202,7 +225,7 @@ function flagMarker(k: Kit, next: Checkpoint, under: Under, pile: number): void 
   text(p, Math.round(d / 10) + 'M', x, y + 22 * u, { sc: u, col: BB, align: 'c', out: INK });
 }
 /** When no ring is in sight and you need some, one at the edge shows the way to the nearest. */
-function ringRadar(k: Kit, under: Under, pile: number): void {
+function ringRadar(k: Kit, under: Under, pile: Pile): void {
   const { g, u } = k, { run } = g;
   if (!hunting(g.shark) && run.rings >= run.quota) return;
   const near = nearestUnseen(k, g);
@@ -229,7 +252,8 @@ function nearestUnseen(k: Kit, g: Game): Ring | null {
 
 /** Whatever has to be said right where you are looking: lines stacked under the ski from `y` to `end`. */
 function saying(k: Kit): { lines: HowTo[]; y: number; end: number } {
-  const { g, L, u } = k, lines: HowTo[] = L.deck ? [] : wanted(k), hint = g.mode === 'play' ? rideHint(g) : null;
+  // the pause menu needs the room
+  const { g, L, u } = k, menu = g.mode === 'pause' && !g.pause.resume, lines: HowTo[] = L.deck || menu ? [] : wanted(k), hint = g.mode === 'play' ? rideHint(g) : null;
   // a long tip is broken so that it stays clear of the boost button
   const span = L.deck ? L.clear.w - 8 : 2 * (right(L.clear) - 56 * u - k.mid);
   if (hint) lines.unshift(...wrap(hint.s, u, span).map((s) => ({ s, col: hint.col })));

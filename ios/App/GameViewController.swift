@@ -17,6 +17,8 @@ final class GameViewController: UIViewController {
   private var quietFrames = 0
   private var lastSent: String?
   private var pageIsLost = false
+  private var oldScores: OldScores?
+  private var oldScoresScript: String?
 
   private(set) var mode = Mode.title {
     didSet {
@@ -78,9 +80,28 @@ final class GameViewController: UIViewController {
   // The first moment the real size and safe area are known, and the page is given both before it draws anything.
   override func viewIsAppearing(_ animated: Bool) {
     super.viewIsAppearing(animated)
-    guard pageLoads == 0 else { return }
+    guard pageLoads == 0, oldScores == nil else { return }
     view.layoutIfNeeded()
-    loadGame()
+    #if DEBUG
+    // Any launch before this one has moved the records already, and then nothing would look at the old ones again.
+    if OldScores.recordToLeave != nil {
+      OldScores.areMoved = false
+      OldScores.lateScript = nil
+    }
+    #endif
+    if OldScores.areMoved {
+      loadGame()
+    } else if let late = OldScores.lateScript {
+      oldScoresScript = late
+      loadGame()
+    } else {
+      oldScores = OldScores()
+      oldScores?.read { [weak self] script in
+        self?.oldScoresScript = script
+        self?.loadGame()
+        if script != nil { self?.oldScores = nil }
+      }
+    }
   }
 
   override var prefersStatusBarHidden: Bool { true }
@@ -110,6 +131,7 @@ final class GameViewController: UIViewController {
       document.documentElement.style.webkitTouchCallout = 'none';
       document.documentElement.style.webkitUserSelect = 'none';
       """
+    script += oldScoresScript ?? ""
     #if DEBUG
     script += StatusProbe.startScript
     #endif
@@ -180,6 +202,10 @@ extension GameViewController: WKNavigationDelegate {
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
     webView.scrollView.pinchGestureRecognizer?.isEnabled = false
     webView.becomeFirstResponder() // so a keyboard's keys reach the game without a tap first
+    if oldScoresScript != nil {
+      OldScores.areMoved = true
+      OldScores.lateScript = nil
+    }
     lastSent = nil // anything sent while the page was still loading may have gone to the old one
     watchDevice()
   }

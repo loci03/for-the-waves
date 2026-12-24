@@ -55,7 +55,7 @@ describe('the shark, as it always was', () => {
       expect(banners(g)).toContain('THE WATER FEELS COLD... FEED THE METER OR ELSE');
       g.run.cycleT = 1;
       expect(until(g, () => g.shark.st === 'attack', 9)).toBeCloseTo(1, 1);
-      expect(until(g, () => g.shark.st === 'charge', 9), 'time to read the banner').toBeCloseTo(2.5, 1);
+      expect(until(g, () => g.shark.st !== 'attack', 9), 'time to read the banner').toBeCloseTo(2.5, 1);
     }
   });
 

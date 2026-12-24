@@ -51,6 +51,7 @@ function collectRing(g: Game, ring: Ring): void {
   run.rings++; run.ringsTotal++;
   run.ringStreak++; run.ringStreakT = 1.4;
   run.ringPulse = 1;
+  if (run.t >= run.ringTap && run.rings !== run.quota) { run.ringTap = run.t + 0.075; buzz(g, 6); }
   if (run.rings >= run.quota && !run.meterFull && g.shark.st === 'deep') {
     run.meterFull = true;
     banner(g, 'METER FULL', AG, 1.8, 'THE SHARK WILL WAIT');

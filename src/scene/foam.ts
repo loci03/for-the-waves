@@ -13,18 +13,20 @@ export function grain(a: number, b: number): number {
 
 /**
  * One rung of a wake: torn foam `out` pixels to either side of (wx, wy), churned water between, and the dark of the wave
- * outside. (rx, ry) points to the right of the way it was going. `k` runs from 1, fresh, to 0, gone.
+ * outside. (rx, ry) points to the right of the way it was going. `k` runs from 1, fresh, to 0, gone. In a turn (-1 left to
+ * 1 right) the outside is thrown wider.
  */
-export function rung(p: Painter, v: View, wx: number, wy: number, rx: number, ry: number, out: number, k: number): void {
+export function rung(p: Painter, v: View, wx: number, wy: number, rx: number, ry: number, out: number, k: number, turn = 0): void {
   if (k <= 0.02 || !v.sees(wx, wy, 30)) return;
   const x = v.sx(wx, wy), y = v.sy(wx, wy), ox = rx * v.cos + ry * v.sin, oy = ry * v.cos - rx * v.sin, { foam, lit, trough } = v.water;
   for (let side = -1; side <= 1; side += 2) {
-    const r = grain(wx, wy + side * 31), X = x + ox * out * side, Y = y + oy * out * side;
+    const r = grain(wx, wy + side * 31), thrown = Math.max(0, -turn * side), far = out * side * (1 + thrown * 0.7);
+    const X = x + ox * far, Y = y + oy * far;
     p.rect(Math.round(X + ox * side * 2) - 1, Math.round(Y + oy * side * 2) + 1, 3, 1, trough, 0.45 * k);
     // it comes apart as it gets older
     if (r > 0.3 + k) continue;
     const wide = 1 + Math.round(r * 2.4 + k * 1.4);
-    p.rect(Math.round(X - wide / 2), Math.round(Y), wide, k > 0.72 && r < 0.6 ? 2 : 1, foam, 0.25 + 0.6 * k);
+    p.rect(Math.round(X - wide / 2), Math.round(Y), wide, (k > 0.72 && r < 0.6) || (thrown > 0.5 && k > 0.4) ? 2 : 1, foam, 0.25 + 0.6 * k);
   }
   if (k < 0.25) return;
   for (let i = 0; i < 2; i++) {

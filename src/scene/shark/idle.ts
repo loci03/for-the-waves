@@ -4,6 +4,7 @@ import { sprFin } from '../../art';
 import type { Painter } from '../../gfx/painter';
 import type { Game, Rampage, Shark, SharkIdle } from '../../sim/types';
 import type { View } from '../view';
+import { swimmer } from './body';
 import { beast, bigFin, circleOf, fin, leaping, menace, settle, shadow, sinkBelow, trail } from './common';
 
 /* Between hunts: something to see out there, and the fins that close in before feeding time. */
@@ -12,7 +13,7 @@ export function underIdle(p: Painter, v: View, g: Game): void {
   const { amb: A, cameo, rampage: R, cwx, cwy } = g.shark;
   if (A && v.sees(A.wx, A.wy, 80)) {
     const x = Math.round(v.sx(A.wx, A.wy)), y = Math.round(v.sy(A.wx, A.wy));
-    if (A.kind === 'cruise') cruiseWake(p, v, A, x, y);
+    if (A.kind === 'cruise') cruiseWake(p, v, g, A, x, y);
     else if (A.kind === 'tail') shadow(p, x, y + 4, 16, 5, 0.3);
     else {
       shadow(p, x, y + 4, 11, 4, 0.3);
@@ -32,7 +33,7 @@ export function queueIdle(v: View, g: Game): void {
 /** Below this much of the fin showing it has gone. */
 const GONE = 0.06;
 
-function cruiseWake(p: Painter, v: View, A: SharkIdle, x: number, y: number): void {
+function cruiseWake(p: Painter, v: View, g: Game, A: SharkIdle, x: number, y: number): void {
   if (A.up < GONE) return;
   const fx = Math.sin(A.ang), fy = -Math.cos(A.ang);
   for (let i = 1; i < 13; i++) {
@@ -42,7 +43,8 @@ function cruiseWake(p: Painter, v: View, A: SharkIdle, x: number, y: number): vo
       p.rect(Math.round(v.sx(wx, wy)), Math.round(v.sy(wx, wy)), 2, 1, FW, (1 - i / 13) * 0.42 * A.up);
     }
   }
-  shadow(p, x, y + 4, Math.round(6 + 10 * A.up), 4, 0.28 * A.up);
+  if (A.stalk) swimmer(p, g, A, x, y + 3, A.ang - v.head, 1.05, 0.35 + A.up * 0.45);
+  else shadow(p, x, y + 4, Math.round(6 + 10 * A.up), 4, 0.28 * A.up);
 }
 function cruise(p: Painter, _v: View, g: Game, A: SharkIdle, x: number, y: number): void {
   if (A.up < GONE) return;

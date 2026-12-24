@@ -11,7 +11,7 @@ import { drawMenuDeck } from './deck';
 import { HOW_TO, page, pips } from './hints';
 import type { Rect } from './layout';
 import {
-  CALM, GO, blink, bottom, choice, choiceRow, choiceW, dim, finger, guideChoice, right, soundChoice, tableChoice,
+  CALM, GO, blink, bottom, choice, choiceRow, choiceW, dim, finger, guideChoice, handChoice, hapticsChoice, right, soundChoice, tableChoice,
   type Choice, type Kit,
 } from './kit';
 import { CALL_UP, ROWS, stage } from './stage';
@@ -118,12 +118,14 @@ export function drawPause(k: Kit): void {
   if (L.deck) return;
   text(p, 'TAP TO RESUME', mid, L.h * 0.4 + 34 * u, { sc: u, align: 'c' });
   const list = [soundChoice(k), QUIT, ...tableChoice(k)];
-  choiceRow(k, list, mid, Math.round(L.h * 0.4 + 70 * u), choiceW(u, L.canTable ? 9 : 11), L.clear);
+  const row = Math.max(20 * u, finger(L)) + 4 * u, y = Math.min(Math.round(L.h * 0.4 + 70 * u), bottom(L.clear) - Math.ceil(1.5 * row));
+  choiceRow(k, list, mid, y, choiceW(u, L.canTable ? 9 : 11), L.clear);
+  choiceRow(k, [handChoice(k), hapticsChoice(k)], mid, y + row, choiceW(u, 13), L.clear);
 }
 const QUIT: Choice = { act: 'quit', label: 'QUIT RUN', on: false };
 export function drawPauseDeck(k: Kit): void {
   drawMenuDeck(k, {
-    info: (a) => howTo(k, a), infoH: 110, choices: [soundChoice(k), QUIT, ...tableChoice(k)],
+    info: (a) => howTo(k, a), infoH: 110, choices: [soundChoice(k), QUIT, ...tableChoice(k), handChoice(k), hapticsChoice(k)],
     main: { act: 'resume', label: 'RESUME', look: CALM, col: CY, blinks: false }, ready: true,
   });
 }

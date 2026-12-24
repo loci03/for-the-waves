@@ -17,6 +17,19 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
 - **Ramps.** You ride up the deck and leave from the lip (`src/sim/ramps.ts`), at the height the picture shows: rules and
   drawing share `src/core/ramp.ts`. Dead straight up the middle is a PERFECT jump; the sides are solid; a flick on the way
   up counts. Planes' wings and wrecks still launch you on contact, as in the classic.
+- **Handling**, as in the iPhone app of 17 December. A held turn digs its edge in (`carveHold`) and starts again on the other
+  side; the keel stops a slide sooner than the engine gets going; in the air the ski holds its line. A small hop skims, a
+  long drop squashes, costs a little speed and bounces (`rebound`), and spray comes off the outside of a turn.
+- **Rails and wrecks take tricks** while you slide, as many as fit before the end. Level 1 starts with its 60 extra rings. A
+  jump that ends in a crash pays nothing, not even on the next landing.
+- **How the shark hunts**, also from 17 December (`src/sim/shark/hunt.ts`). It reads your line (`K.read`): every few seconds it
+  comes past beside you and snaps without biting, and if you hold a straight line too long it comes up ahead of you, once in
+  a row, with a closing ring and CUT! for a warning. `pressure(g)` in `deep.ts` is how close it is, 0 to 1: the hunt music and
+  the heartbeat you feel both follow it. The hunt music has its own steps, so the level's song goes on where it was.
+- **The shark as a solid.** Under water, coming up and with you in its jaws it is made of cubes (`src/art/shark3d.ts`, drawn by
+  `src/scene/shark/body.ts`). The maw, the pounce, the roll and its meals are still the classic's pictures.
+- **Vibration and hands.** Rings (at most one knock every 75 ms), the boost and the end of a rail can be felt. The pause menu
+  sets vibration to off, light or full, and puts turbo under the left thumb; speed and loot then change corners with it.
 
 ## Layers (imports only point downwards)
 

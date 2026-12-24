@@ -13,13 +13,15 @@ final class Haptics {
     [light, medium, heavy, rigid].forEach { $0.prepare() }
   }
 
-  /// The game sends 8 for a soft landing, 22 for a hard one, about 30 to 60 for knocks, and 73 to 90 for bites and wrecks.
+  /// The game sends 6 for a ring, up to 28 for a landing, 8 to 36 for the shark's heartbeat, and up to 120 for bites and
+  /// wrecks. At the light setting it is a bit under half of that, so the strength has to follow the number all the way.
   func play(milliseconds: Double) {
+    guard milliseconds.isFinite, milliseconds > 0 else { return }
+    let strength = min(1, 0.12 + milliseconds / 68)
     switch milliseconds {
-    case ..<12: hit(light, 0.6)
-    case ..<26: hit(light, 1)
-    case ..<46: hit(medium, 0.9)
-    case ..<76: hit(heavy, 1)
+    case ..<15: hit(light, strength)
+    case ..<40: hit(medium, strength)
+    case ..<76: hit(heavy, strength)
     default: hit(rigid, 1)
     }
   }

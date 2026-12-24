@@ -19,8 +19,10 @@ const until = (left: number, len: number): number => clamp(left / len, 0, 1);
 export function stanceOf(g: Game): Stance {
   const r = g.rider, yaw = clamp(r.steer * 0.3 + r.bank * 0.3, -0.6, 0.6);
   let body = seated(yaw);
-  if (r.grind) body = strike(body, balance(teeter(g), r.grind.on.k !== 'rail'), ease(r.grind.t, 0, 0.14));
-  else if (r.air) body = flying(body, g);
+  if (r.grind) {
+    body = strike(body, balance(teeter(g), r.grind.on.k !== 'rail'), ease(r.grind.t, 0, 0.14));
+    if (r.trick) body = shiver(performTrick(body, r.trick, g.t), g.t, 0.35);
+  } else if (r.air) body = flying(body, g);
   // down over the bars for the climb, ready to spring
   else if (r.ramp) body = strike(body, CROUCH, 0.85);
   else body = riding(body, g);
@@ -32,7 +34,7 @@ const teeter = (g: Game): number => Math.sin(g.t * 8.5) * 0.6 + Math.sin(g.t * 5
 
 function lie(g: Game): Turn {
   const r = g.rider;
-  if (r.grind) return { spin: teeter(g) * 0.07, pitch: -0.1, roll: teeter(g) * 0.2 };
+  if (r.grind && !r.trick) return { spin: teeter(g) * 0.07, pitch: -0.1, roll: teeter(g) * 0.2 };
   if (r.trick || r.spin || r.pitch || r.roll) {
     // lifting the nose shows a nac-nac's leg going over; the classic's flat picture could not tell up from down
     const type = r.trick?.type, nac = type === 'nac' || type === 'nacro';
@@ -61,11 +63,11 @@ const easingOff = (r: Rider): number =>
 
 function riding(b: Body, g: Game): Body {
   const r = g.rider, t = g.t;
-  const fast = clamp((r.spd - 60) / 200, 0, 1), s = r.bank, a = Math.abs(s), hard = r.carveHold * Math.sign(s);
+  const fast = clamp((r.spd - 60) / 200, 0, 1), s = r.bank, a = Math.abs(s), hard = r.hang;
   // into the bend with his weight, looking where he is going; hanging off the inside in a long carve, knee out
   b = sway(b, [s * 1.6 + hard * 1.6, a * 0.8, -a * 0.6], [s * 3 + hard * 2, -fast * 0.8, -fast * 0.6 - a],
     [s * 3.6 + hard * 2.4, -fast * 1.2, -fast * 0.8 - a * 1.2], s * 0.7);
-  if (hard) b = { ...b, knee: s > 0 ? [b.knee[0], [2, -0.8, 0.2]] : [[-2, -0.8, 0.2], b.knee[1]] };
+  if (Math.abs(hard) > 0.05) b = { ...b, knee: s > 0 ? [b.knee[0], [2, -0.8, 0.2]] : [[-2, -0.8, 0.2], b.knee[1]] };
   // his knees take the waves: the ski comes up under him and he stays where he was
   const swell = Math.sin(t * 7 + r.dist * 0.02 + 0.9) * 0.6;
   const c = r.chop;
@@ -83,6 +85,9 @@ function riding(b: Body, g: Game): Body {
   else if (hunting(g.shark) && g.mode === 'play') b = lookBack(b, g);
   b = stunned(b, g);
   b = cheering(b, g);
+  // a hard landing throws him up off the seat again
+  const up = r.squash > 0 ? 0 : r.stretch;
+  b = sway(b, [0, 0, up * 5], [0, -up * 2, up * 8], [0, -up * 2, up * 9]);
   return strike(b, SLAMMED, Math.min(1, r.squash * 1.25));
 }
 

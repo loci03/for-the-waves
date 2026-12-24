@@ -162,7 +162,7 @@ function score(heard: FakeSource[], buses: Set<FakeNode>, sixteenth: number, ste
 
 const IDLE = { hz: 55, cutoff: 420, gain: 0 };
 const mixOf = (m: Partial<Mix> = {}): Mix =>
-  ({ song: 0, tempo: 1, tricky: false, over: false, running: true, music: 0.5, danger: 0, engine: IDLE, ...m });
+  ({ song: 0, tempo: 1, tricky: false, over: false, running: true, music: 0.5, danger: 0, pressure: 0, engine: IDLE, ...m });
 const sixteenthOf = (song: number, tempo = 1): number => 60 / (SONGS[song]!.bpm * tempo) / 4;
 
 interface Rigged { audio: GameAudio; ctx: FakeContext; buses: Set<FakeNode>; master: FakeNode }
@@ -213,12 +213,36 @@ describe('the music', () => {
     expect(u).toBe(1);
     expect(score(r.ctx.started, r.buses, beat, 128)).toEqual(classic.songs[3]!.parts);
   });
-  it('gives way to a heartbeat during the hunt', async () => {
-    const r = await rig(), beat = sixteenthOf(3);
-    frames(r, beat * 15, mixOf({ song: 3, music: 0.06, danger: 0.9 }));
-    const t0 = r.ctx.started[0]!.begins;
-    const heard = r.ctx.started.map(s => num((s.begins - t0) / beat) + ' ' + describeSound(s, r.buses));
-    expect(heard.slice(0, 6)).toEqual(classic.hunt);
+  it('gives way to the hunt, which gets faster and fuller as the shark comes closer', async () => {
+    const hunt = async (pressure: number): Promise<{ gap: number; voices: Set<string> }> => {
+      const r = await rig();
+      frames(r, 6, mixOf({ song: 3, music: 0.06, danger: 0.9, pressure }));
+      const low = r.ctx.started.filter((s) => s.kind === 'osc' && s.frequency.events[0]?.v === 55 && s.type === 'sine').map((s) => s.begins);
+      expect(low.length).toBeGreaterThan(5);
+      return { gap: low[1]! - low[0]!, voices: new Set(r.ctx.started.filter((s) => s.kind === 'osc').map((s) => s.type)) };
+    };
+    const far = await hunt(0.32), near = await hunt(0.6), bite = await hunt(1);
+    expect(far.gap).toBeCloseTo((60 / (88 + 66 * 0.32)) * 2, 3);
+    expect(bite.gap).toBeLessThan(near.gap);
+    expect(near.gap).toBeLessThan(far.gap);
+    expect([...far.voices].sort()).toEqual(['sine', 'triangle']);
+    expect(near.voices.has('sawtooth')).toBe(true);
+    expect(near.voices.has('square')).toBe(false);
+    expect(bite.voices.has('square')).toBe(true);
+  });
+  it('picks the song up where it was once the hunt is over', async () => {
+    const plain = await rig(), cut = await rig(), beat = sixteenthOf(0);
+    frames(plain, beat * 32, mixOf());
+    frames(cut, beat * 16, mixOf());
+    const at = cut.ctx.started.length;
+    frames(cut, 3, mixOf({ danger: 0.9, pressure: 0.5 }));
+    const back = cut.ctx.started.length;
+    frames(cut, beat * 16, mixOf());
+    expect(back).toBeGreaterThan(at);
+    const tune = (ss: FakeNode[]): string[] => ss.filter((s) => s.kind === 'osc').map((s) => `${s.type} ${Math.round(s.frequency.events[0]?.v ?? 0)}`);
+    const all = tune(plain.ctx.started), rest = tune(cut.ctx.started.slice(back));
+    expect(rest.length).toBeGreaterThan(20);
+    expect(all.join().includes(rest.slice(0, 20).join())).toBe(true);
   });
 
   it('keeps time through uneven frames, always ahead of the clock', async () => {

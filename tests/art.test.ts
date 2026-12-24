@@ -6,7 +6,8 @@ import { Px } from '../src/gfx/px';
 const all: Record<string, unknown> = { ...art };
 /**
  * Taken from the running classic: name -> size and FNV-1a of its RGBA bytes. The people, boats, animals and ramps are
- * not among them any more: they were redrawn as solids, like the jet ski (see cast.test.ts and ramps.test.ts).
+ * not among them any more: they were redrawn as solids, like the jet ski (see cast.test.ts and ramps.test.ts). Neither is
+ * the shark's fin: it is the same one, drawn as big as it is shown.
  */
 const classic: Record<string, string> =
   JSON.parse(readFileSync(new URL('./fixtures/classic-sprites.json', import.meta.url), 'utf8'));
@@ -24,6 +25,20 @@ function pictures(name: string, v: unknown): [string, Px][] {
   return Array.isArray(v) ? v.flatMap((e, i) => pictures(`${name}[${i}]`, e)) : [];
 }
 const mine = new Map(Object.entries(all).flatMap(([name, v]) => pictures(name, v)));
+
+describe('the fin', () => {
+  it('stands up in one piece out of its foam, with nothing stray around it', () => {
+    const { sprFin: s } = art, at = (x: number, y: number): boolean => s.get(x, y) !== 0;
+    expect([s.w, s.h]).toEqual([36, 39]);
+    const spans = Array.from({ length: s.h }, (_, y) => Array.from({ length: s.w }, (_x, x) => x).filter((x) => at(x, y)));
+    for (let y = 0; y < 28; y++) {
+      const row = spans[y]!, gaps = row.filter((x, i) => i > 0 && x !== row[i - 1]! + 1);
+      expect(row.length, `row ${y}`).toBeGreaterThan(0);
+      expect(gaps, `row ${y}`).toEqual([]);
+    }
+    expect(spans[29]!.length).toBeGreaterThan(spans[4]!.length * 3);
+  });
+});
 
 describe('classic sprites', () => {
   it('has every one of them', () => {

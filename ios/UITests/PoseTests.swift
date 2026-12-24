@@ -1,7 +1,7 @@
 import UIKit
 import XCTest
 
-/// Runs the real app, puts the phone in every position the simulator can be put in, and keeps a picture of each.
+/// Runs the real app, turns the phone every way the simulator can be turned, and keeps a picture of each.
 /// `fps=4` keeps the game light enough for a cloud machine, which draws it without a graphics chip.
 @MainActor
 final class PoseTests: XCTestCase {
@@ -18,10 +18,10 @@ final class PoseTests: XCTestCase {
     let first = try waitUntilReady(app)
     XCTAssertNotNil(poll(app, seconds: 20) { $0.mode == "play" }, "The game never said that a run had started")
 
-    XCUIDevice.shared.press(.home)
-    _ = app.wait(for: .runningBackground, timeout: 10)
+    leave(app)
+    XCTAssertNotEqual(app.state, .runningForeground, "Neither the Home button nor another app sent the game away")
     app.activate()
-    let paused = poll(app, seconds: 20) { $0.mode == "pause" }
+    let paused = poll(app, seconds: 40) { $0.mode == "pause" }
     let last = report(app)?.raw ?? "nothing at all"
     XCTAssertNotNil(paused, "Leaving the app did not pause the run. The page last said: \(last)")
 
@@ -32,33 +32,50 @@ final class PoseTests: XCTestCase {
     XCTAssertGreaterThan(second.launches, first.launches, "What the page saved was lost when the app closed")
   }
 
+  /// The simulated iPhone Duo does not always listen to the Home button, so another app is the second way out.
+  private func leave(_ app: XCUIApplication) {
+    XCUIDevice.shared.press(.home)
+    if goesAway(app, seconds: 10) { return }
+    XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate()
+    _ = goesAway(app, seconds: 30)
+  }
+
+  private func goesAway(_ app: XCUIApplication, seconds: Double) -> Bool {
+    let end = Date(timeIntervalSinceNow: seconds)
+    while app.state == .runningForeground, Date() < end { idle(0.5) }
+    return app.state != .runningForeground
+  }
+
+  func testOldRecordsComeAlong() throws {
+    let record = 87_654_321
+    let before = launch(query: "seed=7&fps=4", more: ["-ftwOldScore", String(record)])
+    XCTAssertLessThan(try waitUntilReady(before).hi, record)
+    idle(3)
+    before.terminate()
+
+    // The app starts without the old records after three seconds, and the next launch then brings them over. A cloud
+    // machine can be that slow, so a launch that did not wait for them gets its next one here too.
+    var after: Status
+    var tries = 0
+    repeat {
+      tries += 1
+      let app = launch(query: "seed=7&fps=4")
+      after = try waitUntilReady(app)
+      idle(3)
+      after = report(app) ?? after
+      app.terminate()
+    } while !after.moved && tries < 4
+    XCTAssertEqual(after.hi, record, "The old app's best score was lost. After \(tries) launches: \(after.raw)")
+    XCTAssertEqual(try waitUntilReady(launch(query: "seed=7&fps=4")).hi, record, "The best score was gone a launch later")
+  }
+
   // MARK: The tour
 
-  private struct Pose {
-    var name: String
-    var hinge: Double?
-    var orientation: UIDeviceOrientation
-  }
-
-  private static let upright = ("upright", UIDeviceOrientation.portrait)
-  private static let left = ("left", UIDeviceOrientation.landscapeLeft)
-  private static let right = ("right", UIDeviceOrientation.landscapeRight)
-  private static let upsideDown = ("upside-down", UIDeviceOrientation.portraitUpsideDown)
-
-  private var poses: [Pose] {
-    let allTurns = [Self.upright, Self.left, Self.upsideDown, Self.right]
-    guard hinge != nil else {
-      return allTurns.map { Pose(name: $0.0, hinge: nil, orientation: $0.1) }
-    }
-    func fold(_ name: String, _ degrees: Double, _ turns: [(String, UIDeviceOrientation)]) -> [Pose] {
-      turns.map { Pose(name: "\(name)-\($0.0)", hinge: degrees, orientation: $0.1) }
-    }
-    return fold("shut", 0, [Self.upright, Self.left, Self.right])
-      + fold("flat", 180, allTurns)
-      + fold("half", 130, [Self.upright, Self.left, Self.right])
-      + fold("tent", 60, [Self.left])
-      + fold("shut-again", 0, [Self.upright])
-  }
+  /// No fold here: a test cannot move the hinge of the simulated iPhone Duo. `XCUIDevice.hinge` calls it "unsupported on
+  /// this device", and trying ends the test on the spot. The open layouts are checked in the browser (tools/e2e.mjs).
+  private let turns: [(name: String, orientation: UIDeviceOrientation)] = [
+    ("upright", .portrait), ("left", .landscapeLeft), ("upside-down", .portraitUpsideDown), ("right", .landscapeRight),
+  ]
 
   private func tour(_ screen: String, query: String) throws {
     continueAfterFailure = true
@@ -67,13 +84,7 @@ final class PoseTests: XCTestCase {
     var seen = Set<String>()
     var table = ""
 
-    for (index, pose) in poses.enumerated() {
-      if let degrees = pose.hinge {
-        // The iOS 27.2 iPhone Duo has a hinge that cannot be moved. The poses it never took are listed as MISSING below.
-        XCTExpectFailure("This simulator cannot be folded", strict: false) {
-          hinge?.setValue(degrees * .pi / 180, forKey: "angle")
-        } issueMatcher: { $0.compactDescription.contains("hinge") }
-      }
+    for (index, pose) in turns.enumerated() {
       XCUIDevice.shared.orientation = pose.orientation
       guard let status = settled(app), let state = status.state else {
         XCTFail("\(pose.name): the game stopped answering")
@@ -87,8 +98,7 @@ final class PoseTests: XCTestCase {
       let fold = state.fold.map { $0.active ? "folded" : "open" } ?? "single"
       seen.insert("\(fold) \(state.w > state.h ? "wide" : "tall")")
       table += "\(screen) \(pose.name): \(status.raw)\n"
-      let number = index < 9 ? "0\(index + 1)" : "\(index + 1)"
-      keepScreens("\(screen)-\(number)-\(pose.name)-\(Int(state.w))x\(Int(state.h))")
+      keepScreens("\(screen)-0\(index + 1)-\(pose.name)-\(Int(state.w))x\(Int(state.h))")
     }
 
     // A pose the simulator would not take is not a fault in the app, so it is reported instead of failing the test.
@@ -99,13 +109,6 @@ final class PoseTests: XCTestCase {
     }
     keep(XCTAttachment(string: table), "\(screen)-poses")
     XCUIDevice.shared.orientation = .portrait
-  }
-
-  /// Setting the hinge came with Xcode 27.3. Looked up by name, so that older versions still build these tests.
-  private var hinge: NSObject? {
-    let device = XCUIDevice.shared
-    guard device.responds(to: NSSelectorFromString("hinge")) else { return nil }
-    return device.value(forKey: "hinge") as? NSObject
   }
 
   private func keepScreens(_ name: String) {
@@ -140,19 +143,21 @@ final class PoseTests: XCTestCase {
     var mode: String
     var loads: Int
     var launches: Int
+    var hi: Int
+    var moved: Bool
     var w, h: Double
     var state: State?
     var errors: [String]
     var raw = ""
 
     private enum CodingKeys: String, CodingKey {
-      case ready, mode, loads, launches, w, h, state, errors
+      case ready, mode, loads, launches, hi, moved, w, h, state, errors
     }
   }
 
-  private func launch(query: String) -> XCUIApplication {
+  private func launch(query: String, more arguments: [String] = []) -> XCUIApplication {
     let app = XCUIApplication()
-    app.launchArguments = ["-ftwQuery", query]
+    app.launchArguments = ["-ftwQuery", query] + arguments
     app.launch()
     return app
   }

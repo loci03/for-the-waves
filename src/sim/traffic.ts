@@ -1,7 +1,7 @@
 import { CY } from '../core/palette';
 import { bearingOf, clamp, hypot2 } from '../core/math';
 import { pop, sfx } from './fx';
-import { finishGrind, linedUp, rideGrind, seat, startGrind } from './grind';
+import { finishGrind, linedUp, rideGrind, seat, startGrind, type Track } from './grind';
 import { ahead, aside, boardOrSmash, headHome, keepInBay, keepOffLand, trailWake, type HullShape } from './hull';
 import { rideOn } from './npc';
 import { stepRails } from './rails';
@@ -19,37 +19,40 @@ export function stepTraffic(g: Game, dt: number): void {
 }
 
 /** The straight part of a hull you can slide along, measured from its middle. */
-interface Deck {
-  from: number; to: number; half: number;
+interface Deck extends Track {
+  half: number;
   /** How far off its line you may come in, in radians. */
   within: number;
-  base: number; perSecond: number; hgt: number; sparks: number; kick: number; word: string;
+  perSecond: number; sparks: number;
 }
+/** Seconds after which any deck has had enough of you. */
+const LONGEST_RIDE = 3;
 const GUNWALE: Deck = {
-  from: -46, to: 46, half: 13, within: 1.05, base: 250, perSecond: 700, hgt: 13, sparks: 50, kick: 120, word: 'GRIND!',
+  from: -46, to: 46, half: 13, within: 1.05, base: 250, perSecond: 700, hgt: 13, sparks: 50, kick: 120,
+  longest: LONGEST_RIDE, word: 'GRIND!',
 };
 // the nose is the rail and the tail is just wreckage; it is narrower than a gunwale, so it pays better
 const NOSE: Deck = {
-  from: 0, to: 52, half: 11, within: 1, base: 300, perSecond: 850, hgt: 15, sparks: 60, kick: 130, word: 'RAIL!',
+  from: 0, to: 52, half: 11, within: 1, base: 300, perSecond: 850, hgt: 15, sparks: 60, kick: 130,
+  longest: LONGEST_RIDE, word: 'RAIL!',
 };
 /** Below this you are not on the deck, you are in the side of it. */
 const DECK_HEIGHT = 9;
-const LONGEST_RIDE = 3;
 
 /**
  * Slides along the deck. The heading is never touched: the camera turns with the rider,
  * so easing him onto a straight deck would swing the whole world round for nothing.
  */
 function rideDeck(g: Game, gr: Grind, deck: Deck, h: number, dt: number): void {
-  rideGrind(g, gr, dt, deck.perSecond, deck.hgt, deck.sparks);
+  rideGrind(g, gr, dt, deck.perSecond, deck.sparks);
   seat(g, gr, gr.on.wx + Math.sin(h) * gr.along, gr.on.wy - Math.cos(h) * gr.along);
-  if (gr.along < deck.from || gr.along > deck.to || gr.t > LONGEST_RIDE) finishGrind(g, gr, deck.kick);
+  if (gr.along < deck.from || gr.along > deck.to || gr.t > gr.longest) finishGrind(g, gr);
 }
 /** Which way he goes comes from where he points: his velocity still lags behind at touch-down. */
 function catchDeck(g: Game, on: Sail | Plane, deck: Deck, h: number, along: number): void {
   const r = g.rider, dir = linedUp(r.h, h, deck.within);
   if (!dir || r.spd <= 40) return;
-  startGrind(g, on, along, dir, deck.base, on.wx + Math.sin(h) * along, on.wy - Math.cos(h) * along, deck.word);
+  startGrind(g, on, along, dir, deck, on.wx + Math.sin(h) * along, on.wy - Math.cos(h) * along);
 }
 
 function stepSail(g: Game, e: Sail, dt: number): void {

@@ -5,7 +5,7 @@ import {
   strikes, wanted,
 } from './gauges';
 import {
-  CALM, COLD, GO, STOP, arrow, blink, bottom, laptopIcon, pauseIcon, plate, right, speaker, strike, tap,
+  CALM, COLD, GO, STOP, arrow, blink, bottom, handIcon, laptopIcon, pauseIcon, plate, right, shakeIcon, speaker, strike, tap,
   type Action, type Choice, type Kit, type Plate,
 } from './kit';
 import type { Rect } from './layout';
@@ -52,14 +52,16 @@ function laptop(k: Kit, a: Rect): void {
   const x1 = right(a) - col, y1 = a.y + dial + GAP, y2 = bottom(a) - foot;
   meterPanel(k, { x: a.x, y: a.y, w: col, h: dial });
   heatPanel(k, { x: a.x, y: y1, w: col, h: y2 - GAP - y1 });
-  pauseButton(k, { x: a.x, y: y2, w: half, h: foot });
-  soundButton(k, { x: a.x + half + GAP, y: y2, w: half, h: foot });
+  // turbo under the thumb that steers least, the other two under the other
+  const [rest, fire] = k.opts.left ? [x1, a.x] : [a.x, x1];
+  pauseButton(k, { x: rest, y: y2, w: half, h: foot });
+  soundButton(k, { x: rest + half + GAP, y: y2, w: half, h: foot });
   chartPanel(k, { x: a.x + col + GAP, y: a.y, w: a.w - 2 * (col + GAP), h: a.h });
   speedPanel(k, { x: x1, y: a.y, w: col, h: dial });
   perkPanel(k, { x: x1, y: y1, w: col, h: y2 - GAP - y1 });
-  turbo(k, { x: x1, y: y2, w: col, h: foot });
+  turbo(k, { x: fire, y: y2, w: col, h: foot });
 }
-/** The right-hand page: meter on top, chart in the middle, turbo under the right thumb. */
+/** The right-hand page: meter on top, chart in the middle, turbo and the other buttons side by side at the foot. */
 function book(k: Kit, a: Rect): void {
   const foot = 74, dials = 78, half = Math.floor((a.w - GAP) / 2), top = 62, y1 = bottom(a) - foot, y0 = y1 - GAP - dials;
   meterPanel(k, { x: a.x, y: a.y, w: a.w, h: top });
@@ -68,10 +70,10 @@ function book(k: Kit, a: Rect): void {
   const x1 = a.x + half + GAP, w1 = right(a) - x1, heat = 34;
   heatPanel(k, { x: x1, y: y0, w: w1, h: heat });
   perkPanel(k, { x: x1, y: y0 + heat + GAP, w: w1, h: dials - heat - GAP });
-  const b = Math.floor((half - GAP) / 2);
-  pauseButton(k, { x: a.x, y: y1, w: b, h: foot });
-  soundButton(k, { x: a.x + b + GAP, y: y1, w: half - b - GAP, h: foot });
-  turbo(k, { x: x1, y: y1, w: w1, h: foot });
+  const b = Math.floor((half - GAP) / 2), [rest, fire] = k.opts.left ? [right(a) - half, a.x] : [a.x, x1];
+  pauseButton(k, { x: rest, y: y1, w: b, h: foot });
+  soundButton(k, { x: rest + b + GAP, y: y1, w: half - b - GAP, h: foot });
+  turbo(k, { x: fire, y: y1, w: w1, h: foot });
 }
 
 function meterPanel(k: Kit, r: Rect): void {
@@ -175,10 +177,15 @@ export interface MenuDeck {
 }
 /** Room for the longest line of the instructions. */
 const WORDS = 265;
+/** The narrowest an option can be and still say HAPTICS LIGHT. */
+const NAME = 82;
 /** The deck while nobody is riding: the chart, something to read, the options and one big button. */
 export function drawMenuDeck(k: Kit, menu: MenuDeck): void {
-  const area = hull(k), row = 38;
+  const area = hull(k), n = menu.choices.length;
   let a = area;
+  // in two rows where one would squeeze their names
+  const fits = (w: number): number => (n * (NAME + GAP) - GAP <= w || n < 4 ? n : Math.ceil(n / 2)), one = 38;
+  let row = one;
   if (k.L.deckSide === 'below') {
     // whatever the words do not need is chart
     const w = Math.min(area.w - WORDS - GAP, 190);
@@ -187,14 +194,16 @@ export function drawMenuDeck(k: Kit, menu: MenuDeck): void {
     menu.info(panel(k, { ...a, h: menu.infoH }));
   } else {
     menu.info(panel(k, { ...a, h: menu.infoH }));
+    if (fits(a.w) < n) row = 2 * one + GAP;
     const y = a.y + menu.infoH + GAP, h = area.h - menu.infoH - row - 62 - 3 * GAP;
     chartPanel(k, { x: a.x, y, w: a.w, h });
     a = { ...a, y: y + h + GAP - menu.infoH - GAP, h: menu.infoH + row + 62 + 2 * GAP };
   }
-  const y = a.y + menu.infoH + GAP, n = menu.choices.length, w = (a.w - GAP * (n - 1)) / n;
+  const y = a.y + menu.infoH + GAP, each = fits(a.w);
+  if (each < n) row = 2 * one + GAP;
   menu.choices.forEach((c, i) => {
-    const x = Math.round(a.x + i * (w + GAP)), r = { x, y, w: Math.floor(w), h: row };
-    choicePlate(k, c, r);
+    const at = i % each, across = i < each ? each : n - each, w = (a.w - GAP * (across - 1)) / across;
+    choicePlate(k, c, { x: Math.round(a.x + at * (w + GAP)), y: y + Math.floor(i / each) * (one + GAP), w: Math.floor(w), h: one });
   });
   bigButton(k, { x: a.x, y: y + row + GAP, w: a.w, h: bottom(a) - y - row - GAP }, menu.main, menu.ready);
 }
@@ -205,6 +214,8 @@ function choicePlate(k: Kit, c: Choice, r: Rect): void {
   if (c.act === 'sound') speaker(p, cx, cy, 1, c.on);
   else if (c.act === 'guide') arrow(p, cx, cy, 0, c.on ? BB : '#4a5568', 1);
   else if (c.act === 'table') laptopIcon(p, cx, cy, 1, c.on ? CY : '#4a5568');
+  else if (c.act === 'hand') handIcon(p, cx, cy, 1, k.opts.left, CY);
+  else if (c.act === 'haptics') shakeIcon(p, cx, cy, 1, k.opts.haptics ?? 0, c.on ? CY : '#4a5568');
   else strike(p, cx - 3, cy - 3, 1, MG);
   text(p, c.label, cx, bottom(r) - 14, { col: c.act === 'quit' ? FW : col, align: 'c' });
   tap(k, c.act, r, r);

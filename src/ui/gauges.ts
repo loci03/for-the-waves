@@ -117,9 +117,11 @@ export function perkSlots(k: Kit): { name: string; icon: Perk['icon']; it: Perk 
 }
 const SLOTS = [['tricky', 'TRICKY'], ['turbo', 'TURBO'], ['engine', 'ENGINE'], ['comp', 'FRIEND']] as const;
 /** Middle of the icon at (x, y); the words follow it. */
-export function perk({ p }: Kit, { icon, tag, s: left, col }: Perk, x: number, y: number, s: number): void {
+/** Its picture at (x, y) with the words after it, or before it when it stands against the right edge. */
+export function perk({ p }: Kit, { icon, tag, s: left, col }: Perk, x: number, y: number, s: number, before = false): void {
   perkIcon(p, icon, x, y, s, col);
-  text(p, tag ? `${tag} ${left}` : left, x + 11 * s, y - Math.round(3.5 * s), { sc: s, col, out: INK });
+  const at = before ? x - 9 * s : x + 11 * s;
+  text(p, tag ? `${tag} ${left}` : left, at, y - Math.round(3.5 * s), { sc: s, col, align: before ? 'r' : 'l', out: INK });
 }
 
 export function perkIcon(p: Painter, icon: Perk['icon'], x: number, y: number, s: number, col: string): void {

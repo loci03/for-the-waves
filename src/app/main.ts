@@ -13,7 +13,7 @@ import { Ui, type Action } from '../ui/ui';
 import * as dev from './dev';
 import { Input } from './input';
 import { mood } from './mood';
-import { browserFold, nativeState, tellMode, vibrate } from './native';
+import { browserFold, canVibrate, nativeState, tellMode, vibrate } from './native';
 import { KEYS, load, loadNumber, save } from './storage';
 import { keepOffline, swapIn, updateReady } from './updates';
 import { Wash } from './wash';
@@ -25,7 +25,11 @@ const canvas = document.getElementById('g') as HTMLCanvasElement;
 const painter = new Painter(canvas);
 const scene = new Scene(painter), ui = new Ui(), wash = new Wash();
 const audio = new GameAudio(load(KEYS.mute) !== '1');
-ui.opts = { sound: audio.on, guide: load(KEYS.guide) === '1', table: load(KEYS.table) === '1' };
+const shakes = load(KEYS.haptics);
+ui.opts = {
+  sound: audio.on, guide: load(KEYS.guide) === '1', table: load(KEYS.table) === '1', left: load(KEYS.hand) === 'left',
+  haptics: !canVibrate() ? null : shakes === '0' ? 0 : shakes === '1' ? 1 : 2,
+};
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 scene.calm = calm.matches;
 calm.addEventListener('change', () => { scene.calm = calm.matches; });
@@ -143,6 +147,16 @@ function act(a: Action): void {
     case 'sound': audio.setOn(!audio.on); ui.opts.sound = audio.on; save(KEYS.mute, audio.on ? '0' : '1'); if (g.mode !== 'play') click(); break;
     case 'guide': ui.opts.guide = !ui.opts.guide; save(KEYS.guide, ui.opts.guide ? '1' : '0'); click(); break;
     case 'table': ui.opts.table = !ui.opts.table; save(KEYS.table, ui.opts.table ? '1' : '0'); click(); reshape(); break;
+    case 'hand': ui.opts.left = !ui.opts.left; save(KEYS.hand, ui.opts.left ? 'left' : 'right'); click(); break;
+    case 'haptics': {
+      const h = ui.opts.haptics;
+      click();
+      if (h === null) break;
+      ui.opts.haptics = h === 0 ? 1 : h === 1 ? 2 : 0;
+      save(KEYS.haptics, ui.opts.haptics);
+      vibrate(26, ui.opts.haptics);
+      break;
+    }
   }
 }
 
@@ -163,7 +177,7 @@ const input = new Input(canvas, {
     else if (g.mode === 'pause') act('resume');
     return g.mode !== 'play';
   },
-  airborne: () => g.mode === 'play' && g.rider.air && !g.rider.grind,
+  airborne: () => g.mode === 'play' && g.rider.air,
   tap: () => hop(g),
   trick: (wish) => { queueTrick(g, wish); },
   offSki: () => { queueOffSki(g); },
@@ -189,7 +203,7 @@ addEventListener('pagehide', keepRecords);
 
 function hearAndFeel(): void {
   for (const c of g.cues) {
-    if (c.k === 'buzz') { if (touched) vibrate(c.ms); } else audio.play(c, mood(g).song);
+    if (c.k === 'buzz') { if (touched) vibrate(c.ms, ui.opts.haptics ?? 0); } else audio.play(c, mood(g).song);
   }
   g.cues.length = 0;
 }
