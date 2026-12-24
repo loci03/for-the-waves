@@ -158,7 +158,7 @@ export interface Npc extends Heading {
   tx: number; ty: number; ret: number; after: Ramp | null;
   /** `spin` is an extra turn of the ski while he is in the air. */
   air: boolean; hgt: number; vh: number; spin: number; spinV: number; wakeT: number;
-  /** Which of the NPC_SKINS he wears. */
+  /** Which of the rivals' colours (NPC_BOX in art/crew.ts) this one wears. */
   skin: number;
   td: Takedown | null;
   /** He has seen the turbo coming; and he has already roared past you this time. */
