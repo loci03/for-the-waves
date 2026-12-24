@@ -25,7 +25,9 @@ The page is loaded from `ftw://game/index.html`, an address the app answers itse
 page's address. A `file://` address contains the app's folder, and iOS moves that folder on every update. `ftw://game`
 never changes, so scores and settings survive launches and updates. Changing the scheme or the host would lose them.
 
-Scores saved in the older test app stay behind if it used another address.
+The older test app (same bundle id, 17 December and before) used a `file://` page. On the first launch `OldScores.swift` opens
+an empty page at that old address, reads its best score, best time, sound, guide, hand and vibration settings, and hands them
+to the game. A record is only ever raised and a setting only filled in where there is none.
 
 Browsers do not count `ftw://` as a secure address, so service workers, `crypto.subtle` and AudioWorklet are not available
 to the page inside the app.
@@ -38,11 +40,13 @@ to the page inside the app.
 
   | ms | Hit |
   |---|---|
-  | under 12 | light, soft |
-  | 12 to 25 | light |
-  | 26 to 45 | medium |
-  | 46 to 75 | heavy |
-  | 76 and up | rigid |
+  | under 15 | light |
+  | 15 to 39 | medium |
+  | 40 to 75 | heavy |
+  | 76 and up | rigid, full strength |
+
+  Up to 75 the strength is 0.12 + ms / 68, at most 1, as in the older app. The page already takes the player's off, light or full
+  into account.
 
 - `webkit.messageHandlers.game.postMessage({ type: 'mode', mode })` with `'title'`, `'play'`, `'pause'` or `'over'`. In
   `'play'` only, the screen stays awake and the first swipe from a screen edge goes to the game instead of to iOS. iOS
