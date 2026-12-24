@@ -53,7 +53,7 @@ function driveOff(K: Shark): void {
   else { K.missCd = 2; K.chargeCd = 3.5; }
   K.st = 'attack';
   K.dist = 150;
-  K.charge = null; K.resolved = null;
+  K.charge = null; K.resolved = null; K.ambush = false; K.read.pass = null;
 }
 function kill(g: Game): void {
   const K = g.shark;

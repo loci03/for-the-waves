@@ -5,7 +5,7 @@ import { advance, startRun, step } from '../src/sim/game';
 import { boost, hop, launch, wipeout } from '../src/sim/rider';
 import { queueOffSki, queueTrick, trickForSwipe } from '../src/sim/tricks';
 import { throwBomb } from '../src/sim/raider';
-import { dread, newShark, sharkOnRing, startAttack, startCharge } from '../src/sim/shark';
+import { dread, newShark, pressure, sharkOnRing, startAttack, startCharge } from '../src/sim/shark';
 import { bite } from '../src/sim/shark/common';
 import type { ChargeMode, Game, Raider } from '../src/sim/types';
 
@@ -28,6 +28,7 @@ function hunted(dist: number, seed = 1): Game {
   const g = alone(seed);
   g.in.steer = 0;
   startAttack(g, 'FEEDING TIME', '');
+  g.shark.read.nextPass = 99;
   ride(g, 2, () => { g.shark.chargeCd = 9; g.shark.dist = dist; });
   g.shark.sub = 0;
   return g;
@@ -257,6 +258,129 @@ describe('pushing it back', () => {
     expect(g.shark.dist).toBeGreaterThan(180);
     while (g.feast) { expect(g.shark.st).toBe('attack'); advance(g, 1 / 60); }
     expect(g.debris.length).toBeGreaterThan(0);
+  });
+});
+
+describe('before it strikes', () => {
+  /** Where it is, seen from you: to your right, and ahead. */
+  const seen = (g: Game): [number, number] => {
+    const { wx, wy, h } = g.rider, dx = g.shark.wx - wx, dy = g.shark.wy - wy;
+    return [dx * Math.cos(h) + dy * Math.sin(h), dx * Math.sin(h) - dy * Math.cos(h)];
+  };
+  it('comes up beside you, cuts across your bow and dives away, and never bites doing it', () => {
+    for (const lean of [-0.4, 0.4]) {
+      const g = alone(4);
+      startAttack(g, 'FEEDING TIME', '');
+      let near = Infinity, front = -Infinity, sides = 0, n = 0, over = 0;
+      ride(g, 2.4, () => {
+        g.in.steer = lean;
+        if (g.shark.read.pass === null) { if (n) over++; return; }
+        const [right, ahead] = seen(g);
+        near = Math.min(near, Math.hypot(right, ahead)); front = Math.max(front, ahead);
+        sides += right; n++;
+        expect(g.shark.st).toBe('attack');
+      });
+      expect(n / 60).toBeCloseTo(1.62, 1);
+      expect(over).toBeGreaterThan(5);
+      expect(near).toBeLessThan(60);
+      expect(front, 'ahead of you for a moment').toBeGreaterThan(10);
+      expect(Math.sign(sides), 'on the side you lean to').toBe(Math.sign(lean));
+    }
+  });
+  /** Hunted, riding dead straight until it comes up in front. */
+  const surprised = (seed = 1): Game => {
+    const g = hunted(150, seed);
+    g.shark.chargeCd = 0;
+    ride(g, 0.1);
+    expect(g.shark).toMatchObject({ st: 'lunge', ambush: true });
+    return g;
+  };
+  it('comes up ahead of a rider who holds a line, and picks its spot at once', () => {
+    const g = surprised(), at = [g.shark.lwx, g.shark.lwy];
+    expect(seen({ ...g, shark: { ...g.shark, wx: at[0]!, wy: at[1]! } } as Game)[1]).toBeGreaterThan(120);
+    ride(g, 0.7);
+    expect([g.shark.lwx, g.shark.lwy]).toEqual(at);
+    ride(g, 1);
+    expect(g.shark.st, 'and has you if you go on').toBe('eat');
+  });
+  it('misses when you cut away, and does something else the next time', () => {
+    const g = surprised();
+    g.in.steer = 1;
+    ride(g, 1.6);
+    expect(g.shark).toMatchObject({ st: 'attack', ambush: false });
+    g.in.steer = 0;
+    ride(g, 2, () => { g.shark.chargeCd = 1; g.shark.dist = 150; g.shark.read.nextPass = 9; });
+    g.shark.chargeCd = 0; g.shark.sub = 0;
+    ride(g, 0.1);
+    expect(g.shark.st).toBe('charge');
+  });
+  it('leaves somebody who keeps turning to its other tricks', () => {
+    const g = alone();
+    startAttack(g, 'FEEDING TIME', '');
+    ride(g, 2.4, () => { g.in.steer = Math.sin(g.t * 4) > 0 ? 0.6 : -0.6; g.shark.dist = 150; });
+    ride(g, 1, () => { expect(g.shark.ambush).toBe(false); });
+  });
+  it('breaks off a surprise too, once you have fed it', () => {
+    const g = surprised();
+    g.shark.need = 0;
+    ride(g, 0.05);
+    expect(g.shark).toMatchObject({ st: 'deep', ambush: false });
+  });
+});
+
+describe('the nerves', () => {
+  it('climb with the cold, jump when it comes, and are all it takes at the bite', () => {
+    const g = alone();
+    expect(pressure(g)).toBe(0);
+    g.run.cycleT = 15;
+    const cold = pressure(g);
+    expect(cold).toBeGreaterThan(0.05);
+    g.run.cycleT = 0.5;
+    expect(pressure(g)).toBeGreaterThan(cold);
+    const far = pressure(hunted(240)), close = pressure(hunted(60));
+    expect(far).toBeGreaterThan(0.25);
+    expect(close).toBeGreaterThan(far + 0.3);
+    const mouth = hunted(60);
+    mouth.shark.st = 'breach';
+    expect(pressure(mouth)).toBe(1);
+    mouth.shark.st = 'attack'; mouth.shark.stun = 1;
+    expect(pressure(mouth), 'driven off').toBe(0);
+  });
+  it('are a heartbeat in your hand, two knocks at a time, faster and harder as it closes in', () => {
+    const knocks = (dist: number): number[] => {
+      const g = hunted(dist);
+      g.shark.beatT = 0;
+      const felt: number[] = [];
+      ride(g, 4, () => {
+        Object.assign(g.shark, { dist, chargeCd: 9, burstT: 9, sub: 0, subT: 9 });
+        for (const c of g.cues) if (c.k === 'buzz' && typeof c.ms === 'number') felt.push(c.ms);
+        g.cues.length = 0;
+      });
+      return felt;
+    };
+    const far = knocks(240), near = knocks(60);
+    expect(near.length).toBeGreaterThan(far.length * 1.4);
+    expect(Math.max(...near)).toBeGreaterThan(Math.max(...far) + 8);
+    expect(near[0]!, 'the second knock is the softer one').toBeGreaterThan(near[1]! * 2);
+  });
+  it('are still while nothing is after you', () => {
+    const g = alone();
+    ride(g, 3);
+    expect(g.cues.filter((c) => c.k === 'buzz')).toEqual([]);
+  });
+  it('see fins that keep pace with you, and are gone once you have fed it', () => {
+    const g = alone(2);
+    g.run.cycleT = 29;
+    const gap: number[] = [];
+    ride(g, 5, () => { const A = g.shark.amb; if (A?.stalk) gap.push(Math.hypot(A.wx - g.rider.wx, A.wy - g.rider.wy)); });
+    expect(gap.length).toBeGreaterThan(60);
+    expect(gap[60]!, 'after a second it is still near').toBeLessThan(330);
+    Object.assign(g.shark, { finT: 0, amb: null });
+    ride(g, 0.2);
+    expect(g.shark.amb?.stalk).toBeDefined();
+    g.run.rings = g.run.quota;
+    ride(g, 0.05);
+    expect(g.shark.amb).toBeNull();
   });
 });
 

@@ -17,8 +17,10 @@ export interface Score {
   /** The level's tempo factor, times 1.14 in TRICKY MODE. */
   tempo: number;
   music: number;
-  /** Above 0 the shark hunts, and the heartbeat takes over from the band. */
+  /** Above 0 the shark hunts, and its own music takes over from the band. */
   danger: number;
+  /** How near the teeth are, 0 to 1: that music gets faster and more voices come in. */
+  pressure: number;
   /** TRICKY MODE: the tune and the pads come forward. */
   tricky: boolean;
   /** The results screen gets the backing without the tune. */
@@ -29,6 +31,8 @@ export interface Stage { voices: Voices; music: AudioNode; danger: AudioNode }
 /** Plays the songs a 16th at a time, always a little ahead of the audio clock. */
 export class Sequencer {
   private step = 0;
+  /** The same for the hunt, which always starts from its first beat. The band waits where it was. */
+  private chase = 0;
   /** When the next step is due. */
   private next = 0;
   private fresh = true;
@@ -38,29 +42,33 @@ export class Sequencer {
 
   run(on: Stage, now: number, sc: Score): void {
     const song = SONGS[clamp(sc.song, 0, SONGS.length - 1)]!;
-    const sixteenth = 60 / (song.bpm * sc.tempo) / 4;
-    this.catchUp(now, sixteenth);
+    const hunted = sc.danger > 0, sixteenth = 60 / (hunted ? 88 + 66 * sc.pressure : song.bpm * sc.tempo) / 4;
+    if (!hunted) this.chase = 0;
+    this.pass(this.catchUp(now, sixteenth), hunted);
     while (this.next < now + AHEAD) {
-      const t = this.next + (this.step % 2 ? sixteenth * song.swing : 0);
-      if (sc.danger > 0) hunt(on, this.step, t, sixteenth);
-      else band(on, song, this.step, t, sixteenth, sc);
+      if (hunted) hunt(on, this.chase, this.next, sixteenth, sc.pressure);
+      else band(on, song, this.step, this.next + (this.step % 2 ? sixteenth * song.swing : 0), sixteenth, sc);
       this.next += sixteenth;
-      this.step++;
+      this.pass(1, hunted);
     }
   }
+  private pass(steps: number, hunted: boolean): void {
+    if (hunted) this.chase += steps; else this.step += steps;
+  }
 
-  /** After a stall the missed steps are dropped, so the beat falls where it would have and nothing bunches up. */
-  private catchUp(now: number, sixteenth: number): void {
+  /** After a stall the missed steps are dropped, so the beat falls where it would have and nothing bunches up. How many? */
+  private catchUp(now: number, sixteenth: number): number {
     const late = now - this.next;
+    let missed = 0;
     if (this.fresh || Math.abs(late) > PAUSED) {
       // a restart in mid-song keeps the beat that is already going
       if (late >= 0 || late < -PAUSED) this.next = now + LEAD_IN;
     } else if (late > 0) {
-      const missed = Math.ceil(late / sixteenth);
+      missed = Math.ceil(late / sixteenth);
       this.next += missed * sixteenth;
-      this.step += missed;
     }
     this.fresh = false;
+    return missed;
   }
 }
 
@@ -98,11 +106,19 @@ function band(on: Stage, song: Song, step: number, t: number, sixteenth: number,
   if (d.ride[at] === '1') v.hiss(out, t, { dur: 0.16, vol: d.hatVol * 0.6, type: 'highpass', f0: 4800 });
 }
 
-/** While the shark hunts, the band stops: a heartbeat and a low drone. */
-function hunt(on: Stage, step: number, t: number, sixteenth: number): void {
-  const v = on.voices, out = on.danger, at = step % 8;
-  if (at === 0) {
-    v.tone(out, t, 58, sixteenth * 3.6, 'sine', 0.3);
-    v.tone(out, t + sixteenth * 1.8, 58, sixteenth * 2.8, 'sine', 0.22);
-  } else if (at === 4) v.tone(out, t, midiHz(38), sixteenth * 3, 'sawtooth', 0.07);
+/** Two notes to a bar, going nowhere good, and the answer that joins in as it closes in. */
+const HUNT_BASS = [38, 33, 41, 37], HUNT_REPLY = [57, 60, 56, 53, 62, 58, 55, 49];
+/**
+ * While the shark hunts, the band stops. A low beat, with a voice above it that small speakers can play; then the answer;
+ * and right on your tail a ticking on top.
+ */
+function hunt(on: Stage, step: number, t: number, sixteenth: number, pressure: number): void {
+  const v = on.voices, out = on.danger, root = HUNT_BASS[(step >> 3) & 3]!;
+  if (step % 8 === 0) {
+    v.tone(out, t, 55, sixteenth * 2.8, 'sine', 0.29);
+    v.tone(out, t, midiHz(root + 12), sixteenth * 4.5, 'triangle', 0.16);
+  }
+  if (step % 8 === 2) v.tone(out, t, 73, sixteenth * 1.7, 'triangle', 0.15);
+  if (pressure > 0.48 && step % 4 === 3) v.tone(out, t, midiHz(HUNT_REPLY[(step >> 2) & 7]!), sixteenth * 2, 'sawtooth', 0.036);
+  if (pressure > 0.78 && step % 2 === 0) v.tone(out, t, midiHz(root + (step % 4 ? 18 : 24)), sixteenth * 0.85, 'square', 0.028);
 }

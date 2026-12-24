@@ -284,8 +284,22 @@ export interface Leap extends Flyover { showered: boolean }
  * `eat`: it has you.
  */
 export type SharkMode = 'deep' | 'attack' | 'charge' | 'circle' | 'lunge' | 'breach' | 'eat';
+/** What it makes of you in this hunt. */
+export interface SharkRead {
+  /** The side of you it is working on: -1 left, 1 right. */
+  side: 1 | -1;
+  /** Seconds you have held your line, and which way you have been leaning lately. */
+  steady: number; bias: number;
+  /** It never surprises you twice in a row. */
+  last: 'ambush' | 'charge' | null;
+  /** Seconds to its next pass alongside, and into the one under way: null for none. */
+  nextPass: number; pass: number | null;
+}
 export interface Shark extends Pt {
   st: SharkMode;
+  read: SharkRead;
+  /** This 'lunge' and 'breach' came out of nowhere: up ahead, at one spot, for you to cut away from. */
+  ambush: boolean;
   /** Units behind you while it hunts, 0..280. */
   dist: number;
   /** Rings still owed before it dives. */
@@ -312,7 +326,7 @@ export interface Shark extends Pt {
   subT: number; burstT: number; snapT: number;
   /** Seconds before it may strike again after a miss, before the next charge, cameo and idle sight. */
   missCd: number; chargeCd: number; cameoCd: number; ambCd: number;
-  /** Seconds to the next fin and heartbeat of the build-up to feeding time. */
+  /** Seconds to the next fin of the build-up to feeding time, and to the next heartbeat. */
   finT: number; beatT: number;
   /** Said once a cycle: the water feels cold. Said each time it closes in: it is right behind you. */
   warned: boolean; close: boolean;
@@ -360,6 +374,8 @@ export interface SharkIdle extends Pt {
   kind: 'cruise' | 'tail' | 'spy'; t: number; dur: number;
   /** Heading of the cruising fin (radians). */
   ang: number;
+  /** One that means you: how fast the water it swims in keeps up with you. */
+  stalk?: { vx: number; vy: number };
   /** How far out of the water it is, 0..1. */
   up: number;
 }

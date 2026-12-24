@@ -103,7 +103,7 @@ export class GameAudio {
   private rig: Rig | null = null;
   private sound: boolean;
   private mixNow: Mix = {
-    song: 0, tempo: 1, tricky: false, over: false, running: false, music: FULL_MUSIC, danger: 0,
+    song: 0, tempo: 1, tricky: false, over: false, running: false, music: FULL_MUSIC, danger: 0, pressure: 0,
     engine: { hz: 55, cutoff: 420, gain: 0 },
   };
   /** The app is in the background. */

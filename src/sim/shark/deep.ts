@@ -1,6 +1,6 @@
 import { CY } from '../../core/palette';
-import { clamp, fmt, lerp } from '../../core/math';
-import { banner, noise, plume, sfx, shake, shockwave, splashCrown } from '../fx';
+import { clamp, fmt, follow, lerp } from '../../core/math';
+import { banner, buzz, later, noise, plume, sfx, shake, shockwave, splashCrown } from '../fx';
 import { landAhead } from '../land';
 import { curLevel } from '../progress';
 import { fleck, inView } from './common';
@@ -50,31 +50,54 @@ export function dread(g: Game): number {
   return g.run.rings >= g.run.quota ? 0 : clamp(1 - g.run.cycleT / DREAD_TIME, 0, 1);
 }
 
+/** How near the teeth are, 0 to 1: at most a quarter before it comes for you, and everything as the jaws open. */
+export function pressure(g: Game): number {
+  const K = g.shark, u = dread(g), read = K.read;
+  if (u <= 0 || K.stun > 0) return 0;
+  if (K.st === 'deep') return 0.25 * u;
+  if (K.st === 'breach' || K.st === 'eat' || K.ambush) return 1;
+  const near = 0.32 + 0.68 * clamp(1 - K.dist / 250, 0, 1);
+  return Math.max(near, K.st === 'charge' || K.st === 'lunge' ? 0.86 : read.pass !== null ? 0.68 : 0);
+}
+
+/** Two knocks you feel, and before the hunt you hear it too. It runs with the game, so a pause holds it. */
+export function heartbeat(g: Game, dt: number): void {
+  const K = g.shark, u = dread(g), near = pressure(g);
+  if (near <= 0 || K.st === 'eat') { K.beatT = 0; return; }
+  K.beatT -= dt;
+  if (K.beatT > 0) return;
+  buzz(g, 8 + 28 * near);
+  later(g, 0.14 - 0.045 * near, (h) => buzz(h, 4 + 10 * near));
+  if (K.st === 'deep') { K.beatT = lerp(1.15, 0.45, u); sfx(g, 'heartbeat', lerp(0.25, 1, u)); }
+  else K.beatT = 1.28 - 0.84 * near;
+}
+
 function buildUp(g: Game, dt: number): void {
   const K = g.shark, u = dread(g);
   if (u <= 0) return;
   if (!K.warned) {
     K.warned = true;
-    K.finT = g.rng.rnd(2, 4); K.beatT = 0;
+    K.finT = g.rng.rnd(2, 4);
     banner(g, 'THE WATER FEELS COLD...', '#7ab8d8', 2.2, 'FEED THE METER OR ELSE');
     sfx(g, 'warn');
-  }
-  K.beatT -= dt;
-  if (K.beatT <= 0) {
-    K.beatT = lerp(1.15, 0.45, u);
-    sfx(g, 'heartbeat', lerp(0.25, 1, u));
   }
   K.finT -= dt;
   if (K.finT <= 0) K.finT = showFin(g, u) ? g.rng.rnd(5, 6) : 1;
 }
-/** A fin off your bow, on a line you are about to pass: closer every time. */
+/**
+ * A fin off your bow, on the side you are leaning to, closer every time. It keeps pace with you for a while and then cuts
+ * across. Turn away and you leave it behind.
+ */
 function showFin(g: Game, u: number): boolean {
   const K = g.shark, r = g.rider, c = g.rng;
   if (K.amb || K.cameo || K.rampage) return false;
-  const at = r.h + c.sign() * c.rnd(0.3, 0.5), d = lerp(320, 170, u);
-  const wx = r.wx + Math.sin(at) * d, wy = r.wy - Math.cos(at) * d;
+  const side = Math.abs(r.steer) > 0.25 ? Math.sign(r.steer) : c.sign(), off = side * lerp(95, 55, u), ahead = lerp(260, 150, u);
+  const sin = Math.sin(r.h), cos = Math.cos(r.h), wx = r.wx + sin * ahead + cos * off, wy = r.wy - cos * ahead + sin * off;
   if (landAhead(g, wx, wy, 0)) return false;
-  K.amb = { kind: 'cruise', t: 0, dur: 3.6, ang: r.h + c.rnd(-0.3, 0.3), wx, wy, up: 0 };
+  K.amb = {
+    kind: 'cruise', t: 0, dur: 3.6, ang: r.h - (side * Math.PI) / 2 + c.rnd(-0.25, 0.25), wx, wy, up: 0,
+    stalk: { vx: r.velx * 0.65, vy: r.vely * 0.65 },
+  };
   if (g.crng.chance(0.5)) sfx(g, 'growl');
   return true;
 }
@@ -121,6 +144,12 @@ function stepIdle(g: Game, A: SharkIdle, dt: number): void {
   A.t += dt;
   const p = clamp(A.t / A.dur, 0, 1);
   const passed = (at: number): boolean => before <= at && p > at;
+  if (A.stalk) {
+    const w = A.stalk, r = g.rider;
+    if (p < 0.5) { w.vx = follow(w.vx, r.velx, 2, dt); w.vy = follow(w.vy, r.vely, 2, dt); }
+    A.wx += w.vx * dt; A.wy += w.vy * dt;
+    if (dread(g) <= 0 || landAhead(g, A.wx, A.wy, 8)) { g.shark.amb = null; return; }
+  }
   if (A.kind === 'cruise') {
     A.wx += Math.sin(A.ang) * 74 * dt;
     A.wy -= Math.cos(A.ang) * 74 * dt;

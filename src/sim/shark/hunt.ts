@@ -1,10 +1,11 @@
 import { AG, CY, FW, MG, YL } from '../../core/palette';
-import { bearingOf, clamp, follow } from '../../core/math';
-import { banner, flash, noise, pop, sfx, shake, slowmo, splashCrown, spray } from '../fx';
+import { bearingOf, clamp, follow, lerp } from '../../core/math';
+import { banner, buzz, flash, noise, pop, sfx, shake, shockwave, slowmo, splashCrown, spray } from '../fx';
+import { landAhead } from '../land';
 import { curLevel, endRun } from '../progress';
 import { startCharge, stepCharge } from './charge';
 import { bite, cleared, fromRider, whereIn } from './common';
-import type { Game, Shark } from '../types';
+import type { Game, Shark, SharkRead } from '../types';
 
 /* The hunt: a fin on your tail, closing, until it is fed, hurdled, or has you. */
 
@@ -14,6 +15,8 @@ const HURDLE = 30;
 
 export const hunting = (K: Shark): boolean => K.st !== 'deep' && K.st !== 'eat';
 
+export const newRead = (side: 1 | -1): SharkRead => ({ side, steady: 0, bias: 0, last: null, nextPass: 0.45, pass: null });
+
 export function startAttack(g: Game, title: string, sub: string): void {
   const K = g.shark, r = g.rider, c = g.rng;
   K.st = 'attack';
@@ -22,6 +25,7 @@ export function startAttack(g: Game, title: string, sub: string): void {
   // nothing carries over from the last hunt, or it would open with a charge before you have read the banner
   K.burstT = 3; K.chargeCd = 2.5; K.missCd = 0; K.sub = 0; K.subT = c.rnd(3.5, 6); K.snapT = 0;
   K.charge = null; K.resolved = null; K.close = false;
+  K.read = newRead(c.sign()); K.ambush = false;
   K.rampage = null; K.cameo = null; K.amb = null;
   // you owe a share of the rings you are short
   K.need = clamp(Math.round((g.run.quota - g.run.rings) * 0.4), 8, 30);
@@ -33,7 +37,7 @@ export function startAttack(g: Game, title: string, sub: string): void {
 export function endAttack(g: Game, hurdled: boolean): void {
   const K = g.shark, run = g.run;
   K.st = 'deep';
-  K.charge = null; K.resolved = null; K.close = false; K.warned = false;
+  K.charge = null; K.resolved = null; K.close = false; K.warned = false; K.ambush = false;
   run.rings = 0; run.meterFull = false;
   run.cycleT = curLevel(g).cycle;
   if (hurdled) return;
@@ -63,8 +67,14 @@ const canBreakOff = (K: Shark): boolean =>
 function stalk(g: Game, K: Shark, dt: number): void {
   const r = g.rider, rnd = g.rng;
   K.chargeCd -= dt;
+  readRider(g, K, dt);
   if (K.stun > 0) K.chargeCd = Math.max(K.chargeCd, 0.8);
-  if (K.dist < 210 && K.dist > 40 && K.chargeCd <= 0 && K.sub <= 0 && K.missCd <= 0) { startCharge(g); return; }
+  if (K.dist < 210 && K.dist > 40 && K.chargeCd <= 0 && K.sub <= 0 && K.missCd <= 0) {
+    if (ambush(g, K)) return;
+    K.read.last = 'charge'; K.read.steady = 0; K.read.pass = null;
+    startCharge(g);
+    return;
+  }
 
   let close = curLevel(g).sharkClose + g.run.cycle * 2.5;
   if (r.boostT > 0) close -= 26;
@@ -72,6 +82,7 @@ function stalk(g: Game, K: Shark, dt: number): void {
   if (K.sub > 0) close *= 1.6;
   if (K.stun > 0) close *= 0.2;
   K.dist = clamp(K.dist - close * dt, 0, 280);
+  if (K.read.pass !== null) { alongside(g, K, K.read.pass, dt); return; }
 
   const sin = Math.sin(r.h), cos = Math.cos(r.h);
   const weave = Math.sin(g.t * 2.4) * 26 * Math.min(1, K.dist / 90);
@@ -106,6 +117,54 @@ function stalk(g: Game, K: Shark, dt: number): void {
     noise(g, 0.3, 0.14, 300, 100);
   }
 }
+
+/** It watches the line you take: held long enough, that is where the surprise comes up. */
+function readRider(g: Game, K: Shark, dt: number): void {
+  const q = K.read, r = g.rider;
+  q.steady = Math.abs(r.steer) < 0.24 && !r.air && r.wipeT <= 0 ? Math.min(3, q.steady + dt) : 0;
+  q.bias = follow(q.bias, r.steer, 3, dt);
+  q.nextPass -= dt;
+  if (q.pass !== null || q.nextPass > 0 || K.stun > 0 || K.sub > 0 || K.missCd > 0 || K.chargeCd < 1.8 || K.dist < 110) return;
+  q.side = Math.abs(q.bias) > 0.25 ? (q.bias > 0 ? 1 : -1) : q.side > 0 ? -1 : 1;
+  q.pass = 0;
+  q.nextPass = g.rng.rnd(5, 8);
+  noise(g, 0.35, 0.13, 180, 1200);
+}
+
+/** Seconds a pass takes: up beside you, a snap across your bow, and away under the surface. It never bites. */
+export const PASS_TIME = 1.62;
+const PASS_SNAP = 1;
+function alongside(g: Game, K: Shark, was: number, dt: number): void {
+  const q = K.read, r = g.rider, t = was + dt, p = Math.min(1, t / PASS_TIME);
+  const rush = 1 - (1 - Math.min(1, p / 0.62)) ** 3, dive = clamp((p - 0.63) / 0.37, 0, 1);
+  const ahead = -K.dist * (1 - rush) + rush * 36 - dive * 110, side = q.side * (85 - 53 * rush + 75 * dive);
+  const sin = Math.sin(r.h), cos = Math.cos(r.h), wx = r.wx + sin * ahead + cos * side, wy = r.wy - cos * ahead + sin * side;
+  q.pass = p < 1 && !landAhead(g, wx, wy, 12) ? t : null;
+  if (q.pass === null) return;
+  K.wx = follow(K.wx, wx, 12, dt); K.wy = follow(K.wy, wy, 12, dt);
+  if (was < PASS_SNAP && t >= PASS_SNAP) {
+    splashCrown(g, K.wx, K.wy, 12, 88);
+    shockwave(g, K.wx, K.wy, 3, 31, 0.4, CY);
+    sfx(g, 'snap');
+  }
+}
+
+/** How far ahead of you, in seconds, it comes up, and how long you must have held your line for it. */
+const AMBUSH_LEAD = 1.05, HELD_LINE = 1.25;
+/** Ride straight for too long and it comes up in front of you. It picks its spot at once: all of the warning is time to cut away. */
+function ambush(g: Game, K: Shark): boolean {
+  const q = K.read, r = g.rider, wx = r.wx + r.velx * AMBUSH_LEAD, wy = r.wy + r.vely * AMBUSH_LEAD;
+  if (q.last === 'ambush' || q.steady < HELD_LINE || Math.hypot(r.velx, r.vely) < 90 || landAhead(g, wx, wy, 24)) return false;
+  q.last = 'ambush'; q.steady = 0; q.pass = null;
+  K.st = 'lunge'; K.ambush = true; K.lungeT = LUNGE_TIME;
+  K.resolved = null;
+  K.lwx = wx; K.lwy = wy;
+  K.chargeCd = curLevel(g).sharkCharge;
+  sfx(g, 'lunge');
+  buzz(g, 18);
+  return true;
+}
+
 function snapping(g: Game, K: Shark, dt: number, near: boolean, t0: number, t1: number): void {
   K.snapT -= dt;
   if (near && K.snapT <= 0) { K.snapT = g.crng.rnd(t0, t1); sfx(g, 'snap'); }
@@ -131,7 +190,11 @@ function circle(g: Game, K: Shark, dt: number): void {
 
 function lunge(g: Game, K: Shark, dt: number): void {
   K.lungeT -= dt;
-  if (K.lungeT > 0.25) {
+  if (K.ambush) {
+    // on its way there under water
+    const k = Math.min(1, dt / Math.max(dt, K.lungeT + dt));
+    K.wx = lerp(K.wx, K.lwx, k); K.wy = lerp(K.wy, K.lwy, k);
+  } else if (K.lungeT > 0.25) {
     // it goes for where you will be when the jaws are up, so holding your line is fatal. Turn before it commits, or hop
     const at = whereIn(g, K.lungeT + 0.24);
     K.lwx = follow(K.lwx, at.wx, 9, dt);
@@ -141,8 +204,9 @@ function lunge(g: Game, K: Shark, dt: number): void {
   K.st = 'breach'; K.lungeT = BREACH_TIME;
   K.jawRise = 0; K.jawShut = false; K.resolved = null;
   splashCrown(g, K.lwx, K.lwy, 30, 130);
+  shockwave(g, K.lwx, K.lwy, 8, 64, 0.5, CY);
   shake(g, 5);
-  sfx(g, 'chomp');
+  noise(g, 0.32, 0.24, 380, 2200);
 }
 
 function breach(g: Game, K: Shark, dt: number): void {
@@ -151,6 +215,11 @@ function breach(g: Game, K: Shark, dt: number): void {
   const t = BREACH_TIME - K.lungeT;
   K.jawRise = Math.round(Math.sin(clamp(t / 0.5, 0, 1) * Math.PI) * 34);
   K.jawShut = t > 0.4;
+  if (t >= 0.4 && t - dt < 0.4) {
+    sfx(g, 'chomp');
+    splashCrown(g, K.lwx, K.lwy, 18, 110);
+    shockwave(g, K.lwx, K.lwy, 12, 74, 0.45, FW);
+  }
   if (t < 0.2 && g.crng.chance(dt * 60)) splashCrown(g, K.lwx, K.lwy, 2, 90);
   if (t > 0.08 && t < 0.4 && !K.resolved && fromRider(g, K.lwx, K.lwy) < 17) {
     if (r.hgt >= HURDLE) {
@@ -170,14 +239,25 @@ function breach(g: Game, K: Shark, dt: number): void {
   if (K.resolved === 'hurdle') { endAttack(g, true); return; }
   if (K.resolved === 'jumped') K.chargeCd = 2.5;
   else banner(g, 'IT MISSED!', AG, 1.2, 'KEEP FEEDING THE METER');
-  K.st = 'attack'; K.dist = 95; K.missCd = 1.2; K.resolved = null;
+  K.st = 'attack'; K.dist = 95; K.missCd = 1.2; K.resolved = null; K.ambush = false;
 }
 
+/** Seconds into the last bite: the jaws close on you, close again, and take you under. */
+export const EAT = { grip: 0.18, swallow: 0.68, dive: 0.82 } as const;
+function burst(g: Game, drops: number, push: number, r0: number, r1: number, col: string): void {
+  const { lwx, lwy } = g.shark;
+  splashCrown(g, lwx, lwy, drops, push);
+  shockwave(g, lwx, lwy, r0, r1, 0.5, col);
+}
 function eat(g: Game, K: Shark, dt: number): void {
   const r = g.rider, jaw = (g.deathJaw ??= { t: 0 });
   K.lungeT -= dt;
+  const was = jaw.t, at = (s: number): boolean => was < s && jaw.t >= s;
   jaw.t += dt;
-  K.jawShut = jaw.t > 0.35;
+  K.jawShut = jaw.t > EAT.grip;
+  if (at(EAT.grip)) { sfx(g, 'snap'); burst(g, 26, 135, 14, 80, CY); }
+  if (at(EAT.swallow)) sfx(g, 'snap');
+  if (at(EAT.dive)) { noise(g, 0.45, 0.21, 1100, 100); burst(g, 24, 110, 16, 70, FW); }
   // the ski stops where it was bitten, so the bite stays in the picture, and nothing else can hit it
   r.spd = 0; r.invT = 1;
   r.velx = follow(r.velx, 0, 8, dt); r.vely = follow(r.vely, 0, 8, dt);
