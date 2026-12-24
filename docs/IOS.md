@@ -112,9 +112,11 @@ To open the game in a set state in a debug build or a simulator: `-ftwQuery "aut
 
 This needs the owner's Mac and Apple account. The cloud never signs or uploads anything.
 
-Once: register `com.wasabiari.forthewaves` at developer.apple.com and create the app in App Store Connect.
+The owner's Mac mini uploads by itself. Its upload tool has an entry `forthewaves-rebuild` that looks every ten minutes at the
+local `main` of its own clone, and builds, signs and uploads when that branch has moved. It never fetches, so a new build
+starts with a fast-forward of that `main`. It sets the build number itself, from the date and hour.
 
-For each build:
+By hand:
 
 1. `npm ci && npm run build`
 2. Open `ios/ForTheWaves.xcodeproj`. In the project's build settings, raise Current Project Version. Each upload needs a new
