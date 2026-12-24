@@ -33,7 +33,7 @@ export function stepTitle(g: Game, dt: number): void {
   const s = g.show, r = g.rider, was = s.t;
   const reach = (at: number): boolean => was < at && s.t >= at;
   // the big moments wait until there is no beach in the way
-  const blocked = (s.t >= WAVE && was < WAVE + dt && !s.swell && !openAhead(g, 400)) || (s.t >= READY && s.t < LEAP && !openAhead(g, 420));
+  const blocked = (s.t >= WAVE && was < WAVE + dt && !s.swell && !openAhead(g, 520)) || (s.t >= READY && s.t < LEAP && !openAhead(g, 520));
   if (!blocked) s.t += dt;
   if (!was && !s.round) s.t = Math.max(s.t, 1e-6);
 
