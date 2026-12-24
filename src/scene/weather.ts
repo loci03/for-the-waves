@@ -18,7 +18,7 @@ export function overWeather(p: Painter, v: View, g: Game, calm: boolean): void {
     case 'glow': bloom(p, v, t, mix); break;
     case 'rain': rain(p, v, g.t, mix); if (!calm) bolt(p, v, g); break;
   }
-  if (g.rider.boostT > 0 && g.rider.wipeT <= 0 && g.mode !== 'title') streaks(p, v, g, calm);
+  if (g.rider.boostT > 0 && g.rider.wipeT <= 0) streaks(p, v, g, calm);
   flash(p, v, g, calm);
   if (g.rider.drowsy > 0) drowsy(p, v, g, calm);
 }

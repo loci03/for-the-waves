@@ -7,6 +7,8 @@ import { boost, hop } from '../sim/rider';
 import { queueOffSki, queueTrick } from '../sim/tricks';
 import type { Game } from '../sim/types';
 import { guessFold, layout, type Device, type Insets, type Layout } from '../ui/layout';
+import { smallPrint } from '../ui/kit';
+import { stage, type Stage } from '../ui/stage';
 import { Ui, type Action } from '../ui/ui';
 import * as dev from './dev';
 import { Input } from './input';
@@ -34,8 +36,9 @@ let g: Game = createGame(options());
 let shown = device();
 let view: Layout = measure();
 let touched = false;
-/** The camera rides higher behind the title and sinks back when a run starts. */
-let lift = titleLift();
+/** On the title the ski is somewhere else in the picture: how much higher, and how far to the right. The camera eases back. */
+let lift = 0, side = 0;
+aside();
 
 function options(): GameOptions {
   const seed = query.get('seed');
@@ -44,7 +47,14 @@ function options(): GameOptions {
     hi: loadNumber(KEYS.hi), bestT: loadNumber(KEYS.time), runId: ++runs,
   };
 }
-function titleLift(): number { return view.ride.py - Math.round(view.ride.h * (view.ride.h < 320 ? 0.52 : 0.56)); }
+/** Where everything on the title goes, while it is up. */
+function title(): Stage | null { return g.mode === 'title' ? stage(view, smallPrint(view)) : null; }
+/** Puts the camera where it belongs without a move. */
+function aside(): void {
+  const st = title();
+  lift = st ? view.ride.py - st.skiY : 0;
+  side = st ? st.skiX - view.ride.px : 0;
+}
 
 /* ---------- the screen ---------- */
 
@@ -73,7 +83,7 @@ function reshape(): void {
   const was = view;
   shown = now;
   view = measure();
-  lift = g.mode === 'title' ? titleLift() : 0;
+  aside();
   if (moved(was, view)) wait();
   render();
 }
@@ -114,11 +124,13 @@ function begin(): void {
   if (wash.busy) return;
   waitThen = false;
   audio.play({ k: 'noise', dur: 0.5, vol: 0.1, f0: 500, f1: 2400 }, 0);
+  // off he goes, and the name with him
+  if (g.mode === 'title') g.rider.boostT = 1.6;
   wash.start(() => { input.clear(); g = startRun(options()); if (waitThen) pauseGame(g); });
 }
 function quit(): void {
   keepRecords();
-  wash.start(() => { input.clear(); g = createGame(options()); lift = titleLift(); });
+  wash.start(() => { input.clear(); g = createGame(options()); aside(); });
 }
 function act(a: Action): void {
   const click = (): void => audio.play({ k: 'sfx', id: 'cp' }, 0);
@@ -211,16 +223,18 @@ function tick(dt: number): void {
   hearAndFeel();
   audio.mix(mood(g));
   audio.tick();
-  const want = g.mode === 'title' ? titleLift() : 0;
-  lift = Math.abs(want - lift) < 0.5 ? want : lift + (want - lift) * Math.min(1, dt * 7);
+  if (g.mode === 'title') aside();
+  else { lift = settle(lift, dt); side = settle(side, dt); }
   if (told !== g.mode) tellMode((told = g.mode));
   if (updateReady() && g.mode === 'title' && !wash.busy) swapIn();
 }
+const settle = (v: number, dt: number): number => (Math.abs(v) < 0.5 ? 0 : v - v * Math.min(1, dt * 7));
 function render(dt = 1 / 60): void {
   const shake = g.mode === 'pause' ? 0 : g.fx.shake * (scene.calm ? 0.25 : 1);
   const jolt = (): number => (shake > 0 ? Math.round((Math.random() * 2 - 1) * shake) : 0);
   painter.begin();
-  scene.draw(g, view, { lift, dx: jolt(), dy: jolt() });
+  scene.leaving = g.mode === 'title' ? wash.rising : 0;
+  scene.draw(g, view, { lift, side, dx: jolt(), dy: jolt() }, title());
   ui.draw(painter, g, view, scene.pal, dt);
   wash.draw(painter, g.t);
   painter.end();
@@ -229,12 +243,12 @@ function render(dt = 1 / 60): void {
 /* ---------- off we go ---------- */
 
 if (!__DEV__) keepOffline();
-if (query.has('autoplay')) { g = startRun(options()); lift = 0; }
+if (query.has('autoplay')) { g = startRun(options()); aside(); }
 if (__DEV__) {
   // lets tools/shot.mjs set up a moment and look at it
   window.__ftw = {
     get g() { return g; }, set g(v: Game) { g = v; }, get view() { return view; }, painter, ui, scene, tick, render, sim: dev,
-    settle() { lift = g.mode === 'title' ? titleLift() : 0; }, reshape,
+    settle: aside, reshape,
   };
 }
 if (!query.has('still')) requestAnimationFrame(frame);

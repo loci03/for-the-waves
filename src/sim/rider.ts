@@ -207,7 +207,7 @@ export function stepRider(g: Game, dt: number): void {
   }
 }
 
-function hullSpray(g: Game, dt: number, steer: number, fx: number, fy: number, rx: number, ry: number): void {
+export function hullSpray(g: Game, dt: number, steer: number, fx: number, fy: number, rx: number, ry: number): void {
   const r = g.rider, c = g.crng;
   // the hull slaps over the chop
   r.chopT -= dt * (0.55 + r.spd / 250);
@@ -247,6 +247,11 @@ export function stepWake(g: Game, dt: number, riding: boolean): void {
 }
 
 function fly(g: Game, dt: number): void {
+  soar(g, dt);
+  if (g.rider.hgt <= 0) land(g);
+}
+/** Up and down again. What happens when it meets the water is up to whoever asked. */
+export function soar(g: Game, dt: number): void {
   const r = g.rider, c = g.crng;
   r.airT += dt;
   r.vh -= GRAVITY * dt;
@@ -260,9 +265,8 @@ function fly(g: Game, dt: number): void {
   if ((r.trick || Math.abs(r.spin) > 0.1 || Math.abs(r.pitch) > 0.1) && ghosts.length < 7 && (!last || g.t - last.tt > 0.055)) {
     ghosts.push({ wx: r.wx, wy: r.wy, hgt: r.hgt, spin: r.spin, pitch: r.pitch, roll: r.roll, pose: r.trick ? TRICKS[r.trick.type].pose : null, life: 0.3, tt: g.t });
   }
-  if (r.hgt <= 0) land(g);
 }
-function tickGhosts(g: Game, dt: number): void {
+export function tickGhosts(g: Game, dt: number): void {
   const ghosts = g.fx.ghosts;
   for (let i = ghosts.length - 1; i >= 0; i--) { ghosts[i]!.life -= dt; if (ghosts[i]!.life <= 0) ghosts.splice(i, 1); }
 }

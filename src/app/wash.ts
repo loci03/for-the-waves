@@ -8,6 +8,8 @@ export class Wash {
   private then: (() => void) | null = null;
   private readonly dur = 0.62;
   get busy(): boolean { return this.t >= 0; }
+  /** How far the water has come up, 0 to 1. */
+  get rising(): number { return this.busy ? clamp((this.t / this.dur) * 2, 0, 1) : 0; }
   start(then: () => void): void {
     if (this.busy) return;
     this.t = 0; this.then = then;

@@ -17,7 +17,8 @@ import type { View } from './view';
 
 /** 0 by day, 1 in the dead of night: the clock the sky is painted by. */
 function nightOf(g: Game): number {
-  const t = (g.mode === 'title' ? (g.t * 3) % 300 : g.run.t) % 600;
+  // the title's day stops at dusk
+  const t = g.mode === 'title' ? 0 : g.run.t % 600;
   return clamp(((t <= 300 ? t : 600 - t) - 200) / 100, 0, 1);
 }
 

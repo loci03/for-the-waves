@@ -6,6 +6,7 @@ import { stanceOf } from '../src/scene/moves/rider';
 import { shootSki } from '../src/scene/ski';
 import { createGame, startRun, step } from '../src/sim/game';
 import { boost, hop, launch, newRider, wipeout } from '../src/sim/rider';
+import { newShow } from '../src/sim/show';
 import { startAttack } from '../src/sim/shark/hunt';
 import { TRICKS, queueTrick } from '../src/sim/tricks';
 import type { Game, Grind, Npc, Pink, Raider, TrickId } from '../src/sim/types';
@@ -14,7 +15,7 @@ const DT = 1 / 60;
 const g0 = createGame({ seed: 7 }), rival0 = { ...g0.npcs[0]! };
 /** The same bay every time, with everybody back where they were. */
 function riding(): Game {
-  g0.mode = 'play'; g0.t = 20;
+  g0.mode = 'play'; g0.t = 20; g0.show = newShow();
   g0.rider = { ...newRider(), spd: 180 };
   g0.npcs[0] = { ...rival0 };
   Object.assign(g0.shark, { st: 'deep', dist: 250 });
@@ -28,7 +29,9 @@ const moved = (b: Body, from: Body = SEATED): number => Math.max(...joints(b).ma
 
 /** Everything the ski can be doing, and what sets it off. */
 const ACTIONS: Record<string, (g: Game) => void> = {
-  'a wave from the title': (g) => { g.mode = 'title'; g.rider.spd = 46; g.t = 9 * 3 + 6.4; },
+  'a wave from the title': (g) => { g.mode = 'title'; g.show.t = 4.6; },
+  'a look at a rival on the title': (g) => { g.mode = 'title'; g.show.t = 0.4; },
+  'a look back on the title': (g) => { g.mode = 'title'; g.show.t = 7; g.show.hunter = { wx: 0, wy: 0, right: 0, back: 80, up: 1, leap: 0 }; },
   'steering': (g) => { g.rider.bank = g.rider.steer = 1; },
   'a long carve': (g) => { g.rider.bank = g.rider.steer = g.rider.carveHold = 1; },
   'a slap from a wave': (g) => { g.rider.chop = 5.5; },

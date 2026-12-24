@@ -1,21 +1,20 @@
 import { CY, FW, YL } from '../core/palette';
-import { bearingOf, clamp, follow, wrapPi } from '../core/math';
 import { Rng } from '../core/rng';
 import { level } from '../core/levels';
 import { DEEP_R, WORLD_R, buildBay } from './bay';
-import { banner, buzz, sfx, spray, tickFx, tickParts, tickTimers } from './fx';
-import { avoidLand } from './land';
-import { newRider, stepRider, stepWake, tickRider, tickScore } from './rider';
+import { banner, buzz, sfx, tickFx, tickParts, tickTimers } from './fx';
+import { newRider, stepRider, tickRider, tickScore } from './rider';
+import { newShow, stepTitle } from './show';
 import { stepProps } from './props';
-import { stepTitleTraffic, stepTraffic } from './traffic';
+import { stepTraffic } from './traffic';
 import { seedRails } from './rails';
 import { stepRings } from './rings';
-import { newNpc, stepNpcs, stepTitleNpcs } from './npc';
+import { newNpc, stepNpcs } from './npc';
 import { stepCops, stepWires } from './law';
 import { stepBombs, stepRaider } from './raider';
 import { stepHearts, stepPink } from './pink';
 import { stepLoot } from './loot';
-import { seedBarras, seedBeach, seedGators, stepTitleWild, stepWild } from './wild';
+import { seedBarras, seedBeach, seedGators, stepWild } from './wild';
 import { newShark, startAttack, stepShark } from './shark';
 import { resultCount, resultsIn, stepZoneLook } from './progress';
 import type { Fx, Game, Run } from './types';
@@ -36,7 +35,7 @@ export function createGame(opts: GameOptions = {}): Game {
     raider: null, raiderCd: rng.rnd(22, 40), bombs: [], pink: null, pinkCd: rng.rnd(10, 20), hearts: [],
     crateCd: rng.rnd(38, 62), loot: null, sac: null, comp: null,
     gulls: [], gullCd: 6, flock: null, flockCd: rng.rnd(8, 16), leap: null, leapCd: rng.rnd(14, 24),
-    boltT: 0, carveHiss: 0, wakeT: 0, timers: [], cues: [], over: { why: '', t: 0 }, pause: { t: 0, resume: 0 },
+    boltT: 0, carveHiss: 0, wakeT: 0, timers: [], cues: [], over: { why: '', t: 0 }, pause: { t: 0, resume: 0 }, show: newShow(),
   };
   for (let i = 0; i < 4; i++) g.npcs.push(newNpc(rng, i));
   const first = level(0);
@@ -185,27 +184,6 @@ function openDeep(g: Game): void {
     sfx(g, 'warn');
   }
   if (out > DEEP_R && g.shark.st === 'deep') startAttack(g, 'SOMETHING RISES', 'GET BACK TO THE BAY!');
-}
-
-/** The title is a real cruise around the real bay. */
-function stepTitle(g: Game, dt: number): void {
-  const r = g.rider;
-  r.spd = 46;
-  const farOut = Math.hypot(r.wx, r.wy) > 1400;
-  const want = farOut ? bearingOf(-r.wx, -r.wy) : r.h + Math.sin(g.t * 0.17) * 0.5;
-  const before = r.h;
-  r.h += clamp(wrapPi(want - r.h), -0.5 * dt, 0.5 * dt);
-  avoidLand(g, r, dt, 1.7, 190);
-  r.bank = follow(r.bank, clamp(((r.h - before) / Math.max(dt, 0.001)) * 0.9, -1, 1), 3, dt);
-  r.velx = Math.sin(r.h) * r.spd; r.vely = -Math.cos(r.h) * r.spd;
-  r.wx += r.velx * dt; r.wy += r.vely * dt; r.dist += r.spd * dt;
-  stepWake(g, dt, true);
-  if (g.crng.chance(dt * 14)) spray(g, r.wx + g.crng.rnd(-5, 5), r.wy + Math.cos(r.h) * 8 + g.crng.rnd(-3, 3), 1, FW, 34, true);
-  stepTitleTraffic(g, dt);
-  stepTitleNpcs(g, dt);
-  stepTitleWild(g, dt);
-  tickParts(g, dt);
-  tickFx(g, dt);
 }
 
 /** After the bite the water settles behind the results. */
