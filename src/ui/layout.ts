@@ -75,12 +75,7 @@ export function layout(d: Device): Layout {
     b: split?.side === 'below' ? 0 : safe.b,
   });
   const { hor, below } = frame(ride.h, clear.y - ride.y);
-  let mid = Math.round(clear.x - ride.x + clear.w / 2);
-  // keep the ski off the crease of an open Duo: the two look better beside each other
-  if (!split && d.fold?.axis === 'v') {
-    const crease = px(d.fold.x + d.fold.w / 2), gap = 24;
-    if (Math.abs(mid - crease) < gap) mid = crease - gap;
-  }
+  const mid = Math.round(clear.x - ride.x + clear.w / 2);
   const deck = split && inset(rect(split.deck), {
     t: split.side === 'below' ? 0 : safe.t, r: safe.r, b: safe.b, l: split.side === 'right' ? 0 : safe.l,
   });

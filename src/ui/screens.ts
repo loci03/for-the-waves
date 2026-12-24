@@ -13,7 +13,7 @@ import {
   CALM, GO, blink, bottom, choice, choiceRow, choiceW, dim, finger, guideChoice, right, soundChoice, tableChoice,
   type Choice, type Kit,
 } from './kit';
-import { ROWS, stage } from './stage';
+import { CALL_UP, ROWS, stage } from './stage';
 import { text, textW } from './text';
 
 /* Title, pause and results. Each fills a whole screen, or keeps to its halves when the screen is folded. */
@@ -37,15 +37,15 @@ export function drawTitle(k: Kit): void {
   }
   const st = stage(L, u), top = L.ride.y + st.foot, cx = L.ride.x + st.cx;
   water(k, top);
-  if (st.split) wideFoot(k, top); else tallFoot(k, top);
+  if (st.low) wideFoot(k, top); else tallFoot(k, top);
   if (best && t > 0.9) text(k.p, best, cx, c.y + 5 * u, { sc: u, col: YL, align: 'c', out: INK });
-  if (t > 0.9) call(k, cx, top, st.split ? Math.min(c.w * 0.49, 2 * (cx - c.x)) : c.w);
+  if (t > 0.9) call(k, cx, top, st.call);
 }
 /** TAP TO RIDE, as big as it fits, on a beat, with arrows running in at both ends. */
 const PULSE = [YL, YL, YL, YL, FW, YL, YL, YL, YL, OR, MG, OR] as const;
-function call(k: Kit, cx: number, top: number, room: number): void {
-  const { p, t, u } = k, said = 'TAP TO RIDE', sc = [3 * u, 2 * u].find((n) => textW(said, n) + 28 * n <= room) ?? u;
-  const w = textW(said, sc), beat = (t * 1.9) % 1, y = Math.round(top - 13 * sc + (beat < 0.14 ? -sc : 0));
+function call(k: Kit, cx: number, top: number, most: number): void {
+  const { p, t, u } = k, said = 'TAP TO RIDE', sc = [most, 2 * u].find((n) => textW(said, n) + 28 * n <= k.L.clear.w) ?? u;
+  const w = textW(said, sc), beat = (t * 1.9) % 1, y = Math.round(top - CALL_UP * sc + (beat < 0.14 ? -sc : 0));
   text(p, said, cx, y, { sc, col: PULSE[Math.floor(t * 11) % PULSE.length], align: 'c', out: INK, rim: sc > 2 ? 2 : 1 });
   for (let side = -1; side <= 1; side += 2) for (let i = 0; i < 2; i++) {
     const near = 5 * sc + i * 4 * sc + Math.round((1 - beat) * 2) * sc;
@@ -83,9 +83,9 @@ function wideFoot(k: Kit, top: number): void {
   instructions(k, cx, top + 7 * u, ROWS);
   const inner = 134 * u + gap, most = Math.ceil(options.length / 2);
   if (c.w / 2 < inner + most * (w + gap)) {
-    // no room beside them either: the options go up to the corner over the ride
-    const row = (i: number): Rect => ({ x: right(c) - gap - w - i * (w + gap), y: c.y + gap, w, h });
-    options.reverse().forEach((o, i) => choice(k, o, row(i), c));
+    // no room beside them either: the options go up to the corners, either side of the name
+    const row = (i: number): Rect => ({ x: i ? right(c) - gap - w - (options.length - 1 - i) * (w + gap) : c.x + gap, y: c.y + gap, w, h });
+    options.forEach((o, i) => choice(k, o, row(i), c));
     return;
   }
   const y = Math.round((top + bottom(c)) / 2) + u - h / 2;

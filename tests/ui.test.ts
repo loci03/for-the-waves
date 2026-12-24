@@ -223,12 +223,18 @@ describe('the interface', () => {
       expect(st.skiY, name).toBeLessThan(st.foot);
     }
   });
-  it('keeps the title off the crease of an open iPhone Duo', () => {
-    const L = screen(DEVICES.duoWide!, false), st = stage(L, smallPrint(L)), crease = L.w / 2;
-    expect(L.ride.x + st.cx + st.logoW / 2).toBeLessThan(crease);
-    expect(L.ride.x + st.skiX - 60).toBeGreaterThan(crease);
-    const call = show(L, GAMES.title).letters.filter((a) => a.y + a.h < L.ride.y + st.foot);
-    expect(Math.max(...call.map((a) => a.x + a.w))).toBeLessThan(crease);
+  it('has the title in the middle: the name, the ski under it and TAP TO RIDE under that', () => {
+    for (const [name, L] of screens) {
+      const st = stage(L, smallPrint(L)), mid = L.clear.x - L.ride.x + L.clear.w / 2;
+      expect(Math.abs(st.cx - mid), name).toBeLessThanOrEqual(1);
+      expect(st.skiX, name).toBe(st.cx);
+      expect(st.logoW, name).toBeLessThanOrEqual(L.clear.w);
+      if (L.deck) continue;
+      const call = show(L, GAMES.title).letters.filter((a) => a.y > L.ride.y + st.hor && a.y + a.h < L.ride.y + st.foot);
+      const left = Math.min(...call.map((a) => a.x)), right = Math.max(...call.map((a) => a.x + a.w));
+      expect(Math.abs((left + right) / 2 - L.ride.x - mid), name).toBeLessThanOrEqual(4);
+      expect(Math.min(...call.map((a) => a.y)) - L.ride.y, `${name}: nothing over the ski`).toBeGreaterThan(st.skiY + 12);
+    }
   });
   it('says what the ride is worth and what the shark wants, with a deck or without', () => {
     const g = make('busy');
