@@ -2,8 +2,7 @@
 # Finds an installed Xcode that can use the iPhone Duo and an ordinary iPhone simulator on this machine, and tells the
 # steps that follow which ones to use (DEVELOPER_DIR, DUO, PHONE). Writes what it saw to results/.
 #
-# Only Xcode 27.3 can fold the iPhone Duo from a test. It may come without its own simulators, so first make sure that
-# it accepts the ones that are here. Older versions still build and test everything but the folds.
+# The newest Xcode may come without its own simulators, so first make sure that it accepts the ones that are here.
 set -euo pipefail
 mkdir -p results
 for version in 27.3 27.2; do
