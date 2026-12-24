@@ -21,7 +21,9 @@ final class PoseTests: XCTestCase {
     XCUIDevice.shared.press(.home)
     _ = app.wait(for: .runningBackground, timeout: 10)
     app.activate()
-    XCTAssertNotNil(poll(app, seconds: 20) { $0.mode == "pause" }, "Leaving the app did not pause the run")
+    let paused = poll(app, seconds: 20) { $0.mode == "pause" }
+    let last = report(app)?.raw ?? "nothing at all"
+    XCTAssertNotNil(paused, "Leaving the app did not pause the run. The page last said: \(last)")
 
     // WebKit writes saved data to disk a moment later, so give it that moment before closing the app for good.
     idle(3)
@@ -66,7 +68,12 @@ final class PoseTests: XCTestCase {
     var table = ""
 
     for (index, pose) in poses.enumerated() {
-      if let degrees = pose.hinge { hinge?.setValue(degrees * .pi / 180, forKey: "angle") }
+      if let degrees = pose.hinge {
+        // The iOS 27.2 iPhone Duo has a hinge that cannot be moved. The poses it never took are listed as MISSING below.
+        XCTExpectFailure("This simulator cannot be folded", strict: false) {
+          hinge?.setValue(degrees * .pi / 180, forKey: "angle")
+        } issueMatcher: { $0.compactDescription.contains("hinge") }
+      }
       XCUIDevice.shared.orientation = pose.orientation
       guard let status = settled(app), let state = status.state else {
         XCTFail("\(pose.name): the game stopped answering")
