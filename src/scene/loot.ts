@@ -1,9 +1,11 @@
 import { AG, CY, FW, INK, MG, OR, YL } from '../core/palette';
 import { TAU, clamp, lerp } from '../core/math';
-import { RING_F, sprCrate, sprCrateFake, sprDolphinBig, sprDolphinFlip } from '../art';
+import { RING_F, sprCrate, sprCrateFake } from '../art';
 import type { Painter } from '../gfx/painter';
 import type { Companion, Crate, Game, LootKind, LootReveal, Mine, Ring } from '../sim/types';
 import { text } from '../ui/text';
+import { lap } from './foam';
+import { shootDolphin } from './life/beasts';
 import type { View } from './view';
 
 /* Rings, crates, mines and the dolphin friend: everything worth having, and one thing that is not. */
@@ -104,20 +106,18 @@ function underFriend(p: Painter, v: View, d: Companion): void {
   p.rect(x - 7, y + 2, 15, 2, '#000', up ? 0.3 : 0.22);
   if (!up) for (let i = 1; i < 5; i++) p.rect(x - i, y + 5 + i * 2, i * 2, 1, FOAM);
 }
-function drawFriend(p: Painter, _v: View, _g: Game, d: Companion, x: number, y: number): void {
+function drawFriend(p: Painter, v: View, g: Game, d: Companion, x: number, y: number): void {
   if (d.arc <= 1) {
-    // cruising just under: only the fin shows
-    p.rect(x - 1, y - 3, 3, 5, '#3f6a92');
-    p.rect(x, y - 5, 2, 3, '#3f6a92');
-    p.rect(x - 2, y + 2, 5, 1, '#101c2a');
+    // cruising just under: only the fin is out
+    p.live(shootDolphin(d, g.t, 0.5, g.rider.h - v.head, 1.35, 0), x, y + 4, 1, 1, 0.4);
+    lap(p, v, g, x, y + 1, 4);
+    p.rect(x - 2, y - 1, 5, 3, '#2e4a66');
+    p.rect(x - 1, y - 4, 3, 3, '#3f6a92');
+    p.rect(x, y - 6, 2, 2, '#6f9cc4');
     return;
   }
   const q = clamp((d.ph % CYCLE) / CYCLE / AIRBORNE, 0, 1);
-  p.push();
-  p.translate(x, y - Math.round(d.arc));
-  p.rotate(lerp(-0.75, 0.75, q) * d.side);
-  p.img(d.side > 0 ? sprDolphinBig : sprDolphinFlip, -23, -15);
-  p.pop();
+  p.live(shootDolphin(d, g.t, q, g.rider.h - v.head + d.side * 0.5, 1.35, 0.85), x, y - Math.round(d.arc));
 }
 function farewell(p: Painter, v: View, g: Game, d: Companion): void {
   if (d.t >= 12 || Math.floor(g.t * 4) % 2) return;

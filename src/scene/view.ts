@@ -1,3 +1,4 @@
+import { FW } from '../core/palette';
 import type { Game } from '../sim/types';
 import type { Painter } from '../gfx/painter';
 
@@ -19,6 +20,8 @@ export class View {
   padL = 0; padR = 0; padB = 0;
   /** The rider's place in the world and the way it faces. */
   wx = 0; wy = 0; head = 0; cos = 1; sin = 0;
+  /** The colours of the sea right now: the lit side of a wave, the dark under it, and foam. */
+  water = { lit: '#1b78a6', trough: '#061222', foam: FW };
   readonly lights: Light[] = [];
   nLights = 0;
   private items: Item[] = [];

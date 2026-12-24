@@ -57,14 +57,17 @@ export class Kiln {
   private lit: [number, number, number] = [0, 0, 0];
   private sx = 1; private sy = 1; private sz = 1;
 
-  /** Starts a new picture, with the shape's middle at its middle. Sizes are game pixels per cube, across, along and up. */
-  begin(px: Live, t: Turn, across: number, along = across, up = across): void {
+  /**
+   * Starts a new picture, with the shape's middle at its middle. Sizes are game pixels per cube, across, along and up.
+   * `tilt` is the camera's: more of it shows small things that stand up from the front, the way sprites always have.
+   */
+  begin(px: Live, t: Turn, across: number, along = across, up = across, tilt = TILT): void {
     if (this.near.length < px.w * px.h) this.near = new Float32Array(px.w * px.h);
     this.px = px;
     px.d.fill(0); this.near.fill(FAR, 0, px.w * px.h);
     this.sx = across; this.sy = along; this.sz = up;
     const cs = Math.cos(t.spin), ss = Math.sin(t.spin), cp = Math.cos(t.pitch), sp = Math.sin(t.pitch);
-    const cr = Math.cos(t.roll), sr = Math.sin(t.roll), ct = Math.cos(TILT), st = Math.sin(TILT);
+    const cr = Math.cos(t.roll), sr = Math.sin(t.roll), ct = Math.cos(tilt), st = Math.sin(tilt);
     // roll, then pitch, then spin; the camera last
     const X = [cr, 0, sr], Y = [sr * sp, cp, -cr * sp], Z = [-sr * cp, sp, cr * cp];
     for (let i = 0; i < 3; i++) {
@@ -87,9 +90,12 @@ export class Kiln {
     return [m[0]! * a + m[1]! * b + m[2]! * c, m[3]! * a + m[4]! * b + m[5]! * c];
   }
 
-  /** Adds cubes, painted from `box`. */
-  add(cubes: Cubes, box: Uint32Array): void {
-    this.mix(box);
+  /**
+   * Adds cubes, painted from `box` and moved by (ox, oy, oz) cubes. Nothing below `floor` shows. No side is darker than
+   * `glow`: 0.72 is a colour as it is in the box, for lamps and for cloth with the sun behind it.
+   */
+  add(cubes: Cubes, box: Uint32Array, ox = 0, oy = 0, oz = 0, floor = -Infinity, glow = -1): void {
+    this.mix(box, glow);
     const m = this.m, { near, shades } = this, size = this.px.w, mid = size >> 1, d = this.px.d, { at, ink, n } = cubes;
     const hx = this.sx / 2 + 0.02, hy = this.sy / 2 + 0.02, hz = this.sz / 2 + 0.02;
     const m0 = m[0]!, m1 = m[1]!, m2 = m[2]!, m3 = m[3]!, m4 = m[4]!, m5 = m[5]!, m6 = m[6]!, m7 = m[7]!, m8 = m[8]!;
@@ -98,7 +104,9 @@ export class Kiln {
     const inv = (v: number): number => 1 / (Math.abs(v) < 1e-5 ? 1e-5 : v);
     const i6 = inv(m6), i7 = inv(m7), i8 = inv(m8), a6 = Math.abs(i6) * hx, a7 = Math.abs(i7) * hy, a8 = Math.abs(i8) * hz;
     for (let i = 0; i < n; i++) {
-      const x = at[i * 3]! * this.sx, y = at[i * 3 + 1]! * this.sy, z = at[i * 3 + 2]! * this.sz;
+      const up = at[i * 3 + 2]! + oz;
+      if (up < floor) continue;
+      const x = (at[i * 3]! + ox) * this.sx, y = (at[i * 3 + 1]! + oy) * this.sy, z = up * this.sz;
       const cx = m0 * x + m1 * y + m2 * z + mid, cy = m3 * x + m4 * y + m5 * z + mid, cz = m6 * x + m7 * y + m8 * z;
       const x0 = Math.max(0, Math.ceil(cx - wide - 0.5)), x1 = Math.min(size - 1, Math.floor(cx + wide - 0.5));
       const y0 = Math.max(0, Math.ceil(cy - tall - 0.5)), y1 = Math.min(size - 1, Math.floor(cy + tall - 0.5));
@@ -118,9 +126,9 @@ export class Kiln {
     }
   }
   /** Every colour of a paint box on each of the three faces that show. */
-  private mix(box: Uint32Array): void {
+  private mix(box: Uint32Array, glow: number): void {
     for (let c = 0; c < box.length; c++) for (let f = 0; f < 3; f++) {
-      const l = this.lit[f]!, k = l > 0.72 ? (l - 0.72) * 0.9 : (l - 0.72) * 0.42;
+      const l = Math.max(glow, this.lit[f]!), k = l > 0.72 ? (l - 0.72) * 0.9 : (l - 0.72) * 0.42;
       const to = k > 0 ? HI : LO, a = Math.abs(k), col = box[c]!;
       const ch = (s: number, i: number): number => Math.round(((col >> s) & 255) * (1 - a) + to[i]! * a) << s;
       this.shades[c * 3 + f] = (0xff000000 | ch(16, 2) | ch(8, 1) | ch(0, 0)) >>> 0;

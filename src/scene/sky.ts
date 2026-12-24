@@ -1,8 +1,9 @@
 import { CY, FW, YL, type Pal } from '../core/palette';
 import { bearingOf, clamp, wrapPi } from '../core/math';
-import { GULL_F, sprIsle, sprLH } from '../art';
+import { sprIsle, sprLH } from '../art';
 import type { Painter } from '../gfx/painter';
 import type { Game } from '../sim/types';
+import { GULLS } from './life/flocks';
 import type { View } from './view';
 
 /** Where the sun sets, and with it the moon opposite: compass bearings that never move. */
@@ -36,8 +37,8 @@ function gulls(p: Painter, v: View, g: Game): void {
   for (const gull of g.gulls) {
     const x = v.sx(gull.wx, gull.wy);
     if (x < -8 || x > v.w + 8) continue;
-    const f = GULL_F[Math.floor(gull.t * (gull.spook > 0 ? 16 : 6)) % 2]!;
-    p.img(f, Math.round(x - 4), Math.round(v.hor * 0.3 + ((gull.t * 7) % (v.hor * 0.43))));
+    const f = GULLS.page(gull.t * (gull.spook > 0 ? 3.4 : 1.2), gull.dir - v.head);
+    p.img(f, Math.round(x - f.w / 2), Math.round(v.hor * 0.3 + ((gull.t * 7) % (v.hor * 0.43))) - (f.h >> 1));
   }
 }
 

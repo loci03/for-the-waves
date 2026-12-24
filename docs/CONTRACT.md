@@ -82,8 +82,13 @@ copy the classic's structure, comments or global state: write clean TypeScript o
 
 ## Sprites
 
-`src/art/index.ts` re-exports every sprite under the name it has in the classic (`sprSki`, `sprFin`, `MAW_F`,
-`NPC_SKINS`, `RING_F`, ...), as a `Px` or an array of `Px`. Import them from `'../art'`.
+`src/art/index.ts` re-exports every flat sprite under the name it has in the classic (`sprSki`, `sprFin`, `MAW_F`,
+`RING_F`, ...), as a `Px` or an array of `Px`. Import them from `'../art'`.
+
+Everybody in the bay is made of cubes instead, one cube to a pixel: `ski3d.ts`, `kit3d.ts` (what each rival wears),
+`fleet3d.ts` (boats, helicopter), `folk3d.ts` (people and their poses) and `beasts3d.ts` (animals). The scene
+photographs them from the side you see them from: `src/scene/album.ts` keeps the pictures, `ski.ts`, `fleet.ts` and
+`life/*.ts` pose them. `stills.ts` has one fixed picture of each for the shark's jaws and the results.
 
 ## Tests
 

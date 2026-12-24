@@ -1,9 +1,11 @@
+import { SEAM } from '../art/carve';
+import { KIT, type Kit } from '../art/kit3d';
 import { MID_Z, PAINT_BOX, SKI, SKI_BOX, bombIn, gearCubes, riderCubes, type Body } from '../art/ski3d';
-import { TAU } from '../core/math';
 import { Live } from '../gfx/px';
 import { Kiln, type Turn } from '../gfx/voxel';
 import { TRICKS } from '../sim/tricks';
 import type { Game, Ghost, Pose, Rider } from '../sim/types';
+import { Album, beat } from './album';
 import type { Act } from './moves/crew';
 import { stanceOf, type Stance } from './moves/rider';
 
@@ -11,8 +13,6 @@ import { stanceOf, type Stance } from './moves/rider';
 
 /** The higher it flies, the closer it is to the camera. */
 export const near = (hgt: number): number => 1 + Math.min(0.5, hgt / 130);
-/** How far, in cubes, one part has to stand in front of another to get a dark seam. */
-const SEAM = 2.8;
 const kiln = new Kiln();
 
 /** Which paint box: the standard one, or that of the paint job won from a crate. */
@@ -59,25 +59,6 @@ export function shootRider(body: Body, turn: Turn, floor?: number): Live {
   return kiln.finish(SEAM);
 }
 
-/**
- * Pictures that are kept for as long as their owner is drawn and looks the same. Skis far apart in time share a picture, but
- * never within a frame, or one that still waits to be drawn would change.
- */
-class Album {
-  private pages: { of: object | null; look: string; used: number; pic: Live }[] = [];
-  constructor(private readonly size: number) {}
-  get(of: object, look: string, shoot: (pic: Live) => void): Live {
-    let page = this.pages.find((q) => q.of === of) ?? this.pages.find((q) => q.used < frame - 1);
-    if (!page) this.pages.push((page = { of: null, look: '', used: 0, pic: new Live(this.size, this.size) }));
-    page.used = frame;
-    if (page.of !== of || page.look !== look) { shoot(page.pic); page.of = of; page.look = look; }
-    return page.pic;
-  }
-}
-let frame = 0;
-/** Call once before anything of a frame is drawn. */
-export const nextFrame = (): void => { frame++; };
-
 /** The copies in the trail behind a trick, each as the rider was when it was left behind. */
 const trail = new Album(104);
 export function shootGhost(o: Ghost, job: number): Live {
@@ -89,13 +70,13 @@ export function shootGhost(o: Ghost, job: number): Live {
 }
 
 /** Everybody else on a ski. They move twelve times a second and turn in small steps: a picture lasts until the next of either. */
-const others = new Album(96), overboard = new Album(80), BEATS = 12, STEPS = 64;
-const beat = (t: number, spin: number): string => `${Math.floor(t * BEATS)},${Math.round((spin / TAU) * STEPS)}`;
-export function shootOther(who: object, box: Uint32Array, size: number, t: number, a: Act): Live {
+const others = new Album(96), overboard = new Album(80);
+export function shootOther(who: object, box: Uint32Array, size: number, t: number, a: Act, kit?: Kit): Live {
   const big = Math.round(size * 20) / 20;
   return others.get(who, `${beat(t, a.turn.spin)},${big}`, (pic) => {
     kiln.begin(pic, a.turn, big);
     pose(box, a.yaw, a.body, box);
+    if (kit && a.body) kiln.add(KIT[kit](a.body, t), box);
     if (a.bomb && a.body) kiln.add(bombIn(a.body.hands[1]), box);
     kiln.finish(big * SEAM);
   });

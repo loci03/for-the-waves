@@ -13,7 +13,7 @@ export interface Act { body: Body | null; turn: Turn; yaw: number; bomb?: boolea
 interface Note { t: number; h: number; lean: number; was: number; at: number }
 const notes = new WeakMap<object, Note>();
 /** `now` is whatever the gesture hangs on. `fired` says if going from the last value to this one sets it off. */
-function noteOf(g: Game, who: Heading, now: number, fired: (was: number) => boolean): Note {
+export function noteOf(g: Game, who: Heading, now: number, fired: (was: number) => boolean): Note {
   let n = notes.get(who);
   if (!n) notes.set(who, (n = { t: g.t, h: who.h, lean: 0, was: now, at: -9 }));
   const dt = g.t - n.t;

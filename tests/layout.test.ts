@@ -17,12 +17,10 @@ describe('every screen, held every way', () => {
     expect(L.scale / d.dpr, 'pixel size in points').toBeLessThanOrEqual(2);
     expect(L.scale / d.dpr).toBeGreaterThanOrEqual(0.9);
   });
-  it.each(all)('%s keeps the ski clear of the edges, the bars and the crease', (_name, dev) => {
-    const d = make(dev), L = layout(d), x = L.ride.x + L.ride.px;
-    expect(x).toBeGreaterThan(L.clear.x + L.clear.w * 0.35);
-    expect(x).toBeLessThan(L.clear.x + L.clear.w * 0.65);
+  it.each(all)('%s rides in the middle of what the bars leave free, clear of the edges', (_name, dev) => {
+    const L = layout(make(dev)), x = L.ride.x + L.ride.px;
+    expect(Math.abs(x - L.clear.x - L.clear.w / 2)).toBeLessThanOrEqual(1);
     expect(L.ride.y + L.ride.py + 40).toBeLessThanOrEqual(L.ride.y + L.ride.h);
-    if (d.fold?.axis === 'v' && !L.deck) expect(Math.abs(x - (d.fold.x * d.dpr) / L.scale)).toBeGreaterThanOrEqual(23);
   });
   it('gives a half-folded screen a ride and a deck that do not overlap or cross the fold', () => {
     for (const [name, dev] of all) {

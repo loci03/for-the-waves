@@ -1,11 +1,14 @@
 import { AG, FW, INK, OR, YL } from '../core/palette';
 import { TAU, clamp, hypot2 } from '../core/math';
-import { HEART_F, LIDS, NPC_BARE, NPC_BOX, PINK_BOX, RAIDER_BOX, sprHeli, sprMilitary, sprPolice, sprWire } from '../art';
+import { HEART_F, LIDS, NPC_BARE, NPC_BOX, PINK_BOX, RAIDER_BOX, sprWire } from '../art';
 import type { Painter } from '../gfx/painter';
 import { BLAST_R } from '../sim/raider';
 import type { Bomb, Cop, Game, Heart, Npc, Pink, Raider, Takedown, Wire } from '../sim/types';
 import { text, textW } from '../ui/text';
 import { WATERLINE, flail, swim } from '../art/poses';
+import type { Kit } from '../art/kit3d';
+import { chopperTurn, rotorAt, shootChopper, shootGunboat, shootPatrol, tailAt } from './fleet';
+import { wakeBehind } from './foam';
 import { climbing, pinkAct, raiderAct, rivalAct } from './moves/crew';
 import { shootOther, shootOverboard } from './ski';
 import type { View } from './view';
@@ -14,8 +17,11 @@ const FOAM = 'rgba(232,244,255,0.7)', BEAM = '#fff6c0', RED = '#ff2436', BLUE = 
 
 /** Flat on the water: razor wire, shadows, wakes, searchlights and the circles round live bombs. */
 export function underRivals(p: Painter, v: View, g: Game): void {
+  for (const n of g.npcs) if (!n.td && v.sees(n.wx, n.wy, 60)) wakeBehind(p, v, g, n, 6, 4, 14, !n.air);
+  if (g.pink) wakeBehind(p, v, g, g.pink, 6, 4, 14);
+  if (g.raider) wakeBehind(p, v, g, g.raider, 6, 4.5, 16);
   for (const w of g.wires) if (v.sees(w.wx, w.wy, 60)) drawWire(p, v, g, w);
-  for (const c of g.cops) if (inRange(v, c)) underCop(p, v, c);
+  for (const c of g.cops) if (inRange(v, c)) underCop(p, v, g, c);
   for (const b of g.bombs) {
     if (!v.sees(b.wx, b.wy)) continue;
     if (b.st === 'fly') shadow(p, v, b.wx, b.wy, 0, 5, 2, 0.3); else blastRing(p, v, g, b);
@@ -114,16 +120,18 @@ function fan(p: Painter, x: number, y: number, ang: number, f: Fan, col: string,
 /* ---------- rivals ---------- */
 
 const RIVAL = 0.9;
+/** What each of them wears: VIPER, ACID, SOL and GHOST. */
+const KITS: readonly Kit[] = ['mohawk', 'spikes', 'scarf', 'cape'];
 function drawNpc(p: Painter, v: View, g: Game, n: Npc, x: number, y: number): void {
   const box = NPC_BOX[n.skin]!;
   if (n.td) { drawWrecked(p, v, g, n, n.td, box, x, y); return; }
   const act = rivalAct(g, n, v.head);
   if (n.air) {
-    p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.4, n.hgt / 220)), g.t, act), x, Math.round(y - n.hgt));
+    p.live(shootOther(n, box, RIVAL * (1 + Math.min(0.4, n.hgt / 220)), g.t, act, KITS[n.skin]), x, Math.round(y - n.hgt));
     return;
   }
   p.rect(x - 3, y + 11, 7, 1, FOAM);
-  p.live(shootOther(n, box, RIVAL, g.t, act), x, y + bob(g, n.skin * 1.7));
+  p.live(shootOther(n, box, RIVAL, g.t, act, KITS[n.skin]), x, y + bob(g, n.skin * 1.7));
 }
 const bob = (g: Game, phase: number): number => Math.round(Math.sin(g.t * 6 + phase) * 1.2);
 
@@ -158,7 +166,7 @@ function drawHelmet(p: Painter, _v: View, _g: Game, n: Npc, x: number, y: number
 
 function drawPink(p: Painter, v: View, g: Game, k: Pink, x: number, y: number): void {
   p.rect(x - 3, y + 11, 7, 1, FOAM);
-  p.live(shootOther(k, PINK_BOX, RIVAL, g.t, pinkAct(g, k, v.head)), x, y + bob(g, k.bob));
+  p.live(shootOther(k, PINK_BOX, RIVAL, g.t, pinkAct(g, k, v.head), 'ponytail'), x, y + bob(g, k.bob));
   if (k.st === 'admire' && beat(g, 2)) p.img(HEART_F[0]!, x - 3, y - 26);
 }
 function drawHeart(p: Painter, _v: View, g: Game, h: Heart, x: number, y: number): void {
@@ -174,7 +182,7 @@ function drawHeart(p: Painter, _v: View, g: Game, h: Heart, x: number, y: number
 
 function drawRaider(p: Painter, v: View, g: Game, R: Raider, x: number, y: number): void {
   p.rect(x - 4, y + 12, 9, 1, FOAM);
-  p.live(shootOther(R, RAIDER_BOX, 1, g.t, raiderAct(g, R, v.head)), x, y + bob(g, R.bob));
+  p.live(shootOther(R, RAIDER_BOX, 1, g.t, raiderAct(g, R, v.head), 'raider'), x, y + bob(g, R.bob));
 }
 
 function drawFlyingBomb(p: Painter, v: View, g: Game, b: Bomb): void {
@@ -212,31 +220,21 @@ const pinX = (v: View, c: Cop): number => Math.round(clamp(v.sx(c.wx, c.wy), v.p
 const pinY = (v: View, c: Cop): number => Math.round(clamp(v.sy(c.wx, c.wy), v.hor + 6, v.h - v.padB - EDGE));
 const DIM = 0.75;
 
-const WAKE: Fan = { r0: 14, r1: 22, w0: 2, open: 1, step: 2, rows: 1 };
 const SWEEP: Fan = { r0: 10, r1: 90, w0: 9.5, open: 0.55, step: 4, rows: 3 };
-function underCop(p: Painter, v: View, c: Cop): void {
+function underCop(p: Painter, v: View, g: Game, c: Cop): void {
   const x = pinX(v, c), y = pinY(v, c), turn = c.h - v.head;
   p.alpha = offScreen(v, c) ? DIM : 1;
-  if (c.kind === 'heli') p.rect(x - 7, y + 2, 15, 4, '#000', 0.3);
-  else fan(p, x, y, turn + Math.PI, WAKE, FW, 0.55);
+  if (c.kind === 'heli') downwash(p, v, g, x, y);
+  else if (!offScreen(v, c)) wakeBehind(p, v, g, c, 15, 6, 16, c.spd > 20);
   if (c.st === 'search') fan(p, x, y, turn, SWEEP, BEAM, 0.12);
   p.alpha = 1;
 }
 
-/** The colours of the two lamps. The patrol's swap over; the gunboat's stay as they are. */
+/** The colour that a siren throws on the water. */
 const portLamp = (g: Game, c: Cop): string => (c.kind === 'military' || !beat(g, 7) ? RED : BLUE);
-const starLamp = (g: Game, c: Cop): string => (c.kind === 'military' ? YL : beat(g, 7) ? RED : BLUE);
 function drawBoat(p: Painter, v: View, g: Game, c: Cop, x: number, y: number): void {
-  p.alpha = offScreen(v, c) ? DIM : 1;
-  p.push();
-  p.translate(x, y + Math.round(Math.sin(g.t * 3)));
-  p.rotate(c.h - v.head);
-  p.scale(1.5, 1.5);
-  p.lit(c.kind === 'military' ? sprMilitary : sprPolice, -6, -14);
-  p.rect(-3, -4, 3, 2, portLamp(g, c));
-  p.rect(1, -4, 3, 2, starLamp(g, c));
-  p.pop();
-  p.alpha = 1;
+  const away = offScreen(v, c);
+  p.live((c.kind === 'military' ? shootGunboat : shootPatrol)(g, c, v.head), x, y + Math.round(Math.sin(g.t * 3)), 1, 1, away ? DIM : 1);
 }
 
 /** How high the helicopter flies, and where its belly lamp is. */
@@ -244,20 +242,44 @@ const LIFT = 34, LAMP = LIFT - 12;
 const SPOT: Fan = { r0: 6, r1: 48, w0: 5.5, open: 0.42, step: 1, rows: 1 };
 const sway = (g: Game): number => Math.sin(g.t * 1.6) * 0.5;
 function drawHeli(p: Painter, v: View, g: Game, c: Cop): void {
-  const x = pinX(v, c), y = pinY(v, c);
+  const x = pinX(v, c), y = pinY(v, c), high = y - LIFT + Math.round(Math.sin(g.t * 2.3) * 2), turn = chopperTurn(g, c, v.head);
   p.alpha = offScreen(v, c) ? DIM : 1;
   fan(p, x, y - LAMP, Math.PI - sway(g), SPOT, BEAM, 0.13);
-  p.push();
-  p.translate(x, y - LIFT);
-  p.rotate(c.h - v.head);
-  p.lit(sprHeli, -8, -10);
-  for (let i = 0; i < 4; i++) {
-    const a = c.rotor + (i * Math.PI) / 2;
-    p.rect(Math.round(Math.cos(a) * 15) - 1, Math.round(Math.sin(a) * 15) - 1, 3, 2, '#c8d0b8');
-  }
-  p.pop();
-  if (beat(g, 8)) p.rect(x - 1, y - LIFT - 12, 2, 2, RED);
+  p.live(shootChopper(g, c, v.head), x, high);
+  const [tx, ty] = tailAt(turn), [hx, hy] = rotorAt(turn);
+  for (let i = 0; i < 2; i++) blade(p, x + tx, high + ty, c.rotor * 1.7 + (i * Math.PI) / 2, 5, 0.8);
+  disc(p, x + hx, high + hy);
+  for (let i = 0; i < 4; i++) blade(p, x + hx, high + hy, c.rotor + (i * Math.PI) / 2, ROTOR, 0.95);
+  p.rect(x + hx - 1, high + hy - 1, 3, 2, INK);
+  if (beat(g, 4)) p.rect(x + tx - 1, high + ty - 1, 2, 2, RED);
   p.alpha = 1;
+}
+const ROTOR = 23, FLAT = 0.86;
+/** What the eye makes of the blades going round: a pale haze with a brighter rim. */
+function disc(p: Painter, x: number, y: number): void {
+  const tall = Math.round(ROTOR * FLAT);
+  for (let r = -tall; r <= tall; r++) {
+    const half = Math.round(Math.sqrt(Math.max(0, 1 - (r / tall) ** 2)) * ROTOR);
+    p.rect(x - half, y + r, half * 2 + 1, 1, '#dfe6cf', 0.13);
+    p.rect(x - half, y + r, 2, 1, '#dfe6cf', 0.3); p.rect(x + half - 1, y + r, 2, 1, '#dfe6cf', 0.3);
+  }
+}
+/** A rotor blade, one pixel wide, seen from the game's camera. */
+function blade(p: Painter, x: number, y: number, a: number, long: number, alpha: number): void {
+  const c = Math.cos(a), s = Math.sin(a) * FLAT;
+  for (let i = 2; i <= long; i++) p.rect(Math.round(x + c * i), Math.round(y + s * i), 1, 1, i > long - 3 ? YL : '#aab596', alpha);
+}
+/** Its shadow, and the ring it blows into the sea. */
+function downwash(p: Painter, v: View, g: Game, x: number, y: number): void {
+  p.rect(x - 9, y + 1, 19, 3, '#000', 0.26); p.rect(x - 6, y - 1, 13, 7, '#000', 0.2);
+  for (let k = 0; k < 2; k++) {
+    const q = (g.t * 1.4 + k * 0.5) % 1, r = 12 + q * 20;
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * TAU + k * 0.3;
+      if ((i * 7 + k * 3) % 5 < 2) continue;
+      p.rect(Math.round(x + Math.cos(a) * r), Math.round(y + 2 + Math.sin(a) * r * 0.62), i % 3 ? 2 : 3, 1, v.water.foam, 0.6 * (1 - q));
+    }
+  }
 }
 
 /** (x, y) is where the unit is drawn: a siren out of sight still colours the edge of the screen. */
@@ -265,7 +287,8 @@ function lightCop(v: View, g: Game, c: Cop, x: number, y: number): void {
   if (c.kind === 'heli') shine(v, x + Math.sin(sway(g)) * 38, y - LAMP + 38, 30, BEAM, 0.4);
   else {
     const lamp = portLamp(g, c);
-    shine(v, x, y, 48, lamp, lamp === RED ? 0.6 : 0.45); // red needs more to show on blue water
+    // red needs more to show on blue water, but it turns army green to mud
+    shine(v, x, y, 48, lamp, c.kind === 'military' ? 0.22 : lamp === RED ? 0.6 : 0.45);
   }
   if (c.st === 'search') shine(v, x + Math.sin(c.h - v.head) * 62, y - Math.cos(c.h - v.head) * 62, 44, BEAM, 0.3);
 }
@@ -276,9 +299,9 @@ function labelCop(p: Painter, v: View, g: Game, c: Cop): void {
   // clear of a boat's bow, or in the gap between a helicopter and its shadow
   const x = pinX(v, c), y = pinY(v, c), heli = c.kind === 'heli';
   const searching = c.st === 'search';
-  if (searching && beat(g, 3)) label(p, v, 'SEARCHING', x, y - (heli ? 16 : 32), BEAM);
+  if (searching && beat(g, 3)) label(p, v, 'SEARCHING', x, y - (heli ? 16 : 40), BEAM);
   else if (offScreen(v, c) && (searching || beat(g, 4))) {
-    label(p, v, '!', x, y - (heli ? 18 : 38), c.kind === 'military' ? ARMY : BLUE, 2);
+    label(p, v, '!', x, y - (heli ? 18 : 44), c.kind === 'military' ? ARMY : BLUE, 2);
   }
 }
 

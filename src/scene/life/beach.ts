@@ -1,9 +1,10 @@
-import { FW, INK, OR } from '../../core/palette';
-import { BEACH_RUN, BEACH_SIT, BEACH_SUN, BEACH_SWM, BEACH_WLK } from '../../art';
+import { INK, OR } from '../../core/palette';
 import type { Painter } from '../../gfx/painter';
 import type { BeachPerson, Game } from '../../sim/types';
 import { text } from '../../ui/text';
+import { lap } from '../foam';
 import type { View } from '../view';
+import { shootLounger, shootStroller, shootSunbather, shootWader, towelSpin } from './folk';
 import { TREES, TREE_TALL } from './shore';
 
 /* Everybody on the sand and in the shallows. The bay turns under them, but they always stand upright. */
@@ -30,22 +31,32 @@ export function footing(v: View, who: BeachPerson, hw: number, hh: number): [num
 }
 const feet = (v: View, who: BeachPerson): [number, number] => footing(v, who, 2, 1);
 
+/** How far a towel reaches to its ends and to its sides. */
+const LONG = 10, WIDE = 4;
 function drawPerson(p: Painter, v: View, g: Game, who: BeachPerson): void {
-  const look = who.look, scared = who.scare > 0;
+  const scared = who.scare > 0;
   if (paddling(who)) {
     const [x, y] = footing(v, who, 5, 4);
-    p.img(BEACH_SWM[look]![Math.floor(g.t * (scared ? 9 : 3) + who.t) % 2]!, x - 6, y - 4 + Math.round(Math.sin(g.t * 2.4 + who.t) * 1.2));
+    p.live(shootWader(g, who, v.head), x, y);
+    lap(p, v, g, x, y, 4);
   } else if (who.kind === 'sun' && !scared) {
-    const [x, y] = footing(v, who, 4, 6);
-    p.img(BEACH_SUN[look]!, x - 4, y - 6);
+    const a = towelSpin(who, v.head), c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+    const [x, y] = footing(v, who, Math.max(WIDE, s * LONG), Math.max(WIDE, c * LONG));
+    p.live(shootSunbather(g, who, v.head), x, y);
+  } else if (who.kind === 'drink' && !scared) {
+    const [x, y] = footing(v, who, 5, 3);
+    shade(p, x, y, 6);
+    p.live(shootLounger(g, who, v.head), x, y);
   } else {
     const [x, y] = feet(v, who);
-    const drink = who.kind === 'drink' && !scared;
-    p.img(scared ? BEACH_RUN[look]! : drink ? BEACH_SIT[look]! : BEACH_WLK[look]![who.kind === 'walk' ? Math.floor(g.t * 4 + who.a * 3) & 1 : 0]!,
-      x - 4, y - 9);
-    // a raised drink catches the light
-    if (drink && Math.floor(g.t * 0.7 + who.t) % 4 === 0) p.rect(x + 4, y - 7, 1, 1, FW);
+    shade(p, x, y, 3);
+    p.live(shootStroller(g, who, v.head), x, y);
   }
+}
+/** Shadows on the sand fall to the lower right. */
+function shade(p: Painter, x: number, y: number, half: number): void {
+  p.rect(x - half + 1, y, half * 2 + 1, 1, '#4a3010', 0.3);
+  p.rect(x - half + 3, y + 1, half * 2 + 1, 1, '#4a3010', 0.3);
 }
 
 export function drawAlarm(p: Painter, v: View, g: Game): void {
@@ -53,6 +64,6 @@ export function drawAlarm(p: Painter, v: View, g: Game): void {
   for (const who of g.beach) {
     if (who.scare <= 0 || who.hide > 0 || !v.sees(who.wx, who.wy, 0)) continue;
     const [x, y] = feet(v, who);
-    text(p, '!', x, y - 18, { col: OR, align: 'c', out: INK });
+    text(p, '!', x, y - 24, { col: OR, align: 'c', out: INK });
   }
 }

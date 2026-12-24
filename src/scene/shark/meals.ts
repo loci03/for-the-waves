@@ -1,12 +1,11 @@
 import { FW } from '../../core/palette';
 import { TAU, clamp } from '../../core/math';
-import {
-  BEACH_SWM, FISH_F, NPC_BOX, NPC_SKINS, RAIDER_BOX, SKIER_ROWS, sprBoatBig, sprDolphinBig, sprGator, sprJaw, sprJawShut, sprPolice,
-  sprRaider, sprSki,
-} from '../../art';
+import { NPC_BOX, RAIDER_BOX, sprJaw, sprJawShut } from '../../art';
+import { STILLS } from '../../art/stills';
 import type { Painter } from '../../gfx/painter';
 import type { Px } from '../../gfx/px';
 import type { Game, MealStyle, Prey, Rampage } from '../../sim/types';
+import { FISH } from '../life/flocks';
 import { shootOther } from '../ski';
 import type { View } from '../view';
 import { beast, circleOf, front, rear, rolling, settle } from './common';
@@ -29,20 +28,20 @@ function eat(p: Painter, v: View, g: Game, R: Rampage): void {
 
 function picture(R: Prey): Px {
   switch (R.type) {
-    case 'npc': return NPC_SKINS[R.tgt.skin] ?? sprSki;
-    case 'raider': return sprRaider;
-    case 'police': return sprPolice;
-    case 'boat': return sprBoatBig;
-    case 'skier': return SKIER_ROWS[0]!;
-    case 'fish': return FISH_F[0]!;
-    case 'gator': return sprGator;
-    case 'pod': return sprDolphinBig;
-    case 'wader': case 'swim': return BEACH_SWM[R.tgt.look]![0]!;
+    case 'npc': return STILLS.rivals[R.tgt.skin]!();
+    case 'raider': return STILLS.raider();
+    case 'police': return STILLS.patrol();
+    case 'boat': return STILLS.speedboat();
+    case 'skier': return STILLS.skier();
+    case 'fish': return FISH.page(0, 0);
+    case 'gator': return STILLS.gator();
+    case 'pod': return STILLS.dolphin();
+    case 'wader': case 'swim': return STILLS.swimmers[R.tgt.look]!();
   }
 }
 /** The prey's size, before that of the scene it is in. */
 const BULK: Record<Prey['type'], number> = {
-  npc: 0.62, raider: 0.62, police: 0.62, boat: 0.3, skier: 1, wader: 0.95, swim: 0.95, gator: 0.7, fish: 1.3, pod: 0.55,
+  npc: 0.56, raider: 0.56, police: 0.46, boat: 0.34, skier: 0.72, wader: 0.72, swim: 0.72, gator: 0.6, fish: 1.1, pod: 0.7,
 };
 function prey(p: Painter, R: Prey, x: number, y: number, turn: number, s: number): void {
   const img = picture(R);
@@ -80,8 +79,9 @@ function crosswise(p: Painter, g: Game, R: Rampage, q: number, rise: number): vo
   p.push();
   p.translate(x, y);
   p.rotate(fly * 7.5);
-  p.scale(1.1, 1.1);
-  p.img(picture(R), -7, -13, undefined, undefined, 1 - fly);
+  const img = picture(R);
+  p.scale(0.85, 0.85);
+  p.img(img, -img.w / 2, -img.h / 2, undefined, undefined, 1 - fly);
   p.pop();
 }
 
@@ -90,7 +90,7 @@ function capsize(p: Painter, g: Game, R: Rampage, q: number, rise: number): void
   const tip = Math.pow(clamp((q - 0.1) / 0.6, 0, 1), 0.8) * 1.5, sink = Math.pow(clamp((q - 0.55) / 0.45, 0, 1), 1.7) * 46;
   const shake = q > 0.28 && q < 0.8 ? Math.sin((q - 0.28) * Math.PI * 9) * 0.16 : 0;
   p.alpha = clamp((1 - q) / 0.18, 0, 1);
-  prey(p, R, 0, sink - rise * 0.5, tip + shake, BULK.boat * 2.6);
+  prey(p, R, 12, sink - rise * 0.5 - 16, tip * 0.75 + shake, BULK.boat * 2.6);
   p.alpha = 1;
   p.translate(-14, 6 - rise * 0.3);
   p.rotate(-0.5 + q * 0.7);
