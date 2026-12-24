@@ -10,23 +10,27 @@ const C = {
   gill: '#2b3f54', lip: '#16202b', eye: '#04060a', tooth: '#ffffff',
 } as const;
 
-/** The fin that cuts the surface. */
-export const sprFin = Px.rows([
-  '.....d.......',
-  '.....dd......',
-  '....dGd......',
-  '....dGGd.....',
-  '...dGGGd.....',
-  '...dGGGGd....',
-  '..dGGgGGd....',
-  '..dGGgGGGd...',
-  '.dGGGgGGGd...',
-  '.dGGGgGGGGd..',
-  'wWGGGGGGGWw..',
-  '.wWWGGGWWw...',
-  '..wwWWWww....',
-  '....www......',
-], { G: '#2c3a4a', g: '#46596e', d: '#1b2531', W: FW, w: '#9fc8d8' });
+/** The fin that cuts the surface, as big as it is drawn close up: a lit front edge, a hollow back one, and foam at its foot. */
+function finned(): Px {
+  const s = new Sketch(36, 39), foot = 31, W = '#9fc8d8';
+  for (let y = 0; y <= foot; y++) {
+    const q = y / foot, a = 15 - 12.5 * Math.pow(q, 1.25), b = 16.5 + 11.5 * Math.pow(q, 0.8) - Math.sin(q * Math.PI) * 1.6;
+    for (let x = Math.round(a); x <= Math.round(b); x++) {
+      const at = (x - a) / Math.max(1, b - a);
+      s.dot(x, y, at < 0.2 ? '#46596e' : at < 0.55 ? '#364759' : '#2c3a4a');
+    }
+  }
+  // an old bite out of the back edge, and the marks it left
+  for (const [x, y] of [[23, 15], [24, 15], [24, 16], [23, 16], [25, 16], [24, 17], [25, 17]] as const) s.set(x, y, 0);
+  s.keyline('#1b2531');
+  for (const [x, y] of [[13, 13], [14, 14], [15, 15], [11, 19], [12, 20], [13, 21], [14, 22]] as const) s.over(x, y, '#5b7189');
+  for (let x = 0; x < 34; x++) {
+    const in01 = Math.sin((x / 33) * Math.PI), y = Math.round(foot + in01 * 3.2), high = 1 + Math.round(in01 * 2 + Math.sin(x * 1.7) * 1.1);
+    for (let k = -high; k <= 1 + Math.round(in01 * 2); k++) s.dot(x, y + k, k > in01 ? W : FW);
+  }
+  return s;
+}
+export const sprFin = finned();
 
 /** Tail on the left, with its root at (x, y): `up` and `down` are how far the two lobes reach. */
 function tail(s: Sketch, x: number, y: number, up: number, down: number): void {

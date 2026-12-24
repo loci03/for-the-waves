@@ -1,11 +1,13 @@
-import { FW } from '../../core/palette';
-import { bearingOf, clamp } from '../../core/math';
-import { sprJaw, sprJawShut } from '../../art';
+import { FW, INK, YL } from '../../core/palette';
+import { bearingOf, clamp, lerp } from '../../core/math';
 import type { Painter } from '../../gfx/painter';
+import { PASS_TIME } from '../../sim/shark/hunt';
 import type { Game, Shark } from '../../sim/types';
+import { text } from '../../ui/text';
 import type { View } from '../view';
+import { breaching, swimmer } from './body';
 import { queueCharge, underCharge } from './charge';
-import { SHADOW, alarm, beast, bigFin, blink, blot, fin, flicker, front, rear, rowOf, settle, shadow, trail } from './common';
+import { RED, SHADOW, alarm, bigFin, blink, blot, circleOf, fin, flicker, front, rear, rowOf, settle, trail } from './common';
 
 /* On your tail, round you, gone under, and up with its jaws open. */
 
@@ -16,14 +18,16 @@ export function underHunt(p: Painter, v: View, g: Game): void {
     case 'charge': if (K.charge) underCharge(p, v, g, K.charge); break;
     case 'circle': {
       const x = Math.round(v.sx(K.wx, K.wy)), y = Math.round(v.sy(K.wx, K.wy));
-      shadow(p, x, y + 5, 15, 5, 0.35);
+      swimmer(p, g, K, x, y + 6, K.ca + Math.PI / 2 - v.head, 0.88, 0.8);
       trail(p, x, y + 9, 4, 0.5);
       break;
     }
     case 'lunge': {
-      const q = 1 - K.lungeT / 0.85;
-      blot(p, Math.round(v.sx(K.lwx, K.lwy)), rowOf(v, K.lwx, K.lwy) + 6,
-        Math.round(10 + q * 16), Math.round(4 + q * 7), SHADOW, 0.28 + q * 0.3);
+      // it comes up at you from behind and below, bigger and darker, and turns in under the spot
+      const q = 1 - K.lungeT / 0.85, x = Math.round(v.sx(K.lwx, K.lwy)), y = rowOf(v, K.lwx, K.lwy), side = K.read.side;
+      blot(p, x, y + 4, Math.round(10 + q * 24), Math.round(4 + q * 13), SHADOW, 0.1 + q * 0.4);
+      swimmer(p, g, K, x + side * (1 - q) * 38, y + 65 * (1 - q), -side * (1 - q) * 0.8, 0.65 + 0.75 * q, 0.38 + q * 0.5);
+      if (K.ambush) closingRing(p, x, y, q);
       break;
     }
   }
@@ -49,11 +53,21 @@ function paleness(v: View, K: Shark): number {
   return x < 8 || x > v.w - 8 || y < v.hor + 8 || y > v.h - 8 ? 0.6 : 1;
 }
 
+/** How far into a pass alongside it is, 0 to 1, and how far under again. */
+const passed = (K: Shark): number => (K.read.pass ?? 0) / PASS_TIME;
+const under = (K: Shark): number => clamp((passed(K) - 0.6) / 0.3, 0, 1);
+
 function underStalk(p: Painter, v: View, g: Game, K: Shark): void {
-  const x = edgeX(v, K), y = edgeY(v, K);
+  const x = edgeX(v, K), y = edgeY(v, K), at = bearingOf(g.rider.wx - K.wx, g.rider.wy - K.wy) - v.head;
+  if (K.read.pass !== null) {
+    const dive = under(K), px = v.sx(K.wx, K.wy), py = v.sy(K.wx, K.wy);
+    swimmer(p, g, K, px, py, K.read.side * (dive * 1.8 - 0.34), 1.05 + 0.5 * Math.sin(passed(K) * Math.PI), 0.94 - dive * 0.58);
+    if (dive < 1) trail(p, Math.round(px), Math.round(py) + 10, 6, 0.5 * (1 - dive));
+    return;
+  }
   if (K.sub > 0) {
     // sprinting under water: a shape, and now and then a glint above it
-    shadow(p, x, y + 4, 16, 5, 0.4);
+    swimmer(p, g, K, x, y + 3, at, 1.1, 0.55);
     if (flicker(g, 0) < 0.3) {
       p.rect(x + Math.round(flicker(g, 1) * 16 - 8), y + Math.round(flicker(g, 2) * 6 - 3), 2, 1, FW, 0.4);
     }
@@ -62,9 +76,14 @@ function underStalk(p: Painter, v: View, g: Game, K: Shark): void {
   p.alpha = paleness(v, K);
   trail(p, x, y + 10, 6, 0.5);
   p.alpha = 1;
-  if (K.dist < 90) shadow(p, x, y + 6, 16, 5, 0.3);
+  if (K.dist < 90) swimmer(p, g, K, x, y + 3, at, 1.1, 0.8);
 }
 function stalk(p: Painter, v: View, g: Game, K: Shark): void {
+  if (K.read.pass !== null) {
+    const high = 1 - under(K);
+    if (high > 0.1) fin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)), -13 * high, -21 * high, 27 * high, 29 * high);
+    return;
+  }
   p.alpha = paleness(v, K);
   if (K.dist < 90) {
     const to = bearingOf(g.rider.wx - K.wx, g.rider.wy - K.wy);
@@ -85,21 +104,25 @@ function circle(p: Painter, v: View, g: Game, K: Shark): void {
   tailTip(p, v, g.rider.wx + Math.sin(at) * 34, g.rider.wy - Math.cos(at) * 34);
   bigFin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)) + Math.round(Math.sin(g.t * 7) * 1.5));
 }
+/** It closes on the very circle the jaws will take. */
+function closingRing(p: Painter, x: number, y: number, q: number): void {
+  circleOf(p, x, y, 17 + (1 - q) * 26, 0.72, 24, 3, 2, q > 0.6 ? RED : YL);
+}
 function warn(p: Painter, v: View, g: Game, K: Shark): void {
+  if (K.ambush) {
+    // over the ring, but never off the picture or under the ski
+    const x = clamp(Math.round(v.sx(K.lwx, K.lwy)), 30, v.w - 30), y = clamp(rowOf(v, K.lwx, K.lwy) - 40, v.hor + 12, v.py - 50);
+    if (blink(g, 10)) text(p, 'CUT!', x, y, { sc: 2, col: YL, align: 'c', out: INK });
+    return;
+  }
   if (!blink(g, 8)) return;
   const y = rowOf(v, K.lwx, K.lwy);
   rear(p, v, y);
   alarm(p, Math.round(v.sx(K.lwx, K.lwy)), y - 34, 3);
   settle(p, v);
 }
-/** Jaws that dwarf the ski. While it eats they shut on you and stay. */
-function jaws(p: Painter, v: View, _g: Game, K: Shark): void {
-  const y = rowOf(v, K.lwx, K.lwy);
-  rear(p, v, y);
-  p.push();
-  p.translate(Math.round(v.sx(K.lwx, K.lwy)), y + 12 - K.jawRise);
-  p.scale(1.9, 1.9);
-  beast(p, K.jawShut ? sprJawShut : sprJaw, -20, -32);
-  p.pop();
-  settle(p, v);
+/** Jaws that dwarf the ski. Once they have you the picture follows them, and they carry you off. */
+function jaws(p: Painter, v: View, g: Game, K: Shark): void {
+  const caught = K.st === 'eat', t = caught ? (g.deathJaw?.t ?? 0) : 0.55 - K.lungeT, lock = caught ? clamp(t / 0.12, 0, 1) : 0;
+  breaching(p, v, g, Math.round(lerp(v.sx(K.lwx, K.lwy), v.px, lock)), Math.round(lerp(rowOf(v, K.lwx, K.lwy), v.py, lock)), t, caught);
 }

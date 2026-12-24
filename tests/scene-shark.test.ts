@@ -23,7 +23,7 @@ function counter(): { p: Painter; drawn: () => number; depth: () => number; alph
   const p = {
     alpha: 1, push: () => { depth++; }, pop: () => { depth--; },
     translate: skip, rotate: skip, scale: skip, clip: skip, unclip: skip,
-    rect: draw, img: draw, lit: draw, sil: draw, part: draw, line: draw,
+    rect: draw, img: draw, live: draw, lit: draw, sil: draw, part: draw, line: draw,
   };
   return { p: p as unknown as Painter, drawn: () => n, depth: () => depth, alpha: () => p.alpha };
 }

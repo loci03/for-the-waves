@@ -1,36 +1,12 @@
 import { parseColor } from '../core/color';
 import { Cubes } from '../gfx/voxel';
+import { body, fin, type Joint } from './spine';
 
 /* The animals of the bay as solids that bend: head to -y, back up. One cube is one game pixel. */
 
 const boxOf = (...cols: string[]): Uint32Array => Uint32Array.from(cols, parseColor);
 
 const out = new Cubes();
-/** A point of a spine: where it is, and how it leans to the side (`yaw`) and nose down (`dip`) there. */
-interface Joint { x: number; y: number; z: number; yaw: number; dip: number }
-/**
- * A round body along a spine. For each step from 0 to `len`: `at` puts the spine there, `size` gives half the width and
- * half the height, and `ink` the colour of a spot `a` to the side and `u` up, both -1 to 1.
- */
-function body(len: number, at: (t: number) => Joint, size: (t: number) => readonly [number, number], ink: (t: number, a: number, u: number) => number): void {
-  for (let t = 0; t <= len; t += 0.7) {
-    const j = at(t), [w, h] = size(t), cy = Math.cos(j.yaw), sy = Math.sin(j.yaw), sd = Math.sin(j.dip), cd = Math.cos(j.dip);
-    for (let a = -Math.round(w); a <= Math.round(w); a++) for (let u = -Math.round(h); u <= Math.round(h); u++) {
-      if ((a / (w + 0.35)) ** 2 + (u / (h + 0.35)) ** 2 > 1) continue;
-      // hollow inside
-      if ((a / Math.max(0.1, w - 1.2)) ** 2 + (u / Math.max(0.1, h - 1.2)) ** 2 < 1 && w > 1.6 && h > 1.6) continue;
-      out.add(j.x + a * cy, j.y + a * sy + u * sd, j.z + u * cd, ink(t, a / Math.max(1, w), u / Math.max(1, h)));
-    }
-  }
-}
-/** A flat fin from `from`, `reach` cubes long towards (dx, dy, dz), `wide` cubes deep at its root and swept back. */
-function fin(from: readonly [number, number, number], d: readonly [number, number, number], reach: number, wide: number, sweep: number, c: number, tip = c): void {
-  for (let i = 0; i <= reach; i++) {
-    const w = wide * (1 - i / (reach + 1));
-    for (let k = 0; k <= w; k += 0.8) out.add(from[0] + d[0] * i, from[1] + d[1] * i + i * sweep + k, from[2] + d[2] * i, i > reach - 1.5 ? tip : c);
-  }
-}
-
 /* ---------- dolphins ---------- */
 
 const enum Dol { Back, Side, Belly, Dark, Eye, Shine }
@@ -43,7 +19,7 @@ export function dolphin(arch: number, beat: number): Cubes {
     const q = t / DOLPHIN - 0.45, tail = Math.max(0, q - 0.2);
     return { x: 0, y: q * DOLPHIN, z: -arch * 14 * q * q + beat * tail * tail * 26, yaw: 0, dip: -arch * q * 1.1 };
   };
-  body(DOLPHIN, at, (t) => {
+  body(out, DOLPHIN, at, (t) => {
     const q = t / DOLPHIN;
     const r = q < 0.12 ? 0.7 + q * 3 : q < 0.42 ? 1.6 + 2.2 * Math.sin(((q - 0.12) / 0.3) * Math.PI * 0.5) : 3.8 * Math.pow(1 - (q - 0.42) / 0.62, 1.05) + 0.3;
     return [r * 0.95, r];
@@ -55,10 +31,10 @@ export function dolphin(arch: number, beat: number): Cubes {
     return u > 0.3 ? Dol.Back : u > -0.35 || q > 0.8 ? Dol.Side : Dol.Belly;
   });
   const mid = at(DOLPHIN * 0.46), side = at(DOLPHIN * 0.33), end = at(DOLPHIN);
-  fin([0, mid.y - 2, mid.z + 3.4], [0, 0.35, 1], 4, 4.5, 0.5, Dol.Dark);
+  fin(out, [0, mid.y - 2, mid.z + 3.4], [0, 0.35, 1], 4, 4.5, 0.5, Dol.Dark);
   for (const s of [-1, 1]) {
-    fin([s * 2.6, side.y - 1, side.z - 1.6], [s * 0.85, 0, -0.5], 5, 3, 0.7, Dol.Dark);
-    fin([s * 0.5, end.y - 2.2, end.z], [s, 0, beat * 0.12], 5, 3.4, 0.55, Dol.Dark);
+    fin(out, [s * 2.6, side.y - 1, side.z - 1.6], [s * 0.85, 0, -0.5], 5, 3, 0.7, Dol.Dark);
+    fin(out, [s * 0.5, end.y - 2.2, end.z], [s, 0, beat * 0.12], 5, 3.4, 0.55, Dol.Dark);
   }
   return out;
 }
@@ -80,8 +56,8 @@ export function gator(sway: number, gape: number, walk: number): Cubes {
     return { x: x + head, y: t - 16, z: 3 - back * 1.2, yaw: -Math.cos(sway - back * 3.4) * back * 0.6, dip: 0 };
   };
   // the lower jaw first, then the rest from the snout back
-  body(10, (t) => ({ ...at(t), z: 1.6 }), (t) => [t < 6 ? 1.3 + t * 0.1 : 2.3, 0.4], (t, a) => (gape > 0.1 && Math.abs(a) < 0.7 && t > 1 ? Gat.Mouth : Gat.Belly));
-  body(GATOR, (t) => { const j = at(t); return t < 9 ? { ...j, z: 3.2 + gape * (9 - t) * 0.75 } : j; }, (t) => {
+  body(out, 10, (t) => ({ ...at(t), z: 1.6 }), (t) => [t < 6 ? 1.3 + t * 0.1 : 2.3, 0.4], (t, a) => (gape > 0.1 && Math.abs(a) < 0.7 && t > 1 ? Gat.Mouth : Gat.Belly));
+  body(out, GATOR, (t) => { const j = at(t); return t < 9 ? { ...j, z: 3.2 + gape * (9 - t) * 0.75 } : j; }, (t) => {
     if (t < 7) return [1.4 + (t < 2 ? 0.3 : 0) + t * 0.08, 0.8];
     if (t < 11) return [2.6, 1.5];
     if (t < 21) return [3 + Math.sin(((t - 11) / 10) * Math.PI) * 1.3, 2.2];
@@ -126,7 +102,7 @@ export function barracuda(sway: number, gape: number): Cubes {
     const q = t / BARRA, k = 0.25 + q * q * 2.6;
     return { x: Math.sin(sway - q * 4.2) * k, y: t - 12, z: 0, yaw: -Math.cos(sway - q * 4.2) * q * 0.5, dip: 0 };
   };
-  body(BARRA, at, (t) => {
+  body(out, BARRA, at, (t) => {
     const q = t / BARRA;
     return q < 0.24 ? [0.7 + q * 3, 0.8 + q * 5] : [1.5 * Math.pow(1 - (q - 0.24) / 0.8, 0.5), 2.1 * Math.pow(1 - (q - 0.24) / 0.82, 0.55)];
   }, (t, a, u) => {
@@ -138,8 +114,8 @@ export function barracuda(sway: number, gape: number): Cubes {
   // the lower jaw sticks out, and drops
   for (let t = -1; t < 6; t += 0.8) { const j = at(Math.max(0, t)); out.add(j.x, t - 12, -1.2 - gape * (6 - t) * 0.6, t < 5 && gape > 0.1 && Math.round(t) % 2 === 0 ? Bar.Tooth : Bar.Belly); }
   const f1 = at(10), f2 = at(17), end = at(BARRA);
-  fin([f1.x, f1.y, 2], [0, 0, 1], 2, 3, 0.8, Bar.Dark); fin([f2.x, f2.y, 1.6], [0, 0, 1], 2, 3, 0.8, Bar.Dark); fin([f2.x, f2.y, -1.6], [0, 0, -1], 2, 3, 0.8, Bar.Dark);
-  for (const s of [-1, 1]) { fin([end.x, end.y - 1, 0], [s * 0.35, 0.9, s * 0.8], 4, 2, 0.1, Bar.Dark); fin([f1.x + s * 1.4, f1.y - 3, -0.6], [s * 0.8, 0, -0.3], 2, 2, 0.8, Bar.Dark); }
+  fin(out, [f1.x, f1.y, 2], [0, 0, 1], 2, 3, 0.8, Bar.Dark); fin(out, [f2.x, f2.y, 1.6], [0, 0, 1], 2, 3, 0.8, Bar.Dark); fin(out, [f2.x, f2.y, -1.6], [0, 0, -1], 2, 3, 0.8, Bar.Dark);
+  for (const s of [-1, 1]) { fin(out, [end.x, end.y - 1, 0], [s * 0.35, 0.9, s * 0.8], 4, 2, 0.1, Bar.Dark); fin(out, [f1.x + s * 1.4, f1.y - 3, -0.6], [s * 0.8, 0, -0.3], 2, 2, 0.8, Bar.Dark); }
   return out;
 }
 
@@ -150,7 +126,7 @@ export const GULL_BOX = boxOf('#ffffff', '#9fb0c4', '#20262e', '#ffa21f');
 /** `flap` -1 to 1: wings down, wings up. */
 export function gull(flap: number): Cubes {
   out.clear();
-  body(9, (t) => ({ x: 0, y: t - 4.5, z: 0, yaw: 0, dip: 0 }), (t) => (t < 2 ? [1, 1] : t < 7 ? [1.3, 1.2] : [1, 0.4]), () => Gull.White);
+  body(out, 9, (t) => ({ x: 0, y: t - 4.5, z: 0, yaw: 0, dip: 0 }), (t) => (t < 2 ? [1, 1] : t < 7 ? [1.3, 1.2] : [1, 0.4]), () => Gull.White);
   out.add(0, -5.6, 0, Gull.Beak); out.add(0, -6.4, -0.3, Gull.Beak);
   for (const s of [-1, 1]) {
     out.add(s, -3.6, 0.8, Gull.Black);
@@ -171,8 +147,8 @@ export const FISH_BOX = boxOf('#2f7f96', '#7fd4e8', '#f2fcff', '#0b2a38');
 /** `tail` -1 to 1. */
 export function baitfish(tail: number): Cubes {
   out.clear();
-  body(9, (t) => ({ x: Math.max(0, t - 4) ** 2 * 0.06 * tail, y: t - 4.5, z: 0, yaw: 0, dip: 0 }), (t) => (t < 6 ? [0.9 + Math.sin((t / 6) * Math.PI) * 0.7, 1.4] : [0.3, 0.6]),
+  body(out, 9, (t) => ({ x: Math.max(0, t - 4) ** 2 * 0.06 * tail, y: t - 4.5, z: 0, yaw: 0, dip: 0 }), (t) => (t < 6 ? [0.9 + Math.sin((t / 6) * Math.PI) * 0.7, 1.4] : [0.3, 0.6]),
     (t, a, u) => (t > 0.6 && t < 2 && Math.abs(a) > 0.6 ? 3 : u > 0.4 && Math.abs(a) < 0.5 ? 0 : u > -0.4 ? 1 : 2));
-  for (const s of [-1, 1]) fin([1.5 * tail, 3.6, 0], [s * 0.6, 0.8, s * 0.5], 2, 1.2, 0, 0);
+  for (const s of [-1, 1]) fin(out, [1.5 * tail, 3.6, 0], [s * 0.6, 0.8, s * 0.5], 2, 1.2, 0, 0);
   return out;
 }
