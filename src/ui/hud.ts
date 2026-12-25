@@ -12,6 +12,7 @@ import {
 } from './gauges';
 import { rideHint, type HowTo } from './hints';
 import { arrow, blink, bottom, finger, pauseIcon, right, speaker, tap, type Kit } from './kit';
+import { news, note } from './radio';
 import { text, textW, wrap } from './text';
 
 /** The gauges on top of the ride. */
@@ -257,12 +258,18 @@ function saying(k: Kit): { lines: HowTo[]; y: number; end: number } {
   // a long tip is broken so that it stays clear of the boost button
   const span = L.deck ? L.clear.w - 8 : 2 * (right(L.clear) - 56 * u - k.mid);
   if (hint) lines.unshift(...wrap(hint.s, u, span).map((s) => ({ s, col: hint.col })));
+  const song = g.mode === 'play' ? news(k) : null;
+  if (song) lines.push(song);
   const high = lines.length * 10 * u, y = Math.min(L.ride.y + L.ride.py + 40, bottom(L.clear) - high);
   return { lines, y, end: y + high };
 }
 function underSki(k: Kit): void {
   const { u } = k, { lines, y } = saying(k);
-  lines.forEach((it, i) => text(k.p, it.s, k.mid, y + i * 10 * u, { sc: u, col: it.col, align: 'c', out: INK }));
+  lines.forEach((it, i) => {
+    const at = y + i * 10 * u, cx = k.mid + (it.note ? 5 * u : 0);
+    text(k.p, it.s, cx, at, { sc: u, col: it.col, align: 'c', out: INK });
+    if (it.note) note(k.p, Math.round(cx - textW(it.s, u) / 2) - 10 * u, at, u, it.col);
+  });
 }
 /** How high you are and what the jump is worth so far, from the row `top` down. */
 function airReadout(k: Kit, top: number): void {

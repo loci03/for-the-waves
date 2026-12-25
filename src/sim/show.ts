@@ -7,15 +7,21 @@ import { queueTrick, stepTricks } from './tricks';
 import { stepTitleTraffic } from './traffic';
 import { stepTitleNpcs } from './npc';
 import { stepTitleWild } from './wild';
-import type { Game, Show, TrickId } from './types';
+import { sfx } from './fx';
+import type { Game, SfxId, Show, TrickId } from './types';
 
 /*
  * What goes on behind the title: the real bay at full speed, with a little film in it. A wave throws him into a trick, two
  * rivals race him, and the shark comes up from behind and jumps at him. Then it starts over, with other tricks.
- * Nothing here can hurt, score or be heard, and a run begins with a bay of its own.
+ * Nothing here can hurt or score, and a run begins with a bay of its own. Its sounds are its own too: what the ride and the
+ * shark ask to hear while they play their parts is thrown away.
  */
 
 export const newShow = (): Show => ({ t: 0, round: 0, swell: null, hunter: null });
+/** When the name starts to roll in, and when all of it is there (scene/title.ts). */
+const NAME = 0.08, LANDED = 0.62;
+/** From the second round on the sounds step back behind the music. */
+const LATER = 0.45;
 
 const CRUISE = 150, SPRINT = 215;
 /** Seconds into a round: the wave comes up, the fin comes up, he hits the turbo, he waits for open water, it jumps. */
@@ -30,7 +36,7 @@ const SMALL_AIR: readonly TrickId[] = ['superB', 'rollR', 'superF', 'misty', 'ta
 const BIG_AIR: readonly TrickId[] = ['rodeo', 'skydive', 'dcork', 'stable', 'heel', 'cork', 'nothing'];
 
 export function stepTitle(g: Game, dt: number): void {
-  const s = g.show, r = g.rider, was = s.t;
+  const s = g.show, r = g.rider, was = s.t, flying = r.air, leapt = s.hunter?.leap ?? 0, { round } = s, said = g.cues.length;
   const reach = (at: number): boolean => was < at && s.t >= at;
   // the big moments wait until there is no beach in the way
   const blocked = (s.t >= WAVE && was < WAVE + dt && !s.swell && !openAhead(g, 520)) || (s.t >= READY && s.t < LEAP && !openAhead(g, 520));
@@ -60,8 +66,14 @@ export function stepTitle(g: Game, dt: number): void {
   tickParts(g, dt);
   tickFx(g, dt);
   // the name of the game has just landed
-  if (g.t >= 0.62 && g.t - dt < 0.62) shake(g, 3);
-  g.cues.length = 0;
+  const struck = (at: number): boolean => g.t >= at && g.t - dt < at, landed = struck(LANDED);
+  if (landed) shake(g, 3);
+  g.cues.length = said;
+  const leap = s.hunter?.leap ?? 0, heard: [boolean, SfxId][] = [
+    [struck(NAME), 'introRoll'], [landed, 'introLand'], [reach(WAVE), 'introWave'], [!flying && r.air && !leap, 'introJump'], [flying && !r.air, 'introSplash'],
+    [reach(FIN), 'introFin'], [reach(TURBO), 'introTurbo'], [!leapt && leap > 0, 'introLeap'], [leapt < 0.5 && leap >= 0.5, 'introJaws'], [leapt > 0 && !leap, 'introSplash'],
+  ];
+  for (const [now, id] of heard) if (now) sfx(g, id, round ? LATER : 1);
 }
 
 /* ---------- the rider ---------- */

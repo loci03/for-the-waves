@@ -45,6 +45,17 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
   a post (`scene/shark/gull.ts`), what it spits out (`Debris.what`) and the line under EATEN (`EPITAPHS`).
 - **Vibration and hands.** Rings (at most one knock every 75 ms), the boost and the end of a rail can be felt. The pause menu
   sets vibration to off, light or full, and puts turbo under the left thumb; speed and loot then change corners with it.
+- **Radio** (`src/audio/radio/`, asked for on 25 December). Nine places on the dial: THE WAVES is the game's own music, one song a
+  level; seven stations play four songs each, shuffled, on and on through levels and crashes; MUSIC OFF is silence, hunt music
+  included, while effects and the heartbeat stay. Songs are written out as notes (`score.ts` explains the notation and refuses a bar that
+  does not add up), all of them ours but for the classical tunes, whose composers are long dead. Rings are tuned to whatever is
+  playing (`key`). A song that is much louder than the others gets a `level`. The dial opens from the title, the pause menu and, half
+  folded, the results; the hunt music takes over from every station but MUSIC OFF.
+- **The title has a score** (`theme.ts`) and sounds of its own (`intro...` in `sfx.ts`, sent by `sim/show.ts`): six bars are one round of
+  the film, and the bar before the shark jumps goes round until it does. The sounds are at full strength in the first round only.
+- **Waking the sound.** A browser keeps a page silent until it is touched, so there the first tap says TAP TO PLAY and starts
+  the title again with its sound, and the second one rides. The app plays from the start, and one tap rides.
+- **PRIVACY** in the pause menu opens the privacy policy. The App Store wants it inside the app.
 
 ## Layers (imports only point downwards)
 

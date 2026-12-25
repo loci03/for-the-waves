@@ -1,6 +1,7 @@
 import { clamp } from '../core/math';
 import { SONGS, chordTones, midiHz } from './songs';
 import type { Song } from './songs';
+import type { Radio } from './radio/radio';
 import type { Voices } from './voices';
 
 /** How far ahead notes are handed to the audio clock: a frame can be this late before the music notices. */
@@ -26,7 +27,11 @@ export interface Score {
   /** The results screen gets the backing without the tune. */
   over: boolean;
 }
-export interface Stage { voices: Voices; music: AudioNode; danger: AudioNode }
+export interface Stage {
+  voices: Voices; music: AudioNode; danger: AudioNode;
+  /** The guitar amplifier, on its way to the music. */
+  amp: AudioNode;
+}
 
 /** Plays the songs a 16th at a time, always a little ahead of the audio clock. */
 export class Sequencer {
@@ -40,20 +45,23 @@ export class Sequencer {
   /** Bar one, on the next step. */
   restart(): void { this.step = 0; this.fresh = true; }
 
-  run(on: Stage, now: number, sc: Score): void {
-    const song = SONGS[clamp(sc.song, 0, SONGS.length - 1)]!;
-    const hunted = sc.danger > 0, sixteenth = 60 / (hunted ? 88 + 66 * sc.pressure : song.bpm * sc.tempo) / 4;
+  run(on: Stage, now: number, sc: Score, radio: Radio): void {
+    if (radio.off) { this.fresh = true; return; }
+    const song = SONGS[clamp(sc.song, 0, SONGS.length - 1)]!, hunted = sc.danger > 0, tuned = radio.playing !== null;
+    const beat = (): number => 60 / (hunted ? 88 + 66 * sc.pressure : tuned ? radio.bpm * (sc.tricky ? 1.14 : 1) : song.bpm * sc.tempo) / 4;
+    const pass = (steps: number): void => {
+      if (hunted) this.chase += steps; else if (tuned) radio.pass(steps); else this.step += steps;
+    };
     if (!hunted) this.chase = 0;
-    this.pass(this.catchUp(now, sixteenth), hunted);
+    pass(this.catchUp(now, beat()));
     while (this.next < now + AHEAD) {
+      const sixteenth = beat();
       if (hunted) hunt(on, this.chase, this.next, sixteenth, sc.pressure);
+      else if (tuned) radio.play({ voices: on.voices, dry: on.music, amp: on.amp }, this.next, sixteenth, sc);
       else band(on, song, this.step, this.next + (this.step % 2 ? sixteenth * song.swing : 0), sixteenth, sc);
       this.next += sixteenth;
-      this.pass(1, hunted);
+      pass(1);
     }
-  }
-  private pass(steps: number, hunted: boolean): void {
-    if (hunted) this.chase += steps; else this.step += steps;
   }
 
   /** After a stall the missed steps are dropped, so the beat falls where it would have and nothing bunches up. How many? */

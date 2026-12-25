@@ -1,5 +1,5 @@
 import type { SfxId } from '../sim/types';
-import { SONGS, midiHz } from './songs';
+import { midiHz } from './songs';
 import type { Shape, Voices } from './voices';
 
 /** Everything a recipe needs: when `at` is 0 the sound starts the moment it was asked for. */
@@ -8,15 +8,12 @@ export class Kit {
     private readonly v: Voices, private readonly out: AudioNode,
     /** When the effect starts, on the audio clock. */
     private readonly t: number,
-    /** The level's track, for the effects that are tuned to it. */
-    private readonly song: number,
+    /** The home note of what is playing, for the effects that are tuned to it. */
+    private readonly home: number,
   ) {}
 
   /** The song's home note, two octaves up, plus some semitones. */
-  key(semis: number): number {
-    const song = SONGS[Math.min(this.song, SONGS.length - 1)]!;
-    return midiHz(song.chords[0]![0] + 24 + semis);
-  }
+  key(semis: number): number { return midiHz(this.home + 24 + semis); }
   tone(at: number, f: number, dur: number, wave: OscillatorType, vol: number, to = 0): void {
     this.v.tone(this.out, this.t + at, f, dur, wave, vol, to);
   }
@@ -26,6 +23,10 @@ export class Kit {
   /** Metal rather than water: only a band of the noise gets through. */
   scrape(at: number, dur: number, vol: number, f0: number, f1: number, q: number): void {
     this.v.hiss(this.out, this.t + at, { dur, vol, type: 'bandpass', f0, f1, q });
+  }
+  /** Water that swells up over `rise` seconds and runs out again. */
+  wash(at: number, rise: number, dur: number, vol: number, f0: number, f1: number): void {
+    this.v.hiss(this.out, this.t + at, { dur, vol, type: 'lowpass', f0, f1, swell: rise });
   }
   shape(s: Shape): void { this.v.shape(this.out, this.t, s); }
   /** A run of notes, `gap` seconds apart. */
@@ -186,4 +187,67 @@ export const SFX: Record<SfxId, Recipe> = {
     k.tone(0.19, 54, 0.26, 'sine', 0.26 * vol, 34);
     k.tone(0.19, 108, 0.14, 'triangle', 0.09 * vol, 68);
   },
+
+  /* ---------- the title: every one of them sits on something you see happen there, and `vol` turns them down later on ---------- */
+
+  // the name rolls in like a wave, letter by letter, and the scale runs along with it
+  introRoll(k, vol = 1) {
+    k.wash(0, 0.42, 0.95, 0.3 * vol, 380, 3800);
+    k.run([0, 2, 4, 7, 9, 12, 14].map((n) => k.key(n - 12)), 0.065, 0.14, 'square', 0.03 * vol);
+  },
+  // and lands: a thump, a crown of spray, and a chord that rings on
+  introLand(k, vol = 1) {
+    k.tone(0, 130, 0.55, 'sine', 0.36 * vol, 34);
+    k.tone(0, 98, 0.2, 'square', 0.12 * vol, 46);
+    k.noise(0, 0.9, 0.26 * vol, 5200, 300);
+    [-3, 4, 9, 16].forEach((n, i) => k.tone(0.02 + i * 0.03, k.key(n), 0.9 - i * 0.1, 'triangle', 0.05 * vol));
+  },
+  introWave(k, vol = 1) { k.wash(0, 0.8, 1.7, 0.4 * vol, 320, 2400); },
+  // up he goes, with a whistle of air
+  introJump(k, vol = 1) {
+    k.noise(0, 0.34, 0.32 * vol, 600, 3600);
+    k.tone(0, 190, 0.4, 'sawtooth', 0.12 * vol, 760);
+    k.wash(0.12, 0.25, 0.6, 0.12 * vol, 1800, 5200);
+  },
+  introSplash(k, vol = 1) {
+    k.noise(0, 0.5, 0.26 * vol, 2600, 240);
+    k.tone(0, 92, 0.26, 'sine', 0.24 * vol, 42);
+    k.noise(0.08, 0.3, 0.12 * vol, 3600, 1100);
+  },
+  // the fin: something large turns over down there, and two low notes ask you to look round
+  introFin(k, vol = 1) {
+    k.wash(0, 0.5, 1.3, 0.12 * vol, 180, 420);
+    k.tone(0, 55, 1.1, 'sawtooth', 0.1 * vol, 41);
+    for (const [at, f] of [[0.1, 82], [0.55, 116]] as const) { k.tone(at, f, 0.4, 'triangle', 0.2 * vol); k.tone(at, f * 2, 0.34, 'square', 0.035 * vol); }
+  },
+  introTurbo(k, vol = 1) {
+    k.tone(0, 150, 0.8, 'sawtooth', 0.13 * vol, 640);
+    k.noise(0, 0.5, 0.18 * vol, 700, 3200);
+    k.tone(0, 88, 0.16, 'sine', 0.16 * vol, 46);
+  },
+  // it leaves the water, all of it, and it is not quiet about that
+  introLeap(k, vol = 1) {
+    k.noise(0, 0.8, 0.34 * vol, 3400, 160);
+    k.tone(0, 70, 0.5, 'sine', 0.3 * vol, 150);
+    k.shape({
+      wave: 'sawtooth', dur: 0.95, pitch: [[0, 66], [0.25, 118, 'lin'], [0.95, 48, 'exp']],
+      bands: [{ type: 'bandpass', q: 3, amp: 1, sweep: [[0, 260], [0.3, 820, 'lin'], [0.95, 240, 'lin']] }, { type: 'bandpass', q: 5, amp: 0.7, sweep: [[0, 700], [0.3, 1700, 'lin'], [0.95, 600, 'lin']] }],
+      vol: [[0, 1e-4], [0.12, 0.34 * vol, 'exp'], [0.5, 0.22 * vol, 'lin'], [0.95, 1e-4, 'exp']],
+    });
+  },
+  // right under him, and it closes on nothing
+  introJaws(k, vol = 1) {
+    k.noise(0, 0.08, 0.32 * vol, 5600, 1200);
+    k.noise(0.04, 0.14, 0.2 * vol, 1500, 260);
+    k.tone(0.04, 130, 0.2, 'square', 0.14 * vol, 52);
+  },
+  // tap to ride: the engine catches, and the chord opens up
+  introGo(k) {
+    k.tone(0, 90, 0.7, 'sawtooth', 0.13, 520);
+    k.noise(0, 0.6, 0.18, 500, 3600);
+    [0, 4, 7, 12, 16].forEach((n, i) => k.tone(0.03 + i * 0.045, k.key(n), 0.5, 'square', 0.05));
+    k.tone(0, 100, 0.4, 'sine', 0.28, 40);
+  },
+  // between two stations there is nothing but the sea
+  dial(k) { k.scrape(0, 0.16, 0.09, 1500, 3800, 2.5); k.tone(0, 900, 0.09, 'sine', 0.03, 1900); k.tone(0.1, 1320, 0.05, 'square', 0.03); },
 };

@@ -10,6 +10,7 @@ import {
   type Action, type Choice, type Kit, type Plate,
 } from './kit';
 import type { Rect } from './layout';
+import { setIcon } from './radio';
 import { text, textW } from './text';
 
 /* The other half of a half-folded screen: a dashboard under your thumbs while you ride, the menu when you do not. */
@@ -178,14 +179,14 @@ export interface MenuDeck {
 }
 /** Room for the longest line of the instructions. */
 const WORDS = 265;
-/** The narrowest an option can be and still say HAPTICS LIGHT. */
-const NAME = 82;
 /** The deck while nobody is riding: the chart, something to read, the options and one big button. */
 export function drawMenuDeck(k: Kit, menu: MenuDeck): void {
   const area = hull(k), n = menu.choices.length;
+  // the narrowest an option can be and still say its longest name
+  const name = 4 + 6 * Math.max(...menu.choices.map((c) => c.label.length));
   let a = area;
   // in two rows where one would squeeze their names
-  const fits = (w: number): number => (n * (NAME + GAP) - GAP <= w || n < 4 ? n : Math.ceil(n / 2)), one = 38;
+  const fits = (w: number): number => (n * (name + GAP) - GAP <= w || n < 4 ? n : Math.ceil(n / 2)), one = 38;
   let row = one;
   if (k.L.deckSide === 'below') {
     // whatever the words do not need is chart
@@ -223,6 +224,7 @@ function choicePlate(k: Kit, c: Choice, r: Rect): void {
   else if (c.act === 'hand') handIcon(p, cx, cy, 1, k.opts.left, CY);
   else if (c.act === 'haptics') shakeIcon(p, cx, cy, 1, k.opts.haptics ?? 0, c.on ? CY : '#4a5568');
   else if (c.act === 'privacy') padlock(p, cx, cy);
+  else if (c.act === 'radio') setIcon(p, cx, cy, 1, true);
   else strike(p, cx - 3, cy - 3, 1, MG);
   text(p, c.label, cx, bottom(r) - 14, { col: c.act === 'quit' ? FW : col, align: 'c' });
   tap(k, c.act, r, r);

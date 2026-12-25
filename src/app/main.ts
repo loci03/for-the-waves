@@ -1,5 +1,7 @@
 import { clamp } from '../core/math';
 import { GameAudio } from '../audio/engine';
+import { STATIONS } from '../audio/radio';
+import { SONGS } from '../audio/songs';
 import { Painter } from '../gfx/painter';
 import { Scene } from '../scene/scene';
 import { advance, createGame, pauseGame, resumeGame, startRun, type GameOptions } from '../sim/game';
@@ -13,7 +15,7 @@ import { Ui, type Action } from '../ui/ui';
 import * as dev from './dev';
 import { Input } from './input';
 import { mood } from './mood';
-import { browserFold, canVibrate, nativeState, tellMode, showPrivacy, vibrate } from './native';
+import { browserFold, canVibrate, inApp, nativeState, tellMode, showPrivacy, vibrate } from './native';
 import { KEYS, load, loadNumber, save } from './storage';
 import { keepOffline, swapIn, updateReady } from './updates';
 import { Wash } from './wash';
@@ -25,10 +27,17 @@ const canvas = document.getElementById('g') as HTMLCanvasElement;
 const painter = new Painter(canvas);
 const scene = new Scene(painter), ui = new Ui(), wash = new Wash();
 const audio = new GameAudio(load(KEYS.mute) !== '1');
+const { radio } = audio;
+radio.tune(load(KEYS.radio));
+radio.shuffle(Math.random);
+radio.overture(true);
 const shakes = load(KEYS.haptics);
 ui.opts = {
   sound: audio.on, guide: load(KEYS.guide) === '1', table: load(KEYS.table) === '1', left: load(KEYS.hand) === 'left',
   haptics: !canVibrate() ? null : shakes === '0' ? 0 : shakes === '1' ? 1 : 2,
+  radio: { open: false, at: 0, song: '', by: '', since: 0, more: false },
+  // the app may play from the start, a browser not before the first touch
+  asleep: !inApp() && audio.on && !query.has('still'),
 };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 scene.calm = calm.matches;
@@ -108,6 +117,26 @@ function lookAtScreen(): void {
 
 /* ---------- starting, stopping, saving ---------- */
 
+/** What is on, for the dial and for the line about a new song. */
+let heard = -1;
+function look(dt: number): void {
+  const at = STATIONS.indexOf(radio.station), on = radio.playing, was = ui.opts.radio;
+  ui.opts.radio = {
+    open: was.open, at, song: on?.title ?? SONGS[Math.min(mood(g).song, SONGS.length - 1)]!.title, by: on?.by ?? '',
+    since: heard === radio.turns ? was.since + dt : 0, more: !!radio.station.songs?.length,
+  };
+  heard = radio.turns;
+}
+/** The first tap of a visit: now there can be sound, so the title starts again with it. */
+function wakeUp(): boolean {
+  if (!ui.opts.asleep) return false;
+  ui.opts.asleep = false;
+  if (g.mode !== 'title' || audio.awake) return false;
+  overture();
+  return true;
+}
+function overture(): void { input.clear(); g = createGame(options()); radio.overture(true); aside(); }
+
 function keepRecords(): void {
   if (g.run.score > loadNumber(KEYS.hi)) save(KEYS.hi, Math.floor(g.run.score));
   if (g.run.t > loadNumber(KEYS.time)) save(KEYS.time, Math.floor(g.run.t));
@@ -127,18 +156,27 @@ window.__ftwPause = wait;
 function begin(): void {
   if (wash.busy) return;
   waitThen = false;
-  audio.play({ k: 'noise', dur: 0.5, vol: 0.1, f0: 500, f1: 2400 }, 0);
+  ui.opts.radio.open = false;
   // off he goes, and the name with him
-  if (g.mode === 'title') g.rider.boostT = 1.6;
-  wash.start(() => { input.clear(); g = startRun(options()); if (waitThen) pauseGame(g); });
+  if (g.mode === 'title') { audio.play({ k: 'sfx', id: 'introGo' }, 0); g.rider.boostT = 1.6; }
+  else audio.play({ k: 'noise', dur: 0.5, vol: 0.1, f0: 500, f1: 2400 }, 0);
+  wash.start(() => { input.clear(); g = startRun(options()); radio.overture(false); if (waitThen) pauseGame(g); });
 }
 function quit(): void {
   keepRecords();
-  wash.start(() => { input.clear(); g = createGame(options()); aside(); });
+  wash.start(overture);
 }
 function act(a: Action): void {
   const click = (): void => audio.play({ k: 'sfx', id: 'cp' }, 0);
+  if (a.startsWith('tune ')) {
+    radio.tune(STATIONS[Number(a.slice(5))]!.id);
+    save(KEYS.radio, radio.station.id);
+    audio.play({ k: 'sfx', id: 'dial' }, 0);
+    return;
+  }
   switch (a) {
+    case 'radio': ui.opts.radio.open = !ui.opts.radio.open; click(); break;
+    case 'skip': radio.skip(); audio.play({ k: 'sfx', id: 'dial' }, 0); break;
     case 'start': begin(); break;
     case 'pause': input.clear(); pauseGame(g); break;
     case 'resume': if (g.pause.resume > 0) g.pause.resume = 0; else resumeGame(g); break;
@@ -171,8 +209,10 @@ const STUNNED = 0.8;
 const input = new Input(canvas, {
   press(x, y) {
     if (wash.busy || (g.mode === 'over' && g.over.t <= STUNNED)) return true;
+    if (wakeUp()) return true;
     const a = ui.hit(x * view.perPt, y * view.perPt);
     if (a) { act(a); return true; }
+    if (ui.opts.radio.open) { act('radio'); return true; }
     // away from the buttons, a touch starts the ride, or carries on with it
     if (g.mode === 'title' || g.mode === 'over') begin();
     else if (g.mode === 'pause') act('resume');
@@ -186,7 +226,9 @@ const input = new Input(canvas, {
   steered: () => { g.run.hint.steer = Math.min(g.run.hint.steer, 0.01); },
   key(code) {
     if (code === 'KeyM') { act('sound'); return true; }
-    if (wash.busy) return true;
+    if (wash.busy || wakeUp()) return true;
+    if (code === 'KeyR' && g.mode !== 'play') { act('radio'); return true; }
+    if (ui.opts.radio.open) { act('radio'); return true; }
     const go = code === 'Space' || code === 'Enter', stop = code === 'KeyP' || code === 'Escape';
     if (g.mode === 'title' || g.mode === 'over') { if (go && (g.mode === 'title' || g.over.t > STUNNED)) begin(); return true; }
     if (stop) { act(g.mode === 'pause' ? 'resume' : 'pause'); return true; }
@@ -227,16 +269,23 @@ function frame(now: number): void {
   if (g.mode === 'pause' && !g.pause.resume && g.pause.t > 0.3 && !wash.busy && still++ % 3) return;
   render();
 }
+/** The app may play at once, but the phone takes a moment to bring the sound up. The name waits for it, though not for long. */
+let breath = inApp() && audio.on ? 0.6 : 0;
+function holdBreath(): boolean {
+  breath = audio.awake || g.mode !== 'title' ? 0 : breath - 1 / 60;
+  return breath > 0;
+}
 function tick(dt: number): void {
   wash.update(dt);
   input.update(dt);
   g.in.steer = input.steer;
   g.in.hold = input.hold;
   const was = g.mode;
-  advance(g, dt);
+  if (!holdBreath()) advance(g, dt);
   if (g.mode === 'over' && was === 'play') { input.clear(); keepRecords(); }
   hearAndFeel();
-  audio.mix(mood(g));
+  audio.mix(mood(g, ui.opts.radio.open));
+  look(dt);
   audio.tick();
   if (g.mode === 'title') aside();
   else { lift = settle(lift, dt); side = settle(side, dt); }
@@ -258,7 +307,8 @@ function render(dt = 1 / 60): void {
 /* ---------- off we go ---------- */
 
 if (!__DEV__) keepOffline();
-if (query.has('autoplay')) { g = startRun(options()); aside(); }
+if (inApp()) audio.unlock();
+if (query.has('autoplay')) { g = startRun(options()); radio.overture(false); aside(); }
 if (__DEV__) {
   // lets tools/shot.mjs set up a moment and look at it
   window.__ftw = {

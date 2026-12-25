@@ -514,3 +514,6 @@ export const SONGS: readonly Song[] = [
     },
   },
 ];
+
+/** The home note of a level's song. */
+export const homeOf = (song: number): number => SONGS[Math.min(song, SONGS.length - 1)]!.chords[0]![0];

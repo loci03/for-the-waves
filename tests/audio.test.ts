@@ -90,6 +90,7 @@ class FakeContext {
   createOscillator(): FakeSource { return new FakeSource('osc', this); }
   createBufferSource(): FakeSource { return new FakeSource('noise', this); }
   createGain(): FakeNode { const g = new FakeNode('gain'); this.gains.push(g); return g; }
+  createWaveShaper(): FakeNode { return new FakeNode('drive'); }
   createBiquadFilter(): FakeNode { return new FakeNode('filter'); }
   createDynamicsCompressor(): FakeNode { return new FakeNode('squash'); }
   createBuffer(_channels: number, len: number): object {
@@ -162,7 +163,7 @@ function score(heard: FakeSource[], buses: Set<FakeNode>, sixteenth: number, ste
 
 const IDLE = { hz: 55, cutoff: 420, gain: 0 };
 const mixOf = (m: Partial<Mix> = {}): Mix =>
-  ({ song: 0, tempo: 1, tricky: false, over: false, running: true, music: 0.5, danger: 0, pressure: 0, engine: IDLE, ...m });
+  ({ song: 0, tempo: 1, tricky: false, over: false, running: true, waiting: false, music: 0.5, danger: 0, pressure: 0, engine: IDLE, ...m });
 const sixteenthOf = (song: number, tempo = 1): number => 60 / (SONGS[song]!.bpm * tempo) / 4;
 
 interface Rigged { audio: GameAudio; ctx: FakeContext; buses: Set<FakeNode>; master: FakeNode }

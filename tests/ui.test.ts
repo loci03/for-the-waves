@@ -1,3 +1,5 @@
+import { STATIONS } from '../src/audio/radio';
+import type { Tuned } from '../src/ui/radio';
 import { describe, expect, it } from 'vitest';
 import { cutLogo } from '../src/art';
 import { TAU } from '../src/core/math';
@@ -96,9 +98,10 @@ function make(scene: Scene): Game {
 }
 /** One of each for all the screens: drawing never changes a game. */
 const GAMES = Object.fromEntries(SCENES.map((s) => [s, make(s)])) as Record<Scene, Game>;
-function show(L: Layout, g: Game, table = false, guide = false, left = false): Seen & { ui: Ui } {
+const RADIO: Tuned = { open: false, at: 1, song: 'LOOP THE COVE', by: '', since: 99, more: true };
+function show(L: Layout, g: Game, table = false, guide = false, left = false, tuned: Partial<Tuned> = {}): Seen & { ui: Ui } {
   const ui = new Ui(), { p, ...seen } = recorder();
-  ui.opts = { sound: true, guide, table, left, haptics: 1 };
+  ui.opts = { sound: true, guide, table, left, haptics: 1, radio: { ...RADIO, ...tuned }, asleep: false };
   ui.draw(p, g, L, PAL, 1 / 60);
   return { ui, ...seen };
 }
@@ -123,11 +126,11 @@ describe.each(screens)('%s', (name, L) => {
       for (const o of buttons) if (o !== b) expect(meet(b, o), `${b.act} over ${o.act}`).toBe(false);
     }
     const riding: Action[] = ['pause', 'sound', 'boost'];
-    const acts = { title: ['guide', 'sound'], play: riding, busy: riding, pause: ['sound', 'quit', 'hand', 'haptics', 'privacy'], over: [] }[scene].slice();
+    const acts = { title: ['guide', 'sound', 'radio'], play: riding, busy: riding, pause: ['sound', 'radio', 'quit', 'hand', 'haptics', 'privacy'], over: [] }[scene].slice();
     // on a deck the big button is a button, and the results have their options too
     if (L.deck && scene === 'title') acts.push('start');
     if (L.deck && scene === 'pause') acts.push('resume');
-    if (L.deck && scene === 'over') acts.push('guide', 'sound', 'start');
+    if (L.deck && scene === 'over') acts.push('guide', 'sound', 'radio', 'start');
     const menu = scene === 'title' || scene === 'pause' || (scene === 'over' && L.deck);
     if (menu && L.canTable && (table || !L.deck)) acts.push('table');
     expect(buttons.map((b) => b.act).sort()).toEqual(acts.sort());
@@ -138,6 +141,25 @@ describe.each(screens)('%s', (name, L) => {
     expect(faults(letters, rooms)).toEqual([]);
     expect(crooked, 'between two pixels').toEqual([]);
     expect(Math.min(...letters.map((a) => a.h / L.perPt)), 'smallest letter in points').toBeGreaterThanOrEqual(6.9);
+  });
+  it('has a dial with every station on it, big enough for a finger', () => {
+    for (const scene of ['title', 'pause'] as const) for (const at of [0, 1, STATIONS.length - 1]) {
+      const more = !!STATIONS[at]!.songs?.length, song = more ? STATIONS[at]!.songs![0]!.title : 'BLACK WATER';
+      const { ui: { buttons }, letters } = show(L, GAMES[scene], table, false, false, { open: true, at, more, song });
+      expect(buttons.map((b) => b.act).sort()).toEqual([...STATIONS.map((_, i) => `tune ${i}`), 'radio', ...(more ? ['skip'] : [])].sort());
+      for (const b of buttons) {
+        expect(rooms.some((r) => inside(b, r)), `${b.act} at ${say(b)}`).toBe(true);
+        expect(Math.min(b.w, b.h) / L.perPt, `${b.act} in points`).toBeGreaterThanOrEqual(44 - 1e-6);
+        for (const o of buttons) if (o !== b) expect(meet(b, o), `${b.act} over ${o.act}`).toBe(false);
+      }
+      // what is under the dial cannot be read through it
+      expect(faults(letters.slice(-(STATIONS.map((s) => s.name).join('') + 'NEXTSONGDONE').replace(/ /g, '').length), rooms)).toEqual([]);
+    }
+  });
+  it('says which song has come on, clear of everything else', () => {
+    for (const left of [false, true]) for (const s of STATIONS) for (const { title } of s.songs ?? []) {
+      expect(faults(show(L, GAMES.play, table, false, left, { since: 1, song: title }).letters, rooms), title).toEqual([]);
+    }
   });
   it('puts turbo under the thumb you ask for, and the other two under the other', () => {
     const at = (left: boolean, act: Action): number => {

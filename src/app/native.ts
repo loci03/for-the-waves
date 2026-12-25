@@ -39,6 +39,8 @@ const send = (name: string, m: unknown): boolean => {
   return true;
 };
 
+/** This is the iPhone app and not a browser. */
+export const inApp = (): boolean => !!window.webkit?.messageHandlers?.game;
 /** Safari on an iPhone cannot, and neither can most computers: the app can. */
 export const canVibrate = (): boolean => !!window.webkit?.messageHandlers?.haptic || typeof navigator.vibrate === 'function';
 /** How much of it is left at each setting: off, light and full. */

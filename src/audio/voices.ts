@@ -15,7 +15,10 @@ export interface Shape {
   wave: OscillatorType; dur: number; pitch: Curve; vol: Curve;
   bands: readonly { type: BiquadFilterType; sweep: Curve; q?: number; amp?: number }[];
 }
-export interface Hiss { dur: number; vol: number; type: BiquadFilterType; f0: number; f1?: number; q?: number }
+export interface Hiss { dur: number; vol: number; type: BiquadFilterType; f0: number; f1?: number; q?: number;
+  /** Seconds it takes to swell up before it fades. */
+  swell?: number;
+}
 
 interface Voice { src: AudioScheduledSourceNode; nodes: AudioNode[]; start: number; dur: number; peak: number }
 
@@ -64,7 +67,7 @@ export class Voices {
   /** Filtered noise, fading over `dur` while the filter sweeps from f0 to f1. */
   hiss(out: AudioNode, t: number, h: Hiss): void {
     if (!this.makeRoom(h.vol)) return;
-    const src = this.ctx.createBufferSource(), filter = this.ctx.createBiquadFilter(), amp = this.fade(t, h.dur, h.vol);
+    const src = this.ctx.createBufferSource(), filter = this.ctx.createBiquadFilter(), amp = this.fade(t, h.dur, h.vol, h.swell);
     src.buffer = this.noise;
     filter.type = h.type;
     filter.frequency.setValueAtTime(h.f0, t);
@@ -103,9 +106,12 @@ export class Voices {
     this.watch(osc, nodes, t, s.dur, peak);
   }
 
-  private fade(t: number, dur: number, vol: number): GainNode {
+  private fade(t: number, dur: number, vol: number, swell = 0): GainNode {
     const amp = this.ctx.createGain();
-    amp.gain.setValueAtTime(vol, t);
+    if (swell) {
+      amp.gain.setValueAtTime(HUSH, t);
+      amp.gain.exponentialRampToValueAtTime(vol, t + swell);
+    } else amp.gain.setValueAtTime(vol, t);
     amp.gain.exponentialRampToValueAtTime(HUSH, t + dur);
     return amp;
   }

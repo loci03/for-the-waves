@@ -475,7 +475,8 @@ export type SfxId =
   | 'warn' | 'fed' | 'lunge' | 'chomp' | 'hurdle' | 'over' | 'cp' | 'lap' | 'bump' | 'dolphin' | 'gull' | 'close'
   | 'loseRing' | 'crate' | 'reward' | 'sacrifice' | 'compJoin' | 'barraLeap' | 'barraSplash' | 'siren' | 'hail'
   | 'wireDrop' | 'ticket' | 'lob' | 'fuse' | 'boom' | 'taunt' | 'hiss' | 'gatorBite' | 'thunder' | 'levelUp'
-  | 'passBy' | 'shout' | 'whoop' | 'snap' | 'growl' | 'tele' | 'roar' | 'horn' | 'grind' | 'heartbeat';
+  | 'passBy' | 'shout' | 'whoop' | 'snap' | 'growl' | 'tele' | 'roar' | 'horn' | 'grind' | 'heartbeat'
+  | 'introRoll' | 'introLand' | 'introWave' | 'introJump' | 'introSplash' | 'introFin' | 'introTurbo' | 'introLeap' | 'introJaws' | 'introGo' | 'dial';
 
 /** Things the sim asks to be heard or felt. The app plays them; tests just read them. */
 export type Cue =

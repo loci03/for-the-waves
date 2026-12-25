@@ -10,7 +10,7 @@ import { drawMenuDeck } from './deck';
 import { HOW_TO, page, pips } from './hints';
 import type { Rect } from './layout';
 import {
-  CALM, GO, PRIVACY, blink, bottom, choice, choiceRow, choiceW, dim, finger, guideChoice, handChoice, hapticsChoice, right, soundChoice, tableChoice,
+  CALM, GO, PRIVACY, RADIO, blink, bottom, choice, choiceRow, choiceW, dim, finger, guideChoice, handChoice, hapticsChoice, right, soundChoice, tableChoice,
   type Choice, type Kit,
 } from './kit';
 import { CALL_UP, ROWS, stage } from './stage';
@@ -30,8 +30,8 @@ export function drawTitle(k: Kit): void {
   const { L, g, t, u } = k, c = L.clear, best = g.run.hi > 0 ? 'BEST ' + fmt(g.run.hi) : '';
   if (L.deck) {
     drawMenuDeck(k, {
-      info: (a) => howTo(k, a), infoH: 110, choices: [guideChoice(k), soundChoice(k), ...tableChoice(k)],
-      main: { act: 'start', label: 'TAP TO RIDE', look: GO, col: YL, blinks: true, sub: best }, ready: true,
+      info: (a) => howTo(k, a), infoH: 110, choices: [guideChoice(k), soundChoice(k), RADIO, ...tableChoice(k)],
+      main: { act: 'start', label: k.opts.asleep ? 'TAP TO PLAY' : 'TAP TO RIDE', look: GO, col: YL, blinks: true, sub: best }, ready: true,
     });
     return;
   }
@@ -44,7 +44,7 @@ export function drawTitle(k: Kit): void {
 /** TAP TO RIDE, as big as it fits, on a beat, with arrows running in at both ends. */
 const PULSE = [YL, YL, YL, YL, FW, YL, YL, YL, YL, OR, MG, OR] as const;
 function call(k: Kit, cx: number, top: number, most: number): void {
-  const { p, t, u } = k, said = 'TAP TO RIDE', sc = [most, 2 * u].find((n) => textW(said, n) + 28 * n <= k.L.clear.w) ?? u;
+  const { p, t, u } = k, said = k.opts.asleep ? 'TAP TO PLAY' : 'TAP TO RIDE', sc = [most, 2 * u].find((n) => textW(said, n) + 28 * n <= k.L.clear.w) ?? u;
   const w = textW(said, sc), beat = (t * 1.9) % 1, y = Math.round(top - CALL_UP * sc + (beat < 0.14 ? -sc : 0));
   text(p, said, cx, y, { sc, col: PULSE[Math.floor(t * 11) % PULSE.length], align: 'c', out: INK, rim: sc > 2 ? 2 : 1 });
   for (let side = -1; side <= 1; side += 2) for (let i = 0; i < 2; i++) {
@@ -74,22 +74,22 @@ function water(k: Kit, top: number): void {
 function tallFoot(k: Kit, top: number): void {
   const { L, u } = k, c = L.clear, cx = middle(c);
   instructions(k, cx, top + 9 * u, ROWS);
-  choiceRow(k, [guideChoice(k), soundChoice(k), ...tableChoice(k)], cx, bottom(c) - 4 * u - finger(L) / 2, choiceW(u, 9), c);
+  choiceRow(k, [guideChoice(k), soundChoice(k), RADIO, ...tableChoice(k)], cx, bottom(c) - 4 * u - finger(L) / 2, choiceW(u, 9), c);
 }
 /** Sideways there is little height: the options go to either side of the instructions. */
 function wideFoot(k: Kit, top: number): void {
   const { L, u } = k, c = L.clear, cx = middle(c), w = choiceW(u, 9), gap = 6 * u, h = 20 * u;
-  const options = [guideChoice(k), soundChoice(k), ...tableChoice(k)];
+  const options = [guideChoice(k), soundChoice(k), RADIO, ...tableChoice(k)];
   instructions(k, cx, top + 7 * u, ROWS);
-  const inner = 134 * u + gap, most = Math.ceil(options.length / 2);
+  const inner = 134 * u + gap, most = Math.ceil(options.length / 2), lefts = options.length - most;
   if (c.w / 2 < inner + most * (w + gap)) {
-    // no room beside them either: the options go up to the corners, either side of the name
-    const row = (i: number): Rect => ({ x: i ? right(c) - gap - w - (options.length - 1 - i) * (w + gap) : c.x + gap, y: c.y + gap, w, h });
+    // no room beside them either: the options go up to the corners, either side of the name, one under the other
+    const row = (i: number): Rect => ({ x: i ? right(c) - gap - w : c.x + gap, y: c.y + gap + Math.max(0, i - 1) * (Math.max(h, finger(L)) + u), w, h });
     options.forEach((o, i) => choice(k, o, row(i), c));
     return;
   }
   const y = Math.round((top + bottom(c)) / 2) + u - h / 2;
-  options.forEach((o, i) => choice(k, o, { x: Math.round(i ? cx + inner + (i - 1) * (w + gap) : cx - inner - w), y, w, h }, c));
+  options.forEach((o, i) => choice(k, o, { x: Math.round(i < lefts ? cx - inner + gap - (lefts - i) * (w + gap) : cx + inner + (i - lefts) * (w + gap)), y, w, h }, c));
 }
 function instructions(k: Kit, cx: number, y: number, rows: number): void {
   const { u } = k, pg = page(k, rows);
@@ -118,16 +118,16 @@ export function drawPause(k: Kit): void {
   text(p, 'TAP TO RESUME', mid, L.h * 0.4 + 34 * u, { sc: u, align: 'c' });
   const table = tableChoice(k), feel = [handChoice(k), hapticsChoice(k)];
   // as many beside each other as fit
-  const three = (chars: number): boolean => 3 * (choiceW(u, chars) + 6 * u) < L.clear.w, last = [...table, PRIVACY];
-  const rows = !three(9) ? [[soundChoice(k), QUIT], feel, last] : !table.length ? [[soundChoice(k), QUIT, PRIVACY], feel]
-    : three(13) ? [[soundChoice(k), QUIT, ...table], [...feel, PRIVACY]] : [[soundChoice(k), QUIT, ...table], feel, [PRIVACY]];
+  const fit = (n: number, chars: number): boolean => n * (choiceW(u, chars) + 6 * u) < L.clear.w, first = [soundChoice(k), RADIO, QUIT];
+  const rows = fit(4, 9) && !table.length ? [[...first, PRIVACY], feel] : fit(3, 13) ? [[...first, ...table], [...feel, PRIVACY]] : fit(3, 9) ? [first, feel, [...table, PRIVACY]]
+    : [first.slice(0, 2), feel, [QUIT, PRIVACY], table].filter((list) => list.length);
   const row = Math.max(20 * u, finger(L)) + 4 * u, y = Math.min(Math.round(L.h * 0.4 + 70 * u), bottom(L.clear) - Math.ceil((rows.length - 0.5) * row));
   rows.forEach((list, i) => choiceRow(k, list, mid, y + i * row, choiceW(u, i ? 13 : list.length > 2 ? 9 : 11), L.clear));
 }
 const QUIT: Choice = { act: 'quit', label: 'QUIT RUN', on: false };
 export function drawPauseDeck(k: Kit): void {
   drawMenuDeck(k, {
-    info: (a) => howTo(k, a), infoH: 110, choices: [soundChoice(k), QUIT, ...tableChoice(k), handChoice(k), hapticsChoice(k), PRIVACY],
+    info: (a) => howTo(k, a), infoH: 110, choices: [soundChoice(k), RADIO, QUIT, ...tableChoice(k), handChoice(k), hapticsChoice(k), PRIVACY],
     main: { act: 'resume', label: 'RESUME', look: CALM, col: CY, blinks: false }, ready: true,
   });
 }
@@ -180,7 +180,7 @@ export function drawOver(k: Kit): void {
 export function drawOverDeck(k: Kit): void {
   drawMenuDeck(k, {
     info: (a) => results(k, { x: a.x + 6, y: a.y + 5, w: a.w - 12, h: RESULTS_H }), infoH: RESULTS_H + 12,
-    choices: [guideChoice(k), soundChoice(k), ...tableChoice(k)],
+    choices: [guideChoice(k), soundChoice(k), RADIO, ...tableChoice(k)],
     main: { act: 'start', label: 'TAP TO RIDE AGAIN', look: GO, col: CY, blinks: true }, ready: k.g.over.t > AGAIN_AT,
   });
 }

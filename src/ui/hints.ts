@@ -6,7 +6,7 @@ import { wrap } from './text';
 /* Teaching the controls: what app/input.ts really does, in as few words as the classic used. */
 
 const PLAIN = '#9fd0e8';
-export interface HowTo { s: string; col: string }
+export interface HowTo { s: string; col: string; /** A song's name, with a note in front. */ note?: boolean }
 /** The first half is all you need, the second half is what makes it good. */
 export const HOW_TO: readonly HowTo[] = [
   { s: 'DRAG TO TURN - TAP TO HOP', col: PLAIN },

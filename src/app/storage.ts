@@ -14,7 +14,8 @@ export function save(key: string, value: string | number): void {
   try { if (at) { at.setItem(key, String(value)); unsaved.delete(key); } } catch { /* it stays in `unsaved` */ }
 }
 export const KEYS = { hi: 'ftw_hi', time: 'ftw_time', guide: 'ftw_guide', mute: 'ftw_mute', table: 'ftw_table',
-  hand: 'ftw_duo_hand', haptics: 'ftw_duo_haptics' } as const;
+  hand: 'ftw_duo_hand', haptics: 'ftw_duo_haptics',
+  radio: 'ftw_radio' } as const;
 /** A record: a whole number, or 0 when there is none or it makes no sense. */
 export function loadNumber(key: string): number {
   const n = Math.floor(Number(load(key)));
