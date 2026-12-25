@@ -94,7 +94,7 @@ function capsize(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number,
 
 /** Straight down, arms up. First the dark of it comes up underneath, then the sea shuts over them both. */
 function drag(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y: number): void {
-  const look = R.type === 'skier' ? SKIER : BATHERS[R.type === 'swim' || R.type === 'wader' ? R.tgt.look : 0]!, side = mealSide(R);
+  const look = R.type === 'skier' ? SKIER : BATHERS[R.type === 'swim' ? R.tgt.look : 0]!, side = mealSide(R);
   const under = clamp(q / 0.2, 0, 1) * clamp((1 - q) / 0.2, 0, 1);
   swimmer(p, g, R, x - side * lerp(20, -30, q), y + 10 - q * 16, side * 1.3, 1.1, 0.75 * under);
   const up = Math.sin(clamp((q - 0.06) / 0.74, 0, 1) * Math.PI) ** 0.7;
@@ -144,7 +144,7 @@ const LYING = { spin: 0, pitch: 0, roll: 0 };
 const divers = new Album(80);
 /** Somebody it has got hold of, or nearly, as he is without his ski or his towel. */
 function victim(R: Rampage, t: number, turn: typeof LYING, body: Body): Live {
-  const bather: Dress | null = R.type === 'swim' || R.type === 'wader' ? BATHERS[R.tgt.look]! : R.type === 'skier' ? SKIER : null;
+  const bather: Dress | null = R.type === 'swim' ? BATHERS[R.tgt.look]! : R.type === 'skier' ? SKIER : null;
   if (!bather) return shootOverboard(R, R.type === 'npc' ? NPC_BOX[R.tgt.skin]! : R.type === 'raider' ? RAIDER_BOX : SKI_BOX, t, turn, body);
   return shoot(divers, R, beat(t, turn.spin), { turn, size: 1 }, (k) => k.add(figure(body, bather), bather.box, 0, 0, -11));
 }
@@ -162,7 +162,7 @@ function mouthful(R: Rampage): (k: Kiln, to: V3) => void {
   return (k, to) => {
     if (R.type === 'gator') k.add(sideways(gator(R.t * 20, 0.6, 1)), GATOR_BOX, to[0], to[1] - 3, to[2] - 7);
     else if (R.type === 'npc' || R.type === 'raider') k.add(sideways(riderCubes(flail(R.t))), R.type === 'npc' ? NPC_BOX[R.tgt.skin]! : RAIDER_BOX, to[0], to[1], to[2] - 8);
-    else { const d = R.type === 'skier' ? SKIER : BATHERS[R.type === 'swim' || R.type === 'wader' ? R.tgt.look : 0]!; k.add(sideways(standing(figure(calling(R.t), d))), d.box, to[0] + 10, to[1], to[2]); }
+    else { const d = R.type === 'skier' ? SKIER : BATHERS[R.type === 'swim' ? R.tgt.look : 0]!; k.add(sideways(standing(figure(calling(R.t), d))), d.box, to[0] + 10, to[1], to[2]); }
   };
 }
 

@@ -6,7 +6,7 @@ import { curLevel } from '../progress';
 import { scareBeach } from '../wild';
 import { fleck, turnAway } from './common';
 import { CRUISE } from '../rider';
-import { landAhead } from '../land';
+import { afloat, landAhead, offshore } from '../land';
 import type { Game, MealStyle, Npc, Prey, Pt, Rampage } from '../types';
 
 /* When it is not after you it is after somebody else. */
@@ -27,7 +27,6 @@ const MEALS: Record<Kind, Meal> = {
   skier: { styles: ['drag', 'tow', 'leap'], bits: '#ff5a1f', shout: 'SNATCHED!', quips: ['THE BOAT HAS NOT NOTICED', 'HE LET GO'] },
   fish: { styles: ['gulp'], bits: '#7fd4e8', shout: 'GULP!', quips: ['JUST A SNACK'] },
   gator: { styles: ['deathroll', 'toss'], bits: '#2f6b3a', shout: 'DEATH ROLL!', quips: ['WRONG NEIGHBORHOOD'] },
-  wader: { styles: ['drag'], bits: '#e8a878', shout: 'SWIMMER GONE!', quips: TRUNKS },
   pod: { styles: ['deathroll', 'leap'], bits: '#a8c4d8', shout: 'IT TOOK A DOLPHIN!' },
   swim: { styles: ['drag', 'toss'], bits: '#e8a878', shout: 'SWIMMER GONE!', quips: TRUNKS },
   police: { styles: ['crosswise'], bits: '#39b6ff' },
@@ -44,6 +43,8 @@ const ACTS: Record<MealStyle, Act> = {
   tow: { secs: 3, rise: 30, shout: 'NEW SKIER!', says: [[0.1, 'HEY! MY TURN!'], [0.5, 'IS HE HEAVIER?']] },
 };
 
+/** Water it needs all round for a scene like that. Whoever stays closer to the beach than this is safe, so those who only paddle always are. */
+const ROOM = 60;
 /** Everything in the water that it could go for, riders and dolphins alike. */
 function menu(g: Game): Prey[] {
   const { bay } = g;
@@ -53,7 +54,6 @@ function menu(g: Game): Prey[] {
     ...bay.skiboats.filter((e) => e.down <= 0).map((tgt): Prey => ({ type: 'skier', tgt })),
     ...bay.fish.filter((e) => e.gone <= 0).map((tgt): Prey => ({ type: 'fish', tgt })),
     ...g.gators.filter((e) => e.st !== 'bask').map((tgt): Prey => ({ type: 'gator', tgt })),
-    ...g.beach.filter((e) => e.kind === 'wade' && e.hide <= 0).map((tgt): Prey => ({ type: 'wader', tgt })),
     ...bay.pods.map((tgt): Prey => ({ type: 'pod', tgt })),
     ...bay.swimmers.filter((e) => e.hide <= 0).map((tgt): Prey => ({ type: 'swim', tgt })),
     ...g.cops.slice(0, 1).map((tgt): Prey => ({ type: 'police', tgt })),
@@ -64,7 +64,6 @@ function stillThere(g: Game, R: Prey): boolean {
   switch (R.type) {
     case 'npc': return g.npcs.includes(R.tgt) && !R.tgt.td;
     case 'gator': return g.gators.includes(R.tgt);
-    case 'wader': return g.beach.includes(R.tgt);
     case 'fish': return R.tgt.gone <= 0;
     case 'police': return g.cops.includes(R.tgt);
     case 'raider': return g.raider === R.tgt;
@@ -91,17 +90,18 @@ function comingUp(g: Game, P: Prey): boolean {
 }
 /** A long one needs room, or you are past it before the joke is over. */
 const fits = (style: MealStyle, room: number): boolean => ACTS[style].secs * CRUISE * (1 - SURGE) < room + 60;
+const inDeep = (g: Game, P: Prey): boolean => { const at = mouthful(P); return afloat(g, at.wx, at.wy, ROOM); };
 const TASTE: Partial<Record<Kind, number>> = { npc: 4, skier: 3, boat: 2, raider: 2, swim: 2 };
 /** False if there is nobody to eat in front of you. */
 export function startRampage(g: Game): boolean {
-  const choices = menu(g).filter((P) => comingUp(g, P)), r = g.rng;
+  const choices = menu(g).filter((P) => comingUp(g, P) && inDeep(g, P)), r = g.rng;
   if (!choices.length) return false;
   // it has a taste for people, and a rival is the best of them
   const prey = r.pick(choices.flatMap((P) => Array.from({ length: TASTE[P.type] ?? 1 }, () => P))), { wx, wy } = prey.tgt, all = MEALS[prey.type].styles, fresh = all.filter((q) => q !== g.shark.lastMeal);
   const style = r.pick(fresh.length ? fresh : all);
   g.shark.lastMeal = style;
   g.shark.rampage = {
-    ...prey, wx: wx + r.rnd(-60, 60), wy: wy + 120, phase: 'chase', t: 0, dur: CHASE_TIME, bx: wx, by: wy,
+    ...prey, ...offshore(g, wx + r.rnd(-60, 60), wy + 120, 30), phase: 'chase', t: 0, dur: CHASE_TIME, bx: wx, by: wy,
     style, rise: 0, chomp: false, kill: 0, vx: 0, vy: 0,
   };
   noise(g, 0.4, 0.12, 250, 80);
@@ -123,16 +123,18 @@ function chase(g: Game, R: Rampage, dt: number): void {
   const at = mouthful(R), h = 'h' in R.tgt ? R.tgt.h : 0;
   R.wx = follow(R.wx, at.wx - Math.sin(h) * 30, 3.2, dt);
   R.wy = follow(R.wy, at.wy + Math.cos(h) * 30, 3.2, dt);
+  Object.assign(R, offshore(g, R.wx, R.wy, 30));
   switch (R.type) {
     case 'npc': R.tgt.fleeT = 0.6; R.tgt.fleeX = R.wx; R.tgt.fleeY = R.wy; break;
     case 'boat': turnAway(g, R.tgt, R.wx, R.wy, 1.4, 120, dt); break;
     case 'skier': turnAway(g, R.tgt, R.wx, R.wy, 1.8, 120, dt); break;
     case 'gator': if (R.tgt.st !== 'return') { R.tgt.st = 'return'; R.tgt.cd = 3; } break;
-    case 'wader': R.tgt.scare = Math.max(R.tgt.scare, 1.2); break;
     case 'fish': R.tgt.scatter = Math.max(R.tgt.scatter, 0.9); break;
   }
   if (g.crng.chance(dt * 2.5)) spray(g, R.wx, R.wy, 5, FW, 60, true);
   if (R.t <= CHASE_TIME) return;
+  // made it to the shallows
+  if (!inDeep(g, R)) { g.shark.rampage = null; g.shark.cameoCd = 2; return; }
   const room = inFront(g, at, 100);
   if (room < 0) {
     // not where you can see it yet. If you have gone another way it does not go to all this trouble for nobody
@@ -193,12 +195,11 @@ function consume(g: Game, R: Rampage, seen: boolean): void {
       R.tgt.wx = R.tgt.hx; R.tgt.wy = R.tgt.hy;
       say('CHOMP!', R.bx, R.by, MG, 2);
       break;
-    case 'wader':
+    case 'swim':
       R.tgt.hide = 7;
-      scareBeach(g, R.tgt.wx, R.tgt.wy, 130, true);
-      say('SWIMMER DOWN!', R.bx, R.by, MG, 1, 0.12);
+      // the beach has seen it too
+      scareBeach(g, R.tgt.wx, R.tgt.wy, 200, true);
       break;
-    case 'swim': R.tgt.hide = 7; break;
     case 'fish':
       R.tgt.gone = 16; R.tgt.scatter = 0;
       say('CHOMP!', R.bx, R.by, MG, 1);
@@ -236,7 +237,7 @@ function beats(g: Game, R: Rampage, before: number, p: number): void {
   if (R.style === 'sprint' && at(0.88)) { splashCrown(g, R.bx + side * runner(1), R.by, 10, 60); sfx(g, 'barraSplash'); }
   if (!at(0.9)) return;
   // it does not care for the packaging
-  const what = R.type === 'npc' && (R.style === 'crosswise' || R.style === 'toss') ? 'lid' : R.type === 'swim' || R.type === 'wader' ? 'trunks' : null;
+  const what = R.type === 'npc' && (R.style === 'crosswise' || R.style === 'toss') ? 'lid' : R.type === 'swim' ? 'trunks' : null;
   if (!what || g.debris.length > 40) return;
   const wx = R.bx + c.rnd(-22, 22), wy = R.by + c.rnd(4, 18);
   pop(g, what === 'lid' ? 'PTOO!' : 'BURP.', R.bx, R.by - 14, YL, 1);
@@ -264,7 +265,7 @@ function eatIt(g: Game, R: Rampage, dt: number): void {
   const seen = Math.hypot(R.bx - g.rider.wx, R.by - g.rider.wy) < SIGHT;
   R.rise = Math.sin(clamp(p * 1.35, 0, 1) * Math.PI) * act.rise;
   R.chomp = Math.floor(R.t * 11) % 2 === 0;
-  if (landAhead(g, R.bx + R.vx * 0.5, R.by + R.vy * 0.5, 40)) R.vx = R.vy = 0;
+  if (!afloat(g, R.bx + R.vx * 0.5, R.by + R.vy * 0.5, ROOM)) R.vx = R.vy = 0;
   R.bx += R.vx * dt; R.by += R.vy * dt;
   if (R.vx || R.vy) { if (c.chance(dt * 20)) spray(g, R.bx, R.by, 3, FW, 50, true); }
   // on the end of a rope it goes where the boat goes
@@ -282,8 +283,8 @@ function eatIt(g: Game, R: Rampage, dt: number): void {
   if (seen && R.style !== 'leap' && R.style !== 'swat' && R.style !== 'sprint') sharkSplash(g, R.bx, R.by, 1.3);
   if (R.type === 'npc') sendHome(g, R.tgt);
   // one is seldom enough
-  const K = g.shark, more = K.spree < 3 && g.rng.chance(0.6);
+  const K = g.shark, more = K.spree < 2 && g.rng.chance(0.4);
   K.rampage = null;
   if (!more) K.spree = 0;
-  K.cameoCd = more ? g.rng.rnd(0.3, 0.8) : g.rng.rnd(14, 26);
+  K.cameoCd = more ? g.rng.rnd(0.3, 0.8) : g.rng.rnd(20, 34);
 }

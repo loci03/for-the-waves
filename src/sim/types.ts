@@ -403,7 +403,7 @@ export interface SharkIdle extends Pt {
 
 export type Prey =
   | { type: 'npc'; tgt: Npc } | { type: 'boat'; tgt: Boat } | { type: 'skier'; tgt: SkiBoat } | { type: 'fish'; tgt: Fish }
-  | { type: 'gator'; tgt: Gator } | { type: 'wader'; tgt: BeachPerson } | { type: 'pod'; tgt: Pod }
+  | { type: 'gator'; tgt: Gator } | { type: 'pod'; tgt: Pod }
   | { type: 'swim'; tgt: Swimmer } | { type: 'police'; tgt: Cop } | { type: 'raider'; tgt: Raider };
 /**
  * How a kill looks: swallowed whole, clamped across the mouth, hull bitten in two, pulled under, rolling over and over. Then the

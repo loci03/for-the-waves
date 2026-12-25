@@ -40,6 +40,14 @@ describe('robots play whole runs', () => {
     if (g.mode === 'over') expect(resultsIn(g)).toBe(resultCount(g.run));
   });
 
+  it('keeps the shark in the water, whoever it is after', () => {
+    const faults = new Set<string>();
+    for (const [name, lv] of [['racer', 1], ['tourist', 1], ['showoff', 6]] as const) {
+      for (let seed = 31; seed < 35; seed++) for (const f of play(name, seed, lv, 90, steady(30))[1].faults) faults.add(f);
+    }
+    expect([...faults].filter((f) => f.includes('shark'))).toEqual([]);
+  });
+
   it('eats whoever does nothing, but never in the first seconds of a hunt', () => {
     for (let seed = 1; seed <= 4; seed++) {
       const [g, ref] = play('idle', seed, 1, 60, steady(60));

@@ -1,7 +1,7 @@
 import { AG, CY, FW } from '../../core/palette';
 import { clamp, fmt } from '../../core/math';
 import { buzz, noise, pop, sfx, shake, shockwave, splashCrown } from '../fx';
-import { landAhead } from '../land';
+import { afloat, landAhead } from '../land';
 import { loseRings } from '../rings';
 import { wipeout } from '../rider';
 import { cleared, fromRider, whereIn } from './common';
@@ -24,7 +24,7 @@ export function planProwl(g: Game, dt: number): void {
   K.prowlCd -= dt;
   if (K.prowlCd > 0) return;
   if (busy(g) || ahead(g, 200)) { K.prowlCd = 1.5; return; }
-  K.prowlCd = r.rnd(20, 34);
+  K.prowlCd = r.rnd(28, 46);
   // the first level only shows you what is down there
   K.prowl = { phase: 'under', t: 0, side: r.sign(), strikes: g.run.laps > 0 && r.chance(0.65), wx: 0, wy: 0, resolved: false };
   place(g, K.prowl);
@@ -46,6 +46,7 @@ export function stepProwl(g: Game, P: SharkProwl, dt: number): void {
   switch (P.phase) {
     case 'under':
       place(g, P);
+      if (!afloat(g, P.wx, P.wy, 30)) { K.prowl = null; return; }
       if (at(UNDER_TIME * 0.42)) { buzz(g, [20, 50, 20]); sfx(g, 'growl'); shake(g, 1.5); }
       if (P.t < UNDER_TIME) return;
       if (!P.strikes || busy(g) || !rise(g, P)) K.prowl = null;
@@ -69,7 +70,7 @@ export function stepProwl(g: Game, P: SharkProwl, dt: number): void {
 /** It picks its spot at once, where the line or the lazy curve you are on would take you: all of the warning is time to cut away. */
 function rise(g: Game, P: SharkProwl): boolean {
   const r = g.rider, { wx, wy } = whereIn(g, RISE_TIME + BITE_AT);
-  if (r.air || landAhead(g, wx, wy, 24)) return false;
+  if (r.air || !afloat(g, wx, wy, 45)) return false;
   P.phase = 'rise'; P.t = 0; P.wx = wx; P.wy = wy;
   sfx(g, 'lunge');
   buzz(g, 18);

@@ -98,13 +98,13 @@ describe('it goes out of sight', () => {
 
 const STYLES: Record<Prey['type'], readonly MealStyle[]> = {
   npc: ['crosswise', 'toss', 'leap', 'swat', 'sprint'], boat: ['capsize'], skier: ['drag', 'tow', 'leap'], fish: ['gulp'],
-  gator: ['deathroll', 'toss'], wader: ['drag'], pod: ['deathroll', 'leap'], swim: ['drag', 'toss'], police: ['crosswise'],
+  gator: ['deathroll', 'toss'], pod: ['deathroll', 'leap'], swim: ['drag', 'toss'], police: ['crosswise'],
   raider: ['crosswise', 'toss', 'leap'],
 };
 /** The full bay, and one of everything in it. */
 function victim(g: Game, type: Prey['type']): Prey | null {
   const { bay } = g;
-  const one = { npc: g.npcs[0], boat: bay.boats[0], skier: bay.skiboats[0], fish: bay.fish[0], gator: g.gators[0], wader: g.beach.find((e) => e.kind === 'wade'),
+  const one = { npc: g.npcs[0], boat: bay.boats[0], skier: bay.skiboats[0], fish: bay.fish[0], gator: g.gators[0],
     pod: bay.pods[0], swim: bay.swimmers[0], police: undefined, raider: undefined }[type];
   return one ? { type, tgt: one } as Prey : null;
 }
@@ -128,9 +128,9 @@ function show(g: Game, v: View): number {
 }
 /** It takes `prey` right in front of you, now. */
 function taken(g: Game, prey: Prey, style: MealStyle): void {
-  // the people on the beach stay where they are: you go to them
-  if (prey.type === 'wader') { const { wx, wy } = prey.tgt; Object.assign(g.rider, { wx: wx - 60, wy: wy + 190, h: 0.3, velx: 0, vely: 0, spd: 0 }); }
-  const at = prey.type === 'wader' ? { wx: prey.tgt.wx, wy: prey.tgt.wy } : ahead(g, 235);
+  // it only does this in open water
+  g.bay.isles = [];
+  const at = ahead(g, 235);
   Object.assign(prey.tgt, at);
   if (prey.type === 'skier') Object.assign(prey.tgt, { skx: at.wx, sky: at.wy });
   g.shark.rampage = { ...prey, ...at, phase: 'chase', t: 9, dur: 2.2, bx: at.wx, by: at.wy, style, rise: 0, chomp: false, kill: 0, vx: 0, vy: 0 };

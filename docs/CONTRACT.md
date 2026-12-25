@@ -31,12 +31,15 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
   picture, and a new one. None of the classic's shark pictures are left.
 - **It terrorizes the bay all the time**, not only at feeding time (`src/sim/shark/`):
   - `rampage.ts`: it takes people where you can see them and nowhere else. It stays on somebody's tail until they are in front
-    of you, gives up after 5 s, and ploughs on at a bit more than half your speed while it eats so that you see all of it. Up to three in a
-    row, about one a minute. If nobody is there for a while, a rival you left behind turns up ahead (`somebodyAhead`).
+    of you, gives up after 5 s, and ploughs on at a bit more than half your speed while it eats so that you see all of it. Up to two in a
+    row, less than one a minute. If nobody is there for a while, a rival you left behind turns up ahead (`somebodyAhead`).
   - There are ten ways to go (`MealStyle`, drawn in `scene/shark/meals.ts`), never the same twice running where there is a
     choice. `ACTS` has how long each takes and what is said when; `MEALS` who may go how.
   - `prowl.ts`: a dark shape passes under your ski, and from level 2 on it may come back up where your line takes you, with a
     closing ring for a warning. A bite costs your ski and 5 rings, never the run. A dodge pays 1,000, a jump over it 5,000.
+  - It stays in the water. Every place it is seen at is checked against the sand as it is drawn (`afloat`, `clearWay` and
+    `offshore` in `land.ts`), so it swims round an island and whoever stays close to a beach is safe. After every sight of it
+    there are at least 7 s of peace, and the fin or a tail shows every 20 to 36 s: seeing it less is what makes it count.
   - In a hunt it can go out of sight for 2 to 3 s (WHERE DID IT GO?). The strike comes as soon as that is over.
 - **Jokes.** The victims get them, the shark is never the joke: it stays frightening. Last words, a gull that takes the fin for
   a post (`scene/shark/gull.ts`), what it spits out (`Debris.what`) and the line under EATEN (`EPITAPHS`).

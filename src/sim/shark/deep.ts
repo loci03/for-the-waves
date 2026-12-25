@@ -1,7 +1,7 @@
 import { CY } from '../../core/palette';
 import { clamp, fmt, follow, lerp } from '../../core/math';
 import { banner, buzz, later, noise, plume, sfx, shake, shockwave, splashCrown } from '../fx';
-import { landAhead } from '../land';
+import { afloat, clearWay } from '../land';
 import { curLevel } from '../progress';
 import { fleck, inView } from './common';
 import { startAttack } from './hunt';
@@ -22,6 +22,11 @@ export function stepDeep(g: Game, dt: number): void {
   else if (K.cameo) stepCameo(g, K.cameo, dt);
   else if (K.amb) stepIdle(g, K.amb, dt);
   else plan(g, dt);
+  if (K.rampage || K.prowl || K.cameo || K.amb) {
+    K.ambCd = Math.max(K.ambCd, QUIET); K.prowlCd = Math.max(K.prowlCd, QUIET);
+    // unless it is on a spree: then the next one is already in its mouth
+    if (!K.spree) K.cameoCd = Math.max(K.cameoCd, QUIET);
+  }
   buildUp(g, dt);
   if (g.run.cycleT <= 0) feedingTime(g);
 }
@@ -97,7 +102,7 @@ function showFin(g: Game, u: number): boolean {
   if (K.amb || K.cameo || K.rampage || K.prowl) return false;
   const side = Math.abs(r.steer) > 0.25 ? Math.sign(r.steer) : c.sign(), off = side * lerp(95, 55, u), ahead = lerp(260, 150, u);
   const sin = Math.sin(r.h), cos = Math.cos(r.h), wx = r.wx + sin * ahead + cos * off, wy = r.wy - cos * ahead + sin * off;
-  if (landAhead(g, wx, wy, 0)) return false;
+  if (!afloat(g, wx, wy, ROOM)) return false;
   K.amb = {
     kind: 'cruise', t: 0, dur: 3.6, ang: r.h - (side * Math.PI) / 2 + c.rnd(-0.25, 0.25), wx, wy, up: 0,
     stalk: { vx: r.velx * 0.65, vy: r.vely * 0.65 },
@@ -110,25 +115,32 @@ function showFin(g: Game, u: number): boolean {
 
 /** Looks round this many times for somebody to eat. After that a rival comes along, poor man. */
 const PATIENCE = 4;
+/** Water it needs on every side of it to be seen in: it is a big animal, and its picture is bigger than the spot it is at. */
+const ROOM = 45;
+/** It does one thing, and then the bay is quiet for a while. That quiet is what makes the next one count. */
+const QUIET = 7;
 /** Seconds each sight lasts. */
 const IDLES = { cruise: 3.6, tail: 1.5, spy: 2.4, leap: 1.4, chomp: 2.2 } as const;
+/** And how far it gets in that time. */
+const WAY = { cruise: 270, tail: 0, spy: 0, leap: 60, chomp: 0 } as const;
 function plan(g: Game, dt: number): void {
   const K = g.shark, r = g.rng;
   planProwl(g, dt);
   if (K.prowl) return;
   K.ambCd -= dt;
   if (K.ambCd <= 0) {
-    K.ambCd = r.rnd(11, 22);
+    K.ambCd = r.rnd(20, 36);
     // mostly where you are looking
     const a = g.rider.h + (r.angle() - Math.PI) * 0.35, near = r.rnd(150, 300), roll = r.next();
     const kind = roll < 0.3 ? 'cruise' : roll < 0.48 ? 'tail' : roll < 0.64 ? 'spy' : roll < 0.84 ? 'leap' : 'chomp';
     // the ones that take their time start further off
     const d = near + (kind === 'spy' || kind === 'chomp' ? 70 : 0);
-    K.amb = {
-      kind, t: 0, dur: IDLES[kind], ang: r.angle(), up: 0,
-      wx: g.rider.wx + Math.sin(a) * d, wy: g.rider.wy - Math.cos(a) * d,
-    };
+    const at = { wx: g.rider.wx + Math.sin(a) * d, wy: g.rider.wy - Math.cos(a) * d }, ang = r.angle(), way = WAY[kind];
+    // there is an island in the way: it will find another place in a moment
+    if (!clearWay(g, at, { wx: at.wx + Math.sin(ang) * way, wy: at.wy - Math.cos(ang) * way }, ROOM)) { K.ambCd = 1; return; }
+    K.amb = { kind, t: 0, dur: IDLES[kind], ang, up: 0, ...at };
     if (g.crng.chance(0.4)) sfx(g, 'growl');
+    return;
   }
   K.cameoCd -= dt;
   if (K.cameoCd > 0) return;
@@ -138,7 +150,7 @@ function plan(g: Game, dt: number): void {
   if (startRampage(g)) { K.hungry = 0; return; }
   if (++K.hungry >= PATIENCE) { K.hungry = 0; somebodyAhead(g); }
   if (r.chance(0.9)) return;
-  K.cameoCd = r.rnd(16, 28);
+  K.cameoCd = r.rnd(26, 42);
   K.cameo = { t: 0, dur: 5, side: r.sign() };
   stepCameo(g, K.cameo, 0);
   noise(g, 0.4, 0.1, 220, 90);
@@ -151,6 +163,7 @@ function stepCameo(g: Game, m: SharkCameo, dt: number): void {
   const along = (m.t - m.dur / 2) * 55;
   K.cwx = r.wx + cos * m.side * 145 + sin * along;
   K.cwy = r.wy + sin * m.side * 145 - cos * along;
+  if (!afloat(g, K.cwx, K.cwy, 20)) { K.cameo = null; return; }
   if (m.t < m.dur) return;
   splashCrown(g, K.cwx, K.cwy, 8, 70);
   K.cameo = null;
@@ -165,7 +178,7 @@ function stepIdle(g: Game, A: SharkIdle, dt: number): void {
     const w = A.stalk, r = g.rider;
     if (p < 0.5) { w.vx = follow(w.vx, r.velx, 2, dt); w.vy = follow(w.vy, r.vely, 2, dt); }
     A.wx += w.vx * dt; A.wy += w.vy * dt;
-    if (dread(g) <= 0 || landAhead(g, A.wx, A.wy, 8)) { g.shark.amb = null; return; }
+    if (dread(g) <= 0 || !afloat(g, A.wx, A.wy, ROOM)) { g.shark.amb = null; return; }
   }
   if (A.kind === 'cruise') {
     A.wx += Math.sin(A.ang) * 74 * dt;

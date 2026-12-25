@@ -218,7 +218,7 @@ export class Referee {
     // the results freeze the bay behind them, scenes and all
     if (g.mode === 'play') for (const [name, max, on] of SCENES) this.time(g, name, max, on(g));
     this.hunt(g);
-    if (g.mode === 'play') { this.shore(g); if (every % 15 === 0) this.stuck(g); }
+    if (g.mode === 'play') { this.shore(g); this.beached(g); if (every % 15 === 0) this.stuck(g); }
     if (g.run.score < this.before.score) this.faults.add('the score went down');
     this.before = { invT: g.rider.invT, score: g.run.score, t: g.t };
   }
@@ -255,6 +255,24 @@ export class Referee {
     });
     this.sand = inside ? this.sand + g.t - this.before.t : 0;
     if (this.sand > 0.1) this.faults.add('riding on the sand');
+  }
+
+  /** The shark is a fish. Wherever any of it can be seen there has to be water. */
+  private beached(g: Game): void {
+    const K = g.shark, R = K.rampage, at: [string, number, number][] = [];
+    if (g.feast) at.push(['feast', g.feast.wx, g.feast.wy]);
+    if (K.st === 'lunge' || K.st === 'breach' || K.st === 'eat') at.push([K.st, K.lwx, K.lwy]);
+    else if (K.st !== 'deep') { if (K.sub <= 0) at.push([K.st, K.wx, K.wy]); }
+    else {
+      if (R) at.push(R.phase === 'breach' ? ['meal', R.bx, R.by] : ['chase', R.wx, R.wy]);
+      if (K.prowl) at.push(['prowl', K.prowl.wx, K.prowl.wy]);
+      if (K.cameo) at.push(['cameo', K.cwx, K.cwy]);
+      if (K.amb) at.push([K.amb.kind, K.amb.wx, K.amb.wy]);
+    }
+    for (const [what, wx, wy] of at) for (const o of g.bay.isles) {
+      const dx = wx - o.wx, dy = wy - o.wy;
+      if (Math.hypot(dx, dy) < coastR(o, dx, dy)) this.faults.add(`the shark is on an island (${what})`);
+    }
   }
 
   /** Everybody with an engine has to get somewhere within a few seconds. */

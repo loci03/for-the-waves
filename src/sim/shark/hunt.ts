@@ -1,7 +1,7 @@
 import { AG, CY, FW, MG, YL } from '../../core/palette';
 import { bearingOf, clamp, follow, lerp } from '../../core/math';
 import { banner, buzz, flash, noise, pop, sfx, shake, shockwave, slowmo, splashCrown, spray } from '../fx';
-import { landAhead } from '../land';
+import { afloat, offshore } from '../land';
 import { curLevel, endRun } from '../progress';
 import { startCharge, stepCharge } from './charge';
 import { bite, cleared, fromRider, whereIn } from './common';
@@ -56,7 +56,11 @@ export function stepHunt(g: Game, dt: number): void {
     case 'breach': breach(g, K, dt); break;
     case 'eat': eat(g, K, dt); break;
   }
+  // an island between you and it is something to swim round
+  if (K.st === 'attack' || K.st === 'circle' || K.charge?.phase === 'tele') Object.assign(K, offshore(g, K.wx, K.wy, SHORE));
 }
+/** How near the sand it comes after you. */
+const SHORE = 22;
 
 /** Until it leaves the water it can still think better of it. */
 const canBreakOff = (K: Shark): boolean =>
@@ -147,7 +151,7 @@ function alongside(g: Game, K: Shark, was: number, dt: number): void {
   const rush = 1 - (1 - Math.min(1, p / 0.62)) ** 3, dive = clamp((p - 0.63) / 0.37, 0, 1);
   const ahead = -K.dist * (1 - rush) + rush * 36 - dive * 110, side = q.side * (85 - 53 * rush + 75 * dive);
   const sin = Math.sin(r.h), cos = Math.cos(r.h), wx = r.wx + sin * ahead + cos * side, wy = r.wy - cos * ahead + sin * side;
-  q.pass = p < 1 && !landAhead(g, wx, wy, 12) ? t : null;
+  q.pass = p < 1 && afloat(g, wx, wy, SHORE) ? t : null;
   if (q.pass === null) return;
   K.wx = follow(K.wx, wx, 12, dt); K.wy = follow(K.wy, wy, 12, dt);
   if (was < PASS_SNAP && t >= PASS_SNAP) {
@@ -162,7 +166,7 @@ const AMBUSH_LEAD = 1.05, HELD_LINE = 1.25;
 /** Ride straight for too long and it comes up in front of you. It picks its spot at once: all of the warning is time to cut away. */
 function ambush(g: Game, K: Shark): boolean {
   const q = K.read, r = g.rider, wx = r.wx + r.velx * AMBUSH_LEAD, wy = r.wy + r.vely * AMBUSH_LEAD;
-  if (q.last === 'ambush' || q.steady < HELD_LINE || Math.hypot(r.velx, r.vely) < 90 || landAhead(g, wx, wy, 24)) return false;
+  if (q.last === 'ambush' || q.steady < HELD_LINE || Math.hypot(r.velx, r.vely) < 90 || !afloat(g, wx, wy, 45)) return false;
   q.last = 'ambush'; q.steady = 0; q.pass = null;
   K.st = 'lunge'; K.ambush = true; K.lungeT = LUNGE_TIME;
   K.resolved = null;
@@ -209,6 +213,8 @@ function lunge(g: Game, K: Shark, dt: number): void {
     const at = whereIn(g, K.lungeT + 0.24);
     K.lwx = follow(K.lwx, at.wx, 9, dt);
     K.lwy = follow(K.lwy, at.wy, 9, dt);
+    const by = offshore(g, K.lwx, K.lwy, SHORE);
+    K.lwx = by.wx; K.lwy = by.wy;
   }
   if (K.lungeT > 0) return;
   K.st = 'breach'; K.lungeT = BREACH_TIME;
