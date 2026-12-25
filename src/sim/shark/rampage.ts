@@ -16,7 +16,7 @@ const CHASE_TIME = 1.2, WAITS = 5;
 /** A kill further off than this is heard at most. */
 const SIGHT = 620;
 /** It ploughs on with what it has caught, at this much of your speed, so that you do not leave it behind at once. */
-const SURGE = 0.5;
+const SURGE = 0.6;
 
 type Kind = Prey['type'];
 interface Meal { styles: readonly MealStyle[]; /** Wreckage and scraps. */ bits: string; shout?: string; quips?: readonly string[] }
@@ -40,7 +40,7 @@ const ACTS: Record<MealStyle, Act> = {
   deathroll: { secs: 1.55, rise: 38 }, leap: { secs: 1.5, rise: 60, shout: 'SKY SNACK!', when: 0.4 },
   toss: { secs: 2.1, rise: 38, shout: 'CATCH OF THE DAY!', when: 0.64, says: [[0.24, 'WHOA-'], [0.44, 'NOT AGAIN!'], [0.64, 'GULP.']] },
   swat: { secs: 1.8, rise: 20, shout: 'HOME RUN!', when: 0.72, says: [[0.34, 'FOOOORE!']] },
-  sprint: { secs: 2.7, rise: 34, shout: 'HE CAN WALK ON WATER!', when: 0.45, says: [[0.14, 'NOPE!'], [0.34, 'NOPE NOPE NOPE!'], [0.76, 'OH.']] },
+  sprint: { secs: 2.3, rise: 34, shout: 'HE CAN WALK ON WATER!', when: 0.45, says: [[0.14, 'NOPE!'], [0.34, 'NOPE NOPE NOPE!'], [0.76, 'OH.']] },
   tow: { secs: 3, rise: 30, shout: 'NEW SKIER!', says: [[0.1, 'HEY! MY TURN!'], [0.5, 'IS HE HEAVIER?']] },
 };
 
@@ -271,7 +271,7 @@ function eatIt(g: Game, R: Rampage, dt: number): void {
   if (R.type === 'skier' && R.style === 'tow') { R.bx = R.tgt.skx; R.by = R.tgt.sky; }
   if (R.type === 'npc') { R.tgt.wx = R.bx; R.tgt.wy = R.by; }
   const mouth = R.style === 'sprint' ? R.bx + mealSide(R) * runner(p) : R.bx;
-  if (seen) for (const [when, words] of act.says ?? []) if (before < when && p >= when) pop(g, words, mouth, R.by - (R.style === 'toss' ? 70 : 24), FW, 1);
+  if (seen) for (const [when, words] of act.says ?? []) if (before < when && p >= when) pop(g, words, mouth, R.by - (R.style === 'toss' ? 70 : R.style === 'sprint' ? 34 : 24), FW, 1);
   if (seen && before < (act.when ?? 0.3) && p >= (act.when ?? 0.3)) caption(g, R);
   if (seen) beats(g, R, before, p);
   if (seen && p > 0.25 && p < 0.85 && c.chance(dt * 36)) {

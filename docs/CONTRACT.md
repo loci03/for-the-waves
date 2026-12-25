@@ -31,7 +31,7 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
   picture, and a new one. None of the classic's shark pictures are left.
 - **It terrorizes the bay all the time**, not only at feeding time (`src/sim/shark/`):
   - `rampage.ts`: it takes people where you can see them and nowhere else. It stays on somebody's tail until they are in front
-    of you, gives up after 5 s, and ploughs on at half your speed while it eats so that you see all of it. Up to three in a
+    of you, gives up after 5 s, and ploughs on at a bit more than half your speed while it eats so that you see all of it. Up to three in a
     row, about one a minute. If nobody is there for a while, a rival you left behind turns up ahead (`somebodyAhead`).
   - There are ten ways to go (`MealStyle`, drawn in `scene/shark/meals.ts`), never the same twice running where there is a
     choice. `ACTS` has how long each takes and what is said when; `MEALS` who may go how.
