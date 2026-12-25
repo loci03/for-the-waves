@@ -404,6 +404,14 @@ describe('the mixer', () => {
   });
 });
 
+/** Made before the phone's sound was up: it has no sample rate, and Safari refuses a stretch of noise that is no time long. */
+class Early extends FakeContext {
+  constructor(ready: boolean) { super(); if (!ready) this.sampleRate = 0; }
+  override createBuffer(channels: number, len: number): object {
+    if (len < 1) throw new Error('NotSupportedError: Length must be at least 1.');
+    return super.createBuffer(channels, len);
+  }
+}
 describe('on a phone', () => {
   it('comes back after a call', async () => {
     const r = await rig();
@@ -467,6 +475,28 @@ describe('on a phone', () => {
     expect(first, 'the very first one may wait for the sound to come on').toBeGreaterThan(0);
     for (let i = 0; i < 600; i++) { audio.tick(); if (i % 60 === 40) audio.play(sfx('hop'), 0); }
     expect(FakeContext.last.started.length).toBe(first);
+  });
+  it('starts the game without sound when the phone has none to give yet, and brings the sound in later', async () => {
+    let made = 0, ready = false;
+    vi.stubGlobal('AudioContext', class extends Early { constructor() { super(ready); made++; } });
+    const audio = new GameAudio(true);
+    expect(() => audio.unlock()).not.toThrow();
+    expect(FakeContext.last.state, 'nothing is left lying about').toBe('closed');
+    expect(() => { for (let i = 0; i < 60 * 60; i++) { audio.play(sfx('hop'), 0); audio.mix(mixOf()); audio.tick(); } }).not.toThrow();
+    expect(made, 'it asks again').toBeGreaterThan(2);
+    expect(made, 'but less and less often').toBeLessThan(9);
+    ready = true;
+    audio.unlock();
+    await Promise.resolve();
+    expect(audio.awake, 'a touch brings it in at once').toBe(true);
+  });
+  it('comes on by itself on the title, with nobody touching anything', async () => {
+    let made = 0;
+    vi.stubGlobal('AudioContext', class extends Early { constructor() { super(++made >= 3); } });
+    const audio = new GameAudio(true);
+    audio.unlock();
+    for (let i = 0; i < 60 * 8; i++) { audio.mix(mixOf()); audio.tick(); await Promise.resolve(); }
+    expect(audio.awake).toBe(true);
   });
   it('works on an old Safari, and without any Web Audio at all', async () => {
     vi.stubGlobal('AudioContext', undefined);
