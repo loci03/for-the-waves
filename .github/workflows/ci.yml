@@ -153,7 +153,16 @@ jobs:
         run: |
           $WITHIN 180 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "autoplay=1&seed=7&fps=4"
           sleep 8
-          $WITHIN 150 xcrun simctl io "$SIM" screenshot $SCREEN "shots/${{ matrix.device }}-play.png"
+          # Said before the picture is taken: if that never comes, this tells what the machine was busy with.
+          busy() { echo "$1"; uptime; ps -Ao pcpu,time,comm -r | head -10; }
+          busy "Before the picture"
+          if ! $WITHIN 150 xcrun simctl io "$SIM" screenshot $SCREEN "shots/${{ matrix.device }}-play.png"; then
+            busy "No picture"
+            for name in WebKit.WebContent WebKit.GPU SimRenderServer; do
+              pid=$(pgrep -n -f "$name") && { echo "== $name"; $WITHIN 40 sample "$pid" 2 -mayDie | head -70; } || true
+            done
+            exit 1
+          fi
           { echo "### While playing"; echo '```'; uptime; vm_stat | head -8; top -l 1 -n 12 -o cpu | tail -13; echo '```'; } |
             tee -a "$GITHUB_STEP_SUMMARY"
           $WITHIN 90 xcrun simctl terminate "$SIM" "$APP_ID"
