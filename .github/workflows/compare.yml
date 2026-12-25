@@ -1,0 +1,86 @@
+name: Old game against new on the iPhone Duo
+
+# For one question, and to be removed with the next change: since the radio, a picture taken during play has been slow on
+# the simulated Duo. This times the same picture for four versions of the page in one and the same app.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['.github/workflows/compare.yml']
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  duo:
+    name: Old against new (${{ matrix.first }} first)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { first: radio, order: 'radio old quiet shark  old radio shark quiet  shark quiet radio old' }
+          - { first: old, order: 'old radio shark quiet  radio old quiet shark  quiet shark old radio' }
+    env:
+      APP_ID: com.wasabiari.forthewaves
+      WITHIN: ios/ci/within.sh
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v7
+        with:
+          name: app-for-testing
+          run-id: 51789340909
+          github-token: ${{ github.token }}
+      - name: Four pages
+        run: |
+          mkdir -p build pages shots && tar -xzf app.tgz -C build
+          git show 470ac50:index.html > pages/old.html
+          git show 20bcebd:index.html > pages/shark.html
+          git show 629971f:index.html > pages/radio.html
+          # without the sound that starts with the app
+          perl -pe '$n += s/;\w+\(\)&&\w+\.unlock\(\);/;/; END { die "found $n times\n" unless $n == 1 }' pages/radio.html > pages/quiet.html
+          cmp build/Products/Debug-iphonesimulator/ForTheWaves.app/index.html pages/radio.html
+          ls -l pages
+          ios/ci/choose-xcode.sh
+      - name: Start the Duo
+        timeout-minutes: 8
+        run: $WITHIN 420 xcrun simctl bootstatus "$DUO" -b
+      - name: Let it finish waking up
+        run: |
+          for _ in $(seq 20); do
+            [ "$(sysctl -n vm.loadavg | awk '{ print int($2) }')" -lt 6 ] && break
+            sleep 15
+          done
+          uptime
+      - name: Install the game
+        run: $WITHIN 150 xcrun simctl install "$DUO" build/Products/Debug-iphonesimulator/ForTheWaves.app
+      - name: Compare
+        timeout-minutes: 45
+        run: |
+          set +e
+          now() { perl -MTime::HiRes=time -e 'printf "%.1f", time'; }
+          since() { perl -MTime::HiRes=time -e 'printf "%.1f", time - $ARGV[0]' "$1"; }
+          used() { local pid; pid=$(pgrep -n -f "$1") && ps -o time= -p "$pid" | tr -d ' '; }
+          home=$(xcrun simctl get_app_container "$DUO" "$APP_ID" app)
+          i=0
+          for v in ${{ matrix.order }}; do
+            i=$((i + 1))
+            cp "pages/$v.html" "$home/index.html"
+            t=$(now); $WITHIN 180 xcrun simctl launch "$DUO" "$APP_ID" -ftwQuery "autoplay=1&seed=7&fps=4" > /dev/null; started=$(since "$t")
+            sleep 8
+            load=$(sysctl -n vm.loadavg | awk '{ print $2 }')
+            t=$(now); $WITHIN 120 xcrun simctl io "$DUO" screenshot --display=1 "shots/$i-$v.png" 2> /dev/null; ok=$?; took=$(since "$t")
+            echo "RESULT $i $v start=$started picture=$took exit=$ok load=$load web=$(used WebKit.WebContent) gpu=$(used WebKit.GPU) render=$(used SimRender) audio=$(used SimAudio)" | tee -a "$GITHUB_STEP_SUMMARY"
+            ps -Awwo pcpu=,time=,command= -r | head -7 | perl -pe 's{^(\s*\S+\s+\S+)\s+\S*/([^/\s]+)(\s.*)?$}{$1 $2}'
+            $WITHIN 90 xcrun simctl terminate "$DUO" "$APP_ID"
+          done
+          true
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: compare-${{ matrix.first }}
+          path: shots
+          retention-days: 7
