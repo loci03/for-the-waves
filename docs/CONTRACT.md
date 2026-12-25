@@ -14,9 +14,11 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
 
 - **Speed.** The ski cruises at `CRUISE` = 185 (55 knots; the classic did 150) and turns a little quicker. Police, raider,
   pink rider, rivals, gators, the shark and the ring regrowth are tuned to that number. Change it and you retune them all.
-- **Ramps.** You ride up the deck and leave from the lip (`src/sim/ramps.ts`), at the height the picture shows: rules and
-  drawing share `src/core/ramp.ts`. Dead straight up the middle is a PERFECT jump; the sides are solid; a flick on the way
-  up counts. Planes' wings and wrecks still launch you on contact, as in the classic.
+- **Ramps.** They have two slopes, back to back (asked for on 25 December): you ride up from either end and leave from the ridge
+  (`src/sim/ramps.ts`), at the height the picture shows: rules and drawing share `src/core/ramp.ts`. Dead straight up the
+  middle is a PERFECT jump from both ends; whoever comes down on the far slope rides down it; the sides are solid; a flick on the
+  way up counts. Planes' wings and wrecks still launch you on contact, as in the classic.
+- **Rivals keep off the sand.** They used to cut across islands when you crowded them or they fled; now they go along the beach.
 - **Handling**, as in the iPhone app of 17 December. A held turn digs its edge in (`carveHold`) and starts again on the other
   side; the keel stops a slide sooner than the engine gets going; in the air the ski holds its line. A small hop skims, a
   long drop squashes, costs a little speed and bounces (`rebound`), and spray comes off the outside of a turn.

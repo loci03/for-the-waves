@@ -11,7 +11,7 @@ type Layout = (g: Game) => Path | null;
 const STEP = 14;
 /** Elbow room for a rail: how far its pipe stays from everything already in the bay. */
 const ROOM = {
-  start: 215, shore: 34, flag: 80, ramp: 36, wreck: 95, plane: 90, ring: 22, float: 26, kelp: 20, swimmer: 34, pod: 60,
+  start: 215, shore: 34, flag: 80, ramp: 46, wreck: 95, plane: 90, ring: 22, float: 26, kelp: 20, swimmer: 34, pod: 60,
   sail: 90, rail: 130,
 } as const;
 
@@ -190,7 +190,7 @@ function trio(bay: Bay, end: Path[number], prev: Path[number], from: number, air
   }));
   const free = (o: Pt, things: readonly Pt[], room: number): boolean =>
     things.every((t) => hypot2(t.wx - o.wx, t.wy - o.wy) > room * room);
-  const ok = rings.every((o) => inOpen(bay, o.wx, o.wy, 20) && free(o, bay.rings, 24) && free(o, bay.ramps, 30)
+  const ok = rings.every((o) => inOpen(bay, o.wx, o.wy, 20) && free(o, bay.rings, 24) && free(o, bay.ramps, 42)
     && free(o, bay.buoys, 24) && free(o, bay.logs, 24) && free(o, bay.wrecks, 70) && free(o, bay.planes, 70)
     && bay.rails.every((rail) => rail.pts.includes(end) || distTo(rail.pts, o.wx, o.wy) > 30));
   if (ok) bay.rings.push(...rings);

@@ -56,6 +56,8 @@ export interface Rider extends Heading {
   grind: Grind | null;
   /** The ramp the ski is climbing right now. */
   ramp: Ramp | null;
+  /** The slope of it he came on by: 1 is the one the arrows of `face` run up, -1 the one behind the ridge. */
+  slope: number;
   boostT: number; boostCd: number;
   wipeT: number; invT: number; wipeDir: 1 | -1; wipeSplash: boolean;
   celebT: number; hopCd: number; bumpCd: number;
@@ -174,6 +176,8 @@ export interface Npc extends Heading {
   tx: number; ty: number; ret: number; after: Ramp | null;
   /** The one he is climbing. */
   ramp: Ramp | null;
+  /** The slope of it he came on by: 1 is the one the arrows of `face` run up, -1 the one behind the ridge. */
+  slope: number;
   /** `spin` is an extra turn of the ski while he is in the air. */
   air: boolean; hgt: number; vh: number; spin: number; spinV: number; wakeT: number;
   /** Which of the rivals' colours (NPC_BOX in art/crew.ts) this one wears. */
