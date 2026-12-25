@@ -29,7 +29,12 @@ export function rideOn(o: Heading, spd: number, dt: number): void {
 
 /** The rivals riding for fun, and what happens when you hit one. */
 export function stepNpcs(g: Game, dt: number): void {
-  for (const n of g.npcs) if (n.td) stepTakedown(g, n, dt); else stepRival(g, n, dt);
+  const { rampage } = g.shark, eaten = rampage?.phase === 'breach' ? rampage.tgt : null;
+  for (const n of g.npcs) {
+    // whoever is in its jaws has no more plans
+    if (n === eaten) continue;
+    if (n.td) stepTakedown(g, n, dt); else stepRival(g, n, dt);
+  }
 }
 
 function stepRival(g: Game, n: Npc, dt: number): void {

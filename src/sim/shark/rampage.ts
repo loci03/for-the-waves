@@ -34,13 +34,13 @@ const MEALS: Record<Kind, Meal> = {
   raider: { styles: ['crosswise', 'toss', 'leap'], bits: '#1f8a42' },
 };
 /** How long each takes, how high it comes out of the water, and what is said about it when, as a share of it. */
-interface Act { secs: number; rise: number; shout?: string; says?: readonly (readonly [number, string])[] }
+interface Act { secs: number; rise: number; shout?: string; /** When the shout comes: the punchline goes last. */ when?: number; says?: readonly (readonly [number, string])[] }
 const ACTS: Record<MealStyle, Act> = {
   gulp: { secs: 1.55, rise: 22 }, crosswise: { secs: 1.55, rise: 38 }, capsize: { secs: 1.55, rise: 30 }, drag: { secs: 1.55, rise: 18 },
-  deathroll: { secs: 1.55, rise: 38 }, leap: { secs: 1.5, rise: 60, shout: 'SKY SNACK!' },
-  toss: { secs: 2.1, rise: 38, shout: 'CATCH OF THE DAY!', says: [[0.24, 'WHOA-'], [0.44, 'NOT AGAIN!'], [0.64, 'GULP.']] },
-  swat: { secs: 1.8, rise: 20, shout: 'HOME RUN!', says: [[0.34, 'FOOOORE!']] },
-  sprint: { secs: 2.7, rise: 34, shout: 'HE CAN WALK ON WATER!', says: [[0.14, 'NOPE!'], [0.34, 'NOPE NOPE NOPE!'], [0.76, 'OH.']] },
+  deathroll: { secs: 1.55, rise: 38 }, leap: { secs: 1.5, rise: 60, shout: 'SKY SNACK!', when: 0.4 },
+  toss: { secs: 2.1, rise: 38, shout: 'CATCH OF THE DAY!', when: 0.64, says: [[0.24, 'WHOA-'], [0.44, 'NOT AGAIN!'], [0.64, 'GULP.']] },
+  swat: { secs: 1.8, rise: 20, shout: 'HOME RUN!', when: 0.72, says: [[0.34, 'FOOOORE!']] },
+  sprint: { secs: 2.7, rise: 34, shout: 'HE CAN WALK ON WATER!', when: 0.45, says: [[0.14, 'NOPE!'], [0.34, 'NOPE NOPE NOPE!'], [0.76, 'OH.']] },
   tow: { secs: 3, rise: 30, shout: 'NEW SKIER!', says: [[0.1, 'HEY! MY TURN!'], [0.5, 'IS HE HEAVIER?']] },
 };
 
@@ -156,9 +156,7 @@ function take(g: Game, R: Rampage): void {
   noise(g, 0.5, 0.3, 900, 100);
   sfx(g, 'snap');
   consume(g, R, seen);
-  const { quips } = MEALS[R.type], shout = ACTS[R.style].shout ?? MEALS[R.type].shout;
   K.kills++; K.spree++; R.kill = K.kills;
-  if (seen && shout) banner(g, shout, MG, 1.4, K.spree > 1 ? K.spree + ' IN A ROW' : quips ? c.pick(quips) : '');
   if (seen) wreck(g, R);
   if (seen) shake(g, 3);
 }
@@ -224,6 +222,11 @@ function consume(g: Game, R: Rampage, seen: boolean): void {
   }
 }
 
+/** What it says over the top of it, once you have seen for yourself. */
+function caption(g: Game, R: Rampage): void {
+  const { quips } = MEALS[R.type], shout = ACTS[R.style].shout ?? MEALS[R.type].shout;
+  if (shout) banner(g, shout, MG, 1.4, g.shark.spree > 1 ? g.shark.spree + ' IN A ROW' : quips ? g.crng.pick(quips) : '');
+}
 /** The noises, and what is left floating at the end. */
 function beats(g: Game, R: Rampage, before: number, p: number): void {
   const at = (when: number): boolean => before < when && p >= when, side = mealSide(R), c = g.crng;
@@ -248,8 +251,12 @@ export const mealSide = (R: Rampage): 1 | -1 => (Math.sin(R.kill * 2.1 + 0.6) > 
 
 /** He is not coming back up here. The next one like him comes from well behind you. */
 function sendHome(g: Game, n: Npc): void {
-  const r = g.rider, wx = r.wx - Math.sin(r.h) * 620, wy = r.wy + Math.cos(r.h) * 620;
-  if (landAhead(g, wx, wy, 60)) return;
+  const r = g.rider;
+  let wx = n.wx, wy = n.wy;
+  for (const turn of [0, 0.7, -0.7, 1.3, -1.3]) {
+    wx = r.wx - Math.sin(r.h + turn) * 620; wy = r.wy + Math.cos(r.h + turn) * 620;
+    if (!landAhead(g, wx, wy, 60)) break;
+  }
   Object.assign(n, { wx, wy, h: r.h, air: false, hgt: 0, vh: 0, spin: 0, spinV: 0, ramp: null, ret: 0 });
 }
 function eatIt(g: Game, R: Rampage, dt: number): void {
@@ -265,6 +272,7 @@ function eatIt(g: Game, R: Rampage, dt: number): void {
   if (R.type === 'npc') { R.tgt.wx = R.bx; R.tgt.wy = R.by; }
   const mouth = R.style === 'sprint' ? R.bx + mealSide(R) * runner(p) : R.bx;
   if (seen) for (const [when, words] of act.says ?? []) if (before < when && p >= when) pop(g, words, mouth, R.by - (R.style === 'toss' ? 70 : 24), FW, 1);
+  if (seen && before < (act.when ?? 0.3) && p >= (act.when ?? 0.3)) caption(g, R);
   if (seen) beats(g, R, before, p);
   if (seen && p > 0.25 && p < 0.85 && c.chance(dt * 36)) {
     fleck(g, R.bx, R.by, 12, 50, R.rise * 0.5, -10, 40, 150, 0.45, c.chance(0.3) ? MEALS[R.type].bits : FW, 0.4);

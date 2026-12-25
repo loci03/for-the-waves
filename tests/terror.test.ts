@@ -155,6 +155,8 @@ describe('it eats somebody else', () => {
         expect(secs).toBeGreaterThan(1.3);
         expect(least).toBeGreaterThan(0);
         expect(g.shark.kills).toBeGreaterThan(0);
+        // and he is out of it for good: the next one like him starts afresh, far away
+        if (type === 'npc') expect([g.npcs[0]!.air && g.npcs[0]!.hgt > 60, Math.hypot(g.npcs[0]!.wx - g.rider.wx, g.npcs[0]!.wy - g.rider.wy) > 250]).toEqual([false, true]);
       });
     }
   }
@@ -206,11 +208,13 @@ describe('it eats somebody else', () => {
       expect(said(g)).toMatch(/PTOO|BURP/);
     }
   });
-  it('and has something to say about it that fits on the screen', () => {
+  it('and has something to say about it, once you have seen it', () => {
     const g = startRun({ seed: 7 });
     ride(g, 2);
     taken(g, victim(g, 'npc')!, 'swat');
-    ride(g, 0.1);
+    ride(g, 1);
+    expect(banners(g)).not.toContain('HOME RUN!');
+    ride(g, 0.5);
     expect(banners(g)).toContain('HOME RUN!');
   });
 });
