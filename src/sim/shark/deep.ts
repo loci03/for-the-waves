@@ -6,7 +6,7 @@ import { curLevel } from '../progress';
 import { fleck, inView } from './common';
 import { startAttack } from './hunt';
 import { planProwl, stepProwl } from './prowl';
-import { startRampage, stepRampage } from './rampage';
+import { somebodyAhead, startRampage, stepRampage } from './rampage';
 import type { Game, SharkCameo, SharkIdle } from '../types';
 
 /* Between hunts: it goes about its day, and the clock runs down to feeding time. */
@@ -108,6 +108,10 @@ function showFin(g: Game, u: number): boolean {
 
 /* ---------- its day ---------- */
 
+/** Looks round this many times for somebody to eat. After that a rival comes along, poor man. */
+const PATIENCE = 4;
+/** Seconds each sight lasts. */
+const IDLES = { cruise: 3.6, tail: 1.5, spy: 2.4, leap: 1.4, chomp: 2.2 } as const;
 function plan(g: Game, dt: number): void {
   const K = g.shark, r = g.rng;
   planProwl(g, dt);
@@ -115,10 +119,13 @@ function plan(g: Game, dt: number): void {
   K.ambCd -= dt;
   if (K.ambCd <= 0) {
     K.ambCd = r.rnd(11, 22);
-    const a = r.angle(), d = r.rnd(150, 300), roll = r.next();
-    const kind = roll < 0.42 ? 'cruise' : roll < 0.82 ? 'tail' : 'spy';
+    // mostly where you are looking
+    const a = g.rider.h + (r.angle() - Math.PI) * 0.35, near = r.rnd(150, 300), roll = r.next();
+    const kind = roll < 0.3 ? 'cruise' : roll < 0.48 ? 'tail' : roll < 0.64 ? 'spy' : roll < 0.84 ? 'leap' : 'chomp';
+    // the ones that take their time start further off
+    const d = near + (kind === 'spy' || kind === 'chomp' ? 70 : 0);
     K.amb = {
-      kind, t: 0, dur: kind === 'cruise' ? 3.6 : 1.5, ang: r.angle(), up: 0,
+      kind, t: 0, dur: IDLES[kind], ang: r.angle(), up: 0,
       wx: g.rider.wx + Math.sin(a) * d, wy: g.rider.wy - Math.cos(a) * d,
     };
     if (g.crng.chance(0.4)) sfx(g, 'growl');
@@ -128,7 +135,9 @@ function plan(g: Game, dt: number): void {
   // it kills where you can see it. If nobody is there it looks again in a moment, or keeps you company
   K.cameoCd = 1.2;
   if (g.run.cycleT <= 34) return;
-  if (startRampage(g) || r.chance(0.9)) return;
+  if (startRampage(g)) { K.hungry = 0; return; }
+  if (++K.hungry >= PATIENCE) { K.hungry = 0; somebodyAhead(g); }
+  if (r.chance(0.9)) return;
   K.cameoCd = r.rnd(16, 28);
   K.cameo = { t: 0, dur: 5, side: r.sign() };
   stepCameo(g, K.cameo, 0);
@@ -170,8 +179,17 @@ function stepIdle(g: Game, A: SharkIdle, dt: number): void {
       plume(g, A.wx, A.wy, 18);
       if (inView(g, A.wx, A.wy)) { noise(g, 0.4, 0.24, 900, 150); shake(g, 2); }
     }
+  } else if (A.kind === 'leap') {
+    A.up = Math.sin(clamp(p / 0.86, 0, 1) * Math.PI);
+    if (passed(0.03)) splashCrown(g, A.wx, A.wy, 16, 110);
+    if (passed(0.86)) {
+      splashCrown(g, A.wx, A.wy, 34, 150);
+      plume(g, A.wx, A.wy, 26);
+      if (inView(g, A.wx, A.wy)) { noise(g, 0.5, 0.3, 700, 90); shake(g, 4); }
+    }
   } else {
     A.up = Math.sin(p * Math.PI);
+    if (A.kind === 'chomp' && (passed(0.3) || passed(0.48) || passed(0.66)) && inView(g, A.wx, A.wy)) sfx(g, 'snap');
     if (A.up > 0.2 && c.chance(dt * 15)) fleck(g, A.wx, A.wy, 6, 18, A.up * 18, -12, -12, 120, 0.35);
     if (passed(0.85)) splashCrown(g, A.wx, A.wy, 16, 95);
   }

@@ -173,9 +173,11 @@ function ambush(g: Game, K: Shark): boolean {
   return true;
 }
 
+/** Seconds its head is out of the water for one. */
+export const SNAP_TIME = 0.42;
 function snapping(g: Game, K: Shark, dt: number, near: boolean, t0: number, t1: number): void {
   K.snapT -= dt;
-  if (near && K.snapT <= 0) { K.snapT = g.crng.rnd(t0, t1); sfx(g, 'snap'); }
+  if (near && K.snapT <= 0) { K.snapT = g.crng.rnd(t0, t1); K.snapped = SNAP_TIME; sfx(g, 'snap'); }
 }
 
 /* ---------- the bite from below ---------- */

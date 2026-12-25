@@ -242,7 +242,7 @@ function drawBoat(p: Painter, v: View, g: Game, e: Boat, x: number, y: number): 
 function drawTowBoat(p: Painter, v: View, g: Game, e: SkiBoat, x: number, y: number): void {
   y += bob(g.t * 2 + e.wx, 1);
   p.live(shootTowboat(g, e, v.head), x, y);
-  if (e.down > 0) return;
+  if (e.down > 0 && !(inJaws(g, e) && g.shark.rampage?.style === 'tow')) return;
   const [px, py] = towPoint(g, e, v.head), [hx, hy] = handle(e, v.head);
   towRope(p, x + px, y + py, v.sx(e.skx, e.sky) + hx, v.sy(e.skx, e.sky) - e.air + hy);
 }

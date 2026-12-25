@@ -11,6 +11,8 @@ import type { Game, SharkProwl } from '../types';
 
 /** Seconds it takes to pass under you, from the ring on the water to the jaws, and that they are out of it. */
 export const UNDER_TIME = 2.5, RISE_TIME = 1.05, JAWS_TIME = 0.55;
+/** How far into that they are at their widest: they are aimed at where you will be then, not a moment before. */
+const BITE_AT = 0.18;
 /** What a bite costs, as much as that of anything else in the bay. It is feeding time that kills. */
 const RINGS = 5, NEAR_MISS = 1000;
 
@@ -58,7 +60,7 @@ export function stepProwl(g: Game, P: SharkProwl, dt: number): void {
       return;
     case 'jaws':
       if (at(0.4)) { sfx(g, 'chomp'); shockwave(g, P.wx, P.wy, 12, 74, 0.45, FW); }
-      if (P.t > 0.08 && P.t < 0.4 && !P.resolved && fromRider(g, P.wx, P.wy) < 17) bitten(g, P);
+      if (P.t > 0.06 && P.t < 0.4 && !P.resolved && fromRider(g, P.wx, P.wy) < 17) bitten(g, P);
       if (P.t < JAWS_TIME) return;
       if (!P.resolved && fromRider(g, P.wx, P.wy) < 150) { g.run.score += NEAR_MISS; pop(g, 'DODGED IT! +' + fmt(NEAR_MISS), r.wx, r.wy, AG, 1); }
       K.prowl = null;
@@ -66,7 +68,7 @@ export function stepProwl(g: Game, P: SharkProwl, dt: number): void {
 }
 /** It picks its spot at once, where the line or the lazy curve you are on would take you: all of the warning is time to cut away. */
 function rise(g: Game, P: SharkProwl): boolean {
-  const r = g.rider, { wx, wy } = whereIn(g, RISE_TIME);
+  const r = g.rider, { wx, wy } = whereIn(g, RISE_TIME + BITE_AT);
   if (r.air || landAhead(g, wx, wy, 24)) return false;
   P.phase = 'rise'; P.t = 0; P.wx = wx; P.wy = wy;
   sfx(g, 'lunge');

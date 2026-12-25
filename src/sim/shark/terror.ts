@@ -22,7 +22,8 @@ export function spreadTerror(g: Game, dt: number): void {
 
   scareBeach(g, wx, wy, 210, true);
   for (const n of g.npcs) {
-    if (!near(n, 240)) continue;
+    // the one in its mouth has other lines
+    if (!near(n, 240) || (K.rampage?.tgt === n && K.rampage.phase === 'breach')) continue;
     n.fleeT = 0.7; n.fleeX = wx; n.fleeY = wy;
     yell(['SHARK!', 'GO GO GO!', 'GET OUT!'], n.wx, n.wy, 1.2);
   }

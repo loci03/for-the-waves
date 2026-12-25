@@ -1,4 +1,4 @@
-import { AG, FW } from '../../core/palette';
+import { AG, CY, FW, INK } from '../../core/palette';
 import { clamp, lerp } from '../../core/math';
 import { CHOPPER, GUNBOAT, PATROL } from '../../art/fleet3d';
 import { RAIDER_BOX } from '../../art';
@@ -6,20 +6,26 @@ import type { Model } from '../../art/carve';
 import { SKI } from '../../art/ski3d';
 import { STILLS } from '../../art/stills';
 import type { Painter } from '../../gfx/painter';
-import type { Feast, FeastKind, Game, Sacrifice } from '../../sim/types';
+import type { Debris, Feast, FeastKind, Game, Sacrifice } from '../../sim/types';
 import type { View } from '../view';
 import { LOW, animal, bow, collar, grown, sideways } from './body';
 import { alarm, circleOf, settle, shadow, sinkBelow } from './common';
 
 /* Two scenes that have the shark to themselves: it takes a chaser apart, and your friend takes the bite for you. */
 
+/** A helmet with nobody in it, or a pair of trunks. */
+function keepsake(p: Painter, d: Debris, x: number, y: number): void {
+  if (d.what === 'lid') { p.rect(x - 3, y - 4, 7, 5, INK); p.rect(x - 2, y - 4, 5, 3, d.col); p.rect(x - 2, y - 2, 3, 1, CY); return; }
+  p.rect(x - 4, y - 3, 9, 6, INK); p.rect(x - 3, y - 2, 7, 2, d.col); p.rect(x - 3, y, 3, 2, d.col); p.rect(x + 1, y, 3, 2, d.col); p.rect(x - 1, y - 2, 1, 1, FW);
+}
 /** What is left of a feast, drifting. */
 export function debris(p: Painter, v: View, g: Game): void {
   for (const d of g.debris) {
     if (!v.sees(d.wx, d.wy, 20)) continue;
     const x = Math.round(v.sx(d.wx, d.wy)), y = v.sy(d.wx, d.wy);
     p.alpha = clamp(1 - d.t / 22, 0, 1) * 0.9;
-    p.rect(x, Math.round(y + Math.sin(g.t * 2 + d.wx)), 3, 2, d.col);
+    if (d.what) keepsake(p, d, x, Math.round(y + Math.sin(g.t * 2 + d.wx)));
+    else p.rect(x, Math.round(y + Math.sin(g.t * 2 + d.wx)), 3, 2, d.col);
     p.rect(x - 2, Math.round(y) + 2, 7, 1, FW, 0.35);
   }
   p.alpha = 1;

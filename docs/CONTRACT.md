@@ -26,8 +26,20 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
   comes past beside you and snaps without biting, and if you hold a straight line too long it comes up ahead of you, once in
   a row, with a closing ring and CUT! for a warning. `pressure(g)` in `deep.ts` is how close it is, 0 to 1: the hunt music and
   the heartbeat you feel both follow it. The hunt music has its own steps, so the level's song goes on where it was.
-- **The shark as a solid.** Under water, coming up and with you in its jaws it is made of cubes (`src/art/shark3d.ts`, drawn by
-  `src/scene/shark/body.ts`). The maw, the pounce, the roll and its meals are still the classic's pictures.
+- **The shark's look.** All of it is one solid made of cubes (`src/art/shark3d.ts`, posed by `src/scene/shark/body.ts`): near
+  black, scarred, with a harpoon stub, and with a red mouth after its first kill. Only the fin at the surface is still a flat
+  picture, and a new one. None of the classic's shark pictures are left.
+- **It terrorizes the bay all the time**, not only at feeding time (`src/sim/shark/`):
+  - `rampage.ts`: it takes people where you can see them and nowhere else. It stays on somebody's tail until they are in front
+    of you, gives up after 5 s, and ploughs on at half your speed while it eats so that you see all of it. Up to three in a
+    row, about one a minute. If nobody is there for a while, a rival you left behind turns up ahead (`somebodyAhead`).
+  - There are ten ways to go (`MealStyle`, drawn in `scene/shark/meals.ts`), never the same twice running where there is a
+    choice. `ACTS` has how long each takes and what is said when; `MEALS` who may go how.
+  - `prowl.ts`: a dark shape passes under your ski, and from level 2 on it may come back up where your line takes you, with a
+    closing ring for a warning. A bite costs your ski and 5 rings, never the run. A dodge pays 1,000, a jump over it 5,000.
+  - In a hunt it can go out of sight for 2 to 3 s (WHERE DID IT GO?). The strike comes as soon as that is over.
+- **Jokes.** The victims get them, the shark is never the joke: it stays frightening. Last words, a gull that takes the fin for
+  a post (`scene/shark/gull.ts`), what it spits out (`Debris.what`) and the line under EATEN (`EPITAPHS`).
 - **Vibration and hands.** Rings (at most one knock every 75 ms), the boost and the end of a rail can be felt. The pause menu
   sets vibration to off, light or full, and puts turbo under the left thumb; speed and loot then change corners with it.
 

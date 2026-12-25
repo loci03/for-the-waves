@@ -10,7 +10,8 @@ import { text } from '../../ui/text';
 import { LOW, animal, breach, grown, swimmer } from './body';
 import { SHADOW, bigFin, blink, blot, circleOf, fin, front, menace, rowOf, settle, shadow, sinkBelow, trail } from './common';
 import { closingRing } from './hunt';
-import { rearing } from './meals';
+import { rearing, soaring } from './meals';
+import { gullOn } from './gull';
 
 /* Between hunts: something to see out there, and the fins that close in before feeding time. */
 
@@ -32,11 +33,14 @@ export function underIdle(p: Painter, v: View, g: Game): void {
 }
 export function queueIdle(v: View, g: Game): void {
   const K = g.shark, { amb: A, rampage: R } = K;
-  if (A) v.queue(A.wx, A.wy, 60, A.kind === 'cruise' ? cruise : A.kind === 'tail' ? tail : spyHop, A);
+  if (A) v.queue(A.wx, A.wy, 60, SIGHTS[A.kind], A);
   if (K.prowl && K.prowl.phase !== 'under') front(v, rising, K.prowl);
   if (K.cameo) v.queue(K.cwx, K.cwy, 40, pacing, K);
   if (R?.phase === 'chase') v.queue(R.wx, R.wy, 40, chasing, R);
 }
+
+type Sight = (p: Painter, v: View, g: Game, A: SharkIdle, x: number, y: number) => void;
+const SIGHTS: Record<SharkIdle['kind'], Sight> = { cruise, tail, spy: spyHop, leap: leaping, chomp: snapper };
 
 /** Below this much of the fin showing it has gone. */
 const GONE = 0.06;
@@ -56,6 +60,7 @@ function cruiseWake(p: Painter, v: View, g: Game, A: SharkIdle, x: number, y: nu
 }
 function cruise(p: Painter, _v: View, g: Game, A: SharkIdle, x: number, y: number): void {
   if (A.up < GONE) return;
+  if (!A.stalk) gullOn(p, g, A, A.t / A.dur, x, y + 4, (0.45 + 0.45 * A.up) * (1 + menace(g) * 0.2));
   fin(p, x, y + 4 + Math.round(Math.sin(g.t * 8)), (0.45 + 0.45 * A.up) * (1 + menace(g) * 0.2));
 }
 
@@ -75,7 +80,21 @@ function spyHop(p: Painter, v: View, g: Game, A: SharkIdle, x: number, y: number
   }, 24);
 }
 
-function pacing(p: Painter, _v: View, g: Game, _K: Shark, x: number, y: number): void {
+/** Clear of the water, just because it can. */
+function leaping(p: Painter, v: View, g: Game, A: SharkIdle, x: number, y: number): void {
+  const side = Math.sin(A.wx) > 0 ? 1 : -1, fly = clamp(A.t / A.dur / 0.86, 0, 1);
+  if (fly < 1) soaring(p, v, g, A, A.t, x + side * (fly * 96 - 48), y, side, fly, 1.35);
+}
+/** Its jaws going at the surface: at what, nobody knows. */
+function snapper(p: Painter, v: View, g: Game, A: SharkIdle, x: number, y: number): void {
+  const side = Math.sin(A.wx) > 0 ? 1 : -1, q = A.t / A.dur, bite = Math.abs(Math.sin(clamp((q - 0.12) / 0.54, 0, 1) * Math.PI * 3));
+  rearing(p, v, g, A, A.t, x, y + 3, A.up ** 0.6, {
+    k: grown(g, 1.4), sway: A.t * 5, gape: bite, turn: { spin: side * (2.2 + Math.sin(A.t * 4) * 0.3), pitch: -0.75, roll: side * 0.35 },
+  }, 28);
+}
+
+function pacing(p: Painter, _v: View, g: Game, K: Shark, x: number, y: number): void {
+  if (K.cameo) gullOn(p, g, K.cameo, K.cameo.t / K.cameo.dur, x, y + 4, 0.92);
   p.alpha = 0.9;
   fin(p, x, y + 4 + Math.round(Math.sin(g.t * 5) * 1.5), 0.92);
   p.alpha = 1;

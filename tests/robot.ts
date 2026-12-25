@@ -181,7 +181,7 @@ const LIMITS: [string, number, (g: Game) => number][] = [
 const SCENES: [string, number, (g: Game) => unknown][] = [
   ['charge', 3.9, (g) => g.shark.st === 'charge' && g.shark.charge], ['circle', 1.5, (g) => g.shark.st === 'circle'],
   ['lunge', 1, (g) => g.shark.st === 'lunge'], ['breach', 0.7, (g) => g.shark.st === 'breach'],
-  ['eat', 1.5, (g) => g.shark.st === 'eat'], ['rampage', 4.4, (g) => g.shark.rampage],
+  ['eat', 1.5, (g) => g.shark.st === 'eat'], ['rampage', 8.2, (g) => g.shark.rampage],
   ['cameo', 5.2, (g) => g.shark.cameo], ['idle shark', 3.8, (g) => g.shark.amb], ['feast', 2.8, (g) => g.feast],
   ['sacrifice', 2.4, (g) => g.sac], ['police', 180, (g) => g.cops.length], ['one chaser', 130, (g) => g.cops[0]],
   ['raider', 120, (g) => g.raider], ['loot', 2.3, (g) => g.loot], ['companion', 125, (g) => g.comp],
@@ -266,7 +266,7 @@ export class Referee {
     };
     watch('the rider', g.rider, 4, g.shark.st === 'eat');
     for (const n of g.npcs) watch('a rival', n, 5, n.td !== null);
-    for (const b of g.bay.boats) watch('a boat', b, 6, false);
+    for (const b of g.bay.boats) watch('a boat', b, 6, b.gone > 0);
     for (const b of g.bay.skiboats) watch('a tow boat', b, 6, b.down > 0);
     for (const s of g.bay.sails) watch('a sailboat', s, 9, false);
     for (const c of g.cops) watch('the police', c, 5, false);

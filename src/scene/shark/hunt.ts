@@ -1,11 +1,11 @@
 import { FW, INK, YL } from '../../core/palette';
 import { bearingOf, clamp, lerp } from '../../core/math';
 import type { Painter } from '../../gfx/painter';
-import { PASS_TIME } from '../../sim/shark/hunt';
+import { PASS_TIME, SNAP_TIME } from '../../sim/shark/hunt';
 import type { Game, Shark } from '../../sim/types';
 import { text } from '../../ui/text';
 import type { View } from '../view';
-import { breaching, swimmer } from './body';
+import { animal, breaching, grown, swimmer } from './body';
 import { queueCharge, underCharge } from './charge';
 import { RED, SHADOW, alarm, bigFin, blink, blot, circleOf, fin, flicker, front, rear, rowOf, settle, trail } from './common';
 
@@ -85,6 +85,7 @@ function stalk(p: Painter, v: View, g: Game, K: Shark): void {
     if (high > 0.1) fin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)) + 5, high);
     return;
   }
+  if (K.snapped > 0 && K.dist < 80) { snap(p, v, g, K); return; }
   p.alpha = paleness(v, K);
   if (K.dist < 90) {
     const to = bearingOf(g.rider.wx - K.wx, g.rider.wy - K.wy);
@@ -92,6 +93,14 @@ function stalk(p: Painter, v: View, g: Game, K: Shark): void {
   }
   bigFin(p, edgeX(v, K), edgeY(v, K) + Math.round(Math.sin(g.t * 5) * 1.5));
   p.alpha = 1;
+}
+/** Its head comes out for a bite at your stern. */
+function snap(p: Painter, v: View, g: Game, K: Shark): void {
+  const q = 1 - K.snapped / SNAP_TIME, at = bearingOf(g.rider.wx - K.wx, g.rider.wy - K.wy) - v.head, side = K.read.side;
+  animal(p, g, K, g.t, edgeX(v, K), edgeY(v, K) - Math.sin(q * Math.PI) * 16, {
+    k: grown(g, 1.2), sway: g.t * 9, gape: q < 0.6 ? 1 : 0.1, tilt: 0.8, about: [0, -8, 0],
+    turn: { spin: at, pitch: -0.25, roll: -side * 1.4 * Math.sin(q * Math.PI) ** 0.5 },
+  });
 }
 /** Close up the tail shows too, cutting the water behind the dorsal. */
 function tailTip(p: Painter, v: View, wx: number, wy: number): void {

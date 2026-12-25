@@ -182,6 +182,9 @@ export function drawOverDeck(k: Kit): void {
   });
 }
 
+/** The first time it is always the first. None may be longer than that one: the smallest screens have no room for it. */
+export const EPITAPHS = ['THE OCEAN ALWAYS WINS', 'NEEDED MORE SALT', 'WOULD EAT AGAIN', 'YOU WERE THE SPECIAL', 'BEST SERVED WET', 'TELL MY SKI GOODBYE', 'A BALANCED BREAKFAST', 'TASTES LIKE SUNSCREEN'];
+const epitaphOf = (g: Game): string => (g.run.hi <= 0 ? EPITAPHS[0]! : EPITAPHS[Math.floor(g.run.t * 7 + g.run.score) % EPITAPHS.length]!);
 /** Room for the portrait, in pixels of the smallest text. */
 const PORTRAIT = 88;
 /** What got you, with its portrait. Returns how tall that is. */
@@ -190,7 +193,7 @@ function epitaph(k: Kit, cx: number, y: number): number {
   const drop = (1 - eased(t, 0.15, 0.4)) * 80, show = clamp((t - 0.3) / 0.25, 0, 1);
   text(p, eaten ? 'EATEN' : 'BOOM', cx, y - drop, { sc: 4 * u, col: eaten ? MG : OR, align: 'c', out: INK });
   // the big word swings a little too low before it settles
-  const why = eaten ? 'THE OCEAN ALWAYS WINS' : 'THE RAIDER GOT YOU';
+  const why = eaten ? epitaphOf(g) : 'THE RAIDER GOT YOU';
   if (t > 0.5) text(p, why, cx, y + 34 * u, { sc: u, col: '#7ab8d8', align: 'c' });
   const spr = eaten ? STILLS.shark() : STILLS.raider(), by = eaten ? u : s, w = spr.w * by, h = spr.h * by, room = PORTRAIT * u;
   p[eaten ? 'lit' : 'img'](spr, Math.round(cx - w / 2), Math.round(y + 46 * u + (room - h) / 2 + (1 - show) * 12), w, h, show);

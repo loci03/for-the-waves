@@ -332,6 +332,12 @@ export interface Shark extends Pt {
   lost: number;
   /** Seconds to the next sprint, burst of speed and snap of the jaws. */
   subT: number; burstT: number; snapT: number;
+  /** How often it has looked round for somebody to eat and found nobody. */
+  hungry: number;
+  /** Seconds left of the last of those snaps. */
+  snapped: number;
+  /** What it did with the last of them, so that it does something else with the next. */
+  lastMeal: MealStyle | null;
   /** Seconds before it may strike again after a miss, before the next charge, cameo or kill, idle sight and prowl. */
   missCd: number; chargeCd: number; cameoCd: number; ambCd: number; prowlCd: number;
   /** Kills one after the other, and all of them in this run. */
@@ -384,9 +390,9 @@ export interface SharkCameo { t: number; dur: number; side: 1 | -1 }
  * (wx, wy) is where it is, then where it comes up.
  */
 export interface SharkProwl extends Pt { phase: 'under' | 'rise' | 'jaws'; t: number; side: 1 | -1; strikes: boolean; resolved: boolean }
-/** Something to see in the distance: a fin going by, a tail slapping the water, the head up for a look round. */
+/** Something to see in the distance: a fin going by, a tail slapping the water, the head up for a look round, a leap for the fun of it, teeth. */
 export interface SharkIdle extends Pt {
-  kind: 'cruise' | 'tail' | 'spy'; t: number; dur: number;
+  kind: 'cruise' | 'tail' | 'spy' | 'leap' | 'chomp'; t: number; dur: number;
   /** Heading of the cruising fin (radians). */
   ang: number;
   /** One that means you: how fast the water it swims in keeps up with you. */
@@ -399,11 +405,15 @@ export type Prey =
   | { type: 'npc'; tgt: Npc } | { type: 'boat'; tgt: Boat } | { type: 'skier'; tgt: SkiBoat } | { type: 'fish'; tgt: Fish }
   | { type: 'gator'; tgt: Gator } | { type: 'wader'; tgt: BeachPerson } | { type: 'pod'; tgt: Pod }
   | { type: 'swim'; tgt: Swimmer } | { type: 'police'; tgt: Cop } | { type: 'raider'; tgt: Raider };
-/** How a kill looks: swallowed whole, clamped across the mouth, hull stood on end, pulled under, rolling over and over. */
-export type MealStyle = 'gulp' | 'crosswise' | 'capsize' | 'drag' | 'deathroll';
+/**
+ * How a kill looks: swallowed whole, clamped across the mouth, hull bitten in two, pulled under, rolling over and over. Then the
+ * ones with a joke in them: thrown up and caught, taken right out of the water, hit for six with the tail, only the ski eaten
+ * while its rider runs for it across the water, and a turn on the end of the tow rope.
+ */
+export type MealStyle = 'gulp' | 'crosswise' | 'capsize' | 'drag' | 'deathroll' | 'toss' | 'leap' | 'swat' | 'sprint' | 'tow';
 /** It is after somebody else. (wx, wy) is the fin; the prey, already out of the game or not, stays in `tgt`. */
 export type Rampage = Prey & Pt & {
-  /** 'chase' lasts 2.6 s; in 'breach' (1.55 s) it eats, at (bx, by). */
+  /** 'chase' lasts until you have it in front of you, 5 s at most; in 'breach' (`dur`) it eats, at (bx, by). */
   phase: 'chase' | 'breach';
   /** Seconds into the phase, and its length. */
   t: number; dur: number;
@@ -411,6 +421,10 @@ export type Rampage = Prey & Pt & {
   style: MealStyle;
   /** Pixels the jaws are above the water, 0..38, and whether they are shut on this beat. */
   rise: number; chomp: boolean;
+  /** Which kill of the run this is. */
+  kill: number;
+  /** Pixels a second it is ploughing on at. */
+  vx: number; vy: number;
 };
 
 export type FeastKind = CopKind | 'raider';
@@ -427,7 +441,8 @@ export interface Feast extends Pt {
   chomp: boolean;
 }
 /** Wreckage of a feast. It drifts for 22 seconds. */
-export interface Debris extends Pt { t: number; col: string }
+/** A splinter, or something with a story: a helmet, a pair of trunks. */
+export interface Debris extends Pt { t: number; col: string; what?: 'lid' | 'trunks' }
 
 /* ---------------------------------------------------------------- effects */
 

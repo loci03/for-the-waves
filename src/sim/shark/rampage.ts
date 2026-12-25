@@ -1,35 +1,48 @@
-import { FW, MG, OR } from '../../core/palette';
+import { FW, MG, OR, YL } from '../../core/palette';
 import { clamp, follow } from '../../core/math';
 import { banner, noise, plume, pop, sfx, shake, sharkSplash, splashCrown, spray } from '../fx';
 import { endPursuit } from '../law';
 import { curLevel } from '../progress';
 import { scareBeach } from '../wild';
 import { fleck, turnAway } from './common';
+import { CRUISE } from '../rider';
 import { landAhead } from '../land';
 import type { Game, MealStyle, Npc, Prey, Pt, Rampage } from '../types';
 
 /* When it is not after you it is after somebody else. */
 
-const CHASE_TIME = 2.2, MEAL_TIME = 1.55;
+/** Seconds it is on somebody's tail at least, and how long it waits at most for you to be looking. */
+const CHASE_TIME = 1.2, WAITS = 5;
 /** A kill further off than this is heard at most. */
 const SIGHT = 620;
+/** It ploughs on with what it has caught, at this much of your speed, so that you do not leave it behind at once. */
+const SURGE = 0.5;
 
 type Kind = Prey['type'];
-interface Meal { style: MealStyle; /** Wreckage and scraps. */ bits: string; shout?: string }
+interface Meal { styles: readonly MealStyle[]; /** Wreckage and scraps. */ bits: string; shout?: string; quips?: readonly string[] }
+const TRUNKS = ['STAY ON YOUR TOWEL', 'THE WATER WAS LOVELY', 'NO REFUNDS'];
 const MEALS: Record<Kind, Meal> = {
-  npc: { style: 'crosswise', bits: '#b48ae8', shout: 'RIDER DOWN!' },
-  boat: { style: 'capsize', bits: '#e6edf4', shout: 'HULL CRUSHED!' },
-  skier: { style: 'drag', bits: '#ff5a1f', shout: 'SNATCHED!' },
-  fish: { style: 'gulp', bits: '#7fd4e8', shout: 'GULP!' },
-  gator: { style: 'deathroll', bits: '#2f6b3a', shout: 'DEATH ROLL!' },
-  wader: { style: 'drag', bits: '#e8a878', shout: 'SWIMMER GONE!' },
-  pod: { style: 'deathroll', bits: '#a8c4d8', shout: 'IT TOOK A DOLPHIN!' },
-  swim: { style: 'drag', bits: '#e8a878', shout: 'SWIMMER GONE!' },
-  police: { style: 'crosswise', bits: '#39b6ff' },
-  raider: { style: 'crosswise', bits: '#1f8a42' },
+  npc: { styles: ['crosswise', 'toss', 'leap', 'swat', 'sprint'], bits: '#b48ae8', shout: 'RIDER DOWN!', quips: ['HE OWED ME MONEY', 'TIP NOT INCLUDED', 'THAT SKI WAS RENTED'] },
+  boat: { styles: ['capsize'], bits: '#e6edf4', shout: 'HULL CRUSHED!', quips: ['TWO FOR THE PRICE OF ONE', 'NOW IN TWO SIZES', 'SO MUCH FOR THE DEPOSIT'] },
+  skier: { styles: ['drag', 'tow', 'leap'], bits: '#ff5a1f', shout: 'SNATCHED!', quips: ['THE BOAT HAS NOT NOTICED', 'HE LET GO'] },
+  fish: { styles: ['gulp'], bits: '#7fd4e8', shout: 'GULP!', quips: ['JUST A SNACK'] },
+  gator: { styles: ['deathroll', 'toss'], bits: '#2f6b3a', shout: 'DEATH ROLL!', quips: ['WRONG NEIGHBORHOOD'] },
+  wader: { styles: ['drag'], bits: '#e8a878', shout: 'SWIMMER GONE!', quips: TRUNKS },
+  pod: { styles: ['deathroll', 'leap'], bits: '#a8c4d8', shout: 'IT TOOK A DOLPHIN!' },
+  swim: { styles: ['drag', 'toss'], bits: '#e8a878', shout: 'SWIMMER GONE!', quips: TRUNKS },
+  police: { styles: ['crosswise'], bits: '#39b6ff' },
+  raider: { styles: ['crosswise', 'toss', 'leap'], bits: '#1f8a42' },
 };
-/** How high each kind of kill comes out of the water. */
-const RISE: Record<MealStyle, number> = { gulp: 22, crosswise: 38, capsize: 30, drag: 18, deathroll: 38 };
+/** How long each takes, how high it comes out of the water, and what is said about it when, as a share of it. */
+interface Act { secs: number; rise: number; shout?: string; says?: readonly (readonly [number, string])[] }
+const ACTS: Record<MealStyle, Act> = {
+  gulp: { secs: 1.55, rise: 22 }, crosswise: { secs: 1.55, rise: 38 }, capsize: { secs: 1.55, rise: 30 }, drag: { secs: 1.55, rise: 18 },
+  deathroll: { secs: 1.55, rise: 38 }, leap: { secs: 1.5, rise: 60, shout: 'SKY SNACK!' },
+  toss: { secs: 2.1, rise: 38, shout: 'CATCH OF THE DAY!', says: [[0.24, 'WHOA-'], [0.44, 'NOT AGAIN!'], [0.64, 'GULP.']] },
+  swat: { secs: 1.8, rise: 20, shout: 'HOME RUN!', says: [[0.34, 'FOOOORE!']] },
+  sprint: { secs: 2.7, rise: 34, shout: 'HE CAN WALK ON WATER!', says: [[0.14, 'NOPE!'], [0.34, 'NOPE NOPE NOPE!'], [0.76, 'OH.']] },
+  tow: { secs: 3, rise: 30, shout: 'NEW SKIER!', says: [[0.1, 'HEY! MY TURN!'], [0.5, 'IS HE HEAVIER?']] },
+};
 
 /** Everything in the water that it could go for, riders and dolphins alike. */
 function menu(g: Game): Prey[] {
@@ -59,21 +72,37 @@ function stillThere(g: Game, R: Prey): boolean {
   }
 }
 
-/** Will you see it taken? Where it is by then, as seen from where you are by then. */
-function onStage(g: Game, P: Prey): boolean {
-  const r = g.rider, at = mouthful(P), o = P.tgt, h = 'h' in o ? o.h : 0, spd = 'spd' in o ? o.spd : P.type === 'boat' || P.type === 'skier' ? 92 : 0;
-  const dx = at.wx + Math.sin(h) * spd * CHASE_TIME - r.wx - r.velx * CHASE_TIME, dy = at.wy - Math.cos(h) * spd * CHASE_TIME - r.wy - r.vely * CHASE_TIME;
-  const sin = Math.sin(r.h), cos = Math.cos(r.h), ahead = dx * sin - dy * cos;
-  return ahead > -20 && ahead < 400 && Math.abs(dx * cos + dy * sin) < 100 + ahead * 0.35;
+/** One of the rivals you have left behind turns up over the horizon in front of you, taking it easy. */
+export function somebodyAhead(g: Game): void {
+  const r = g.rider, n = g.npcs.find((q) => !q.td && !q.ramp && !q.air && Math.hypot(q.wx - r.wx, q.wy - r.wy) > 560);
+  const sin = Math.sin(r.h), cos = Math.cos(r.h), side = g.rng.rnd(-70, 70), wx = r.wx + sin * 560 + cos * side, wy = r.wy - cos * 560 + sin * side;
+  if (!n || landAhead(g, wx, wy, 60)) return;
+  Object.assign(n, { wx, wy, h: r.h, spd: 120, ret: 2, tx: r.wx + sin * 1600, ty: r.wy - cos * 1600, after: null });
 }
+/** How far in front of you that is; -1 if it is nearer than `least`, or out of the picture. */
+function inFront(g: Game, at: Pt, least: number): number {
+  const r = g.rider, dx = at.wx - r.wx, dy = at.wy - r.wy, sin = Math.sin(r.h), cos = Math.cos(r.h), ahead = dx * sin - dy * cos;
+  return ahead > least && ahead < 340 && Math.abs(dx * cos + dy * sin) < 90 + ahead * 0.3 ? ahead : -1;
+}
+/** Somewhere before you, so that you will have it in the picture before long. */
+function comingUp(g: Game, P: Prey): boolean {
+  const r = g.rider, at = mouthful(P), dx = at.wx - r.wx, dy = at.wy - r.wy, sin = Math.sin(r.h), cos = Math.cos(r.h), ahead = dx * sin - dy * cos;
+  return ahead > 140 && ahead < 760 && Math.abs(dx * cos + dy * sin) < 110 + ahead * 0.55;
+}
+/** A long one needs room, or you are past it before the joke is over. */
+const fits = (style: MealStyle, room: number): boolean => ACTS[style].secs * CRUISE * (1 - SURGE) < room + 60;
+const TASTE: Partial<Record<Kind, number>> = { npc: 4, skier: 3, boat: 2, raider: 2, swim: 2 };
 /** False if there is nobody to eat in front of you. */
 export function startRampage(g: Game): boolean {
-  const choices = menu(g).filter((P) => onStage(g, P)), r = g.rng;
+  const choices = menu(g).filter((P) => comingUp(g, P)), r = g.rng;
   if (!choices.length) return false;
-  const prey = r.pick(choices), { wx, wy } = prey.tgt;
+  // it has a taste for people, and a rival is the best of them
+  const prey = r.pick(choices.flatMap((P) => Array.from({ length: TASTE[P.type] ?? 1 }, () => P))), { wx, wy } = prey.tgt, all = MEALS[prey.type].styles, fresh = all.filter((q) => q !== g.shark.lastMeal);
+  const style = r.pick(fresh.length ? fresh : all);
+  g.shark.lastMeal = style;
   g.shark.rampage = {
     ...prey, wx: wx + r.rnd(-60, 60), wy: wy + 120, phase: 'chase', t: 0, dur: CHASE_TIME, bx: wx, by: wy,
-    style: MEALS[prey.type].style, rise: 0, chomp: false,
+    style, rise: 0, chomp: false, kill: 0, vx: 0, vy: 0,
   };
   noise(g, 0.4, 0.12, 250, 80);
   sfx(g, 'growl');
@@ -103,23 +132,33 @@ function chase(g: Game, R: Rampage, dt: number): void {
     case 'fish': R.tgt.scatter = Math.max(R.tgt.scatter, 0.9); break;
   }
   if (g.crng.chance(dt * 2.5)) spray(g, R.wx, R.wy, 5, FW, 60, true);
-  if (R.t > CHASE_TIME) take(g, R);
+  if (R.t <= CHASE_TIME) return;
+  const room = inFront(g, at, 100);
+  if (room < 0) {
+    // not where you can see it yet. If you have gone another way it does not go to all this trouble for nobody
+    if (R.t > WAITS || !comingUp(g, R)) { g.shark.rampage = null; g.shark.cameoCd = 0.4; }
+    return;
+  }
+  if (!fits(R.style, room)) R.style = g.rng.pick(MEALS[R.type].styles.filter((q) => fits(q, room)).concat(MEALS[R.type].styles[0]!).slice(0, 3));
+  g.shark.lastMeal = R.style;
+  take(g, R);
 }
 
 function take(g: Game, R: Rampage): void {
   const K = g.shark, at = mouthful(R), c = g.crng;
-  R.phase = 'breach'; R.t = 0; R.dur = MEAL_TIME;
+  R.phase = 'breach'; R.t = 0; R.dur = ACTS[R.style].secs;
   R.bx = at.wx + c.rnd(-8, 8); R.by = at.wy + c.rnd(-4, 12);
   const seen = Math.hypot(R.tgt.wx - g.rider.wx, R.tgt.wy - g.rider.wy) < SIGHT;
+  if (seen) { R.vx = g.rider.velx * SURGE; R.vy = g.rider.vely * SURGE; }
   splashCrown(g, R.bx, R.by, 30, 130);
   plume(g, R.bx, R.by, 22);
   if (seen) sharkSplash(g, R.bx, R.by, 1.5);
   noise(g, 0.5, 0.3, 900, 100);
   sfx(g, 'snap');
   consume(g, R, seen);
-  const shout = MEALS[R.type].shout;
-  K.kills++; K.spree++;
-  if (seen && shout) banner(g, shout, MG, 1.4, K.spree > 1 ? K.spree + ' IN A ROW' : '');
+  const { quips } = MEALS[R.type], shout = ACTS[R.style].shout ?? MEALS[R.type].shout;
+  K.kills++; K.spree++; R.kill = K.kills;
+  if (seen && shout) banner(g, shout, MG, 1.4, K.spree > 1 ? K.spree + ' IN A ROW' : quips ? c.pick(quips) : '');
   if (seen) wreck(g, R);
   if (seen) shake(g, 3);
 }
@@ -185,6 +224,28 @@ function consume(g: Game, R: Rampage, seen: boolean): void {
   }
 }
 
+/** The noises, and what is left floating at the end. */
+function beats(g: Game, R: Rampage, before: number, p: number): void {
+  const at = (when: number): boolean => before < when && p >= when, side = mealSide(R), c = g.crng;
+  if (R.style === 'toss' && at(0.62)) { sfx(g, 'chomp'); shake(g, 3); }
+  if (R.style === 'swat' && at(0.3)) { sfx(g, 'bump'); shake(g, 5); splashCrown(g, R.bx, R.by, 24, 140); }
+  if (R.style === 'leap' && at(0.8)) { sharkSplash(g, R.bx + side * 60, R.by, 1.6); plume(g, R.bx + side * 60, R.by, 26); shake(g, 5); }
+  if (R.style === 'sprint' && at(0.88)) { splashCrown(g, R.bx + side * runner(1), R.by, 10, 60); sfx(g, 'barraSplash'); }
+  if (!at(0.9)) return;
+  // it does not care for the packaging
+  const what = R.type === 'npc' && (R.style === 'crosswise' || R.style === 'toss') ? 'lid' : R.type === 'swim' || R.type === 'wader' ? 'trunks' : null;
+  if (!what || g.debris.length > 40) return;
+  const wx = R.bx + c.rnd(-22, 22), wy = R.by + c.rnd(4, 18);
+  pop(g, what === 'lid' ? 'PTOO!' : 'BURP.', R.bx, R.by - 14, YL, 1);
+  splashCrown(g, wx, wy, 5, 40);
+  g.debris.push({ wx, wy, t: 0, col: R.type === 'npc' ? HELMETS[R.tgt.skin % HELMETS.length]! : c.pick(['#ff4a7a', '#ffd23a', '#36d0a0']), what });
+}
+const HELMETS = ['#FF0080', '#00FF85', '#FFE600', '#E8F4FF'];
+/** How far off the man without a ski has got, `q` of the way through. */
+export const runner = (q: number): number => 30 + 88 * clamp((q - 0.06) / 0.68, 0, 1);
+/** Which way the scene of a kill faces: always the same for the same one. */
+export const mealSide = (R: Rampage): 1 | -1 => (Math.sin(R.kill * 2.1 + 0.6) > 0 ? 1 : -1);
+
 /** He is not coming back up here. The next one like him comes from well behind you. */
 function sendHome(g: Game, n: Npc): void {
   const r = g.rider, wx = r.wx - Math.sin(r.h) * 620, wy = r.wy + Math.cos(r.h) * 620;
@@ -192,16 +253,25 @@ function sendHome(g: Game, n: Npc): void {
   Object.assign(n, { wx, wy, h: r.h, air: false, hgt: 0, vh: 0, spin: 0, spinV: 0, ramp: null, ret: 0 });
 }
 function eatIt(g: Game, R: Rampage, dt: number): void {
-  const p = clamp(R.t / MEAL_TIME, 0, 1), c = g.crng;
+  const act = ACTS[R.style], p = clamp(R.t / R.dur, 0, 1), before = clamp((R.t - dt) / R.dur, 0, 1), c = g.crng;
   const seen = Math.hypot(R.bx - g.rider.wx, R.by - g.rider.wy) < SIGHT;
-  R.rise = Math.sin(clamp(p * 1.35, 0, 1) * Math.PI) * RISE[R.style];
+  R.rise = Math.sin(clamp(p * 1.35, 0, 1) * Math.PI) * act.rise;
   R.chomp = Math.floor(R.t * 11) % 2 === 0;
+  if (landAhead(g, R.bx + R.vx * 0.5, R.by + R.vy * 0.5, 40)) R.vx = R.vy = 0;
+  R.bx += R.vx * dt; R.by += R.vy * dt;
+  if (R.vx || R.vy) { if (c.chance(dt * 20)) spray(g, R.bx, R.by, 3, FW, 50, true); }
+  // on the end of a rope it goes where the boat goes
+  if (R.type === 'skier' && R.style === 'tow') { R.bx = R.tgt.skx; R.by = R.tgt.sky; }
+  if (R.type === 'npc') { R.tgt.wx = R.bx; R.tgt.wy = R.by; }
+  const mouth = R.style === 'sprint' ? R.bx + mealSide(R) * runner(p) : R.bx;
+  if (seen) for (const [when, words] of act.says ?? []) if (before < when && p >= when) pop(g, words, mouth, R.by - (R.style === 'toss' ? 70 : 24), FW, 1);
+  if (seen) beats(g, R, before, p);
   if (seen && p > 0.25 && p < 0.85 && c.chance(dt * 36)) {
     fleck(g, R.bx, R.by, 12, 50, R.rise * 0.5, -10, 40, 150, 0.45, c.chance(0.3) ? MEALS[R.type].bits : FW, 0.4);
   }
   if (seen && p > 0.82 && c.chance(dt * 24)) fleck(g, R.bx, R.by, 6, 8, 0, 10, 10, 40, 0.6, '#9fd8f0');
-  if (R.t <= MEAL_TIME) return;
-  if (seen) sharkSplash(g, R.bx, R.by, 1.3);
+  if (R.t <= R.dur) return;
+  if (seen && R.style !== 'leap' && R.style !== 'swat' && R.style !== 'sprint') sharkSplash(g, R.bx, R.by, 1.3);
   if (R.type === 'npc') sendHome(g, R.tgt);
   // one is seldom enough
   const K = g.shark, more = K.spree < 3 && g.rng.chance(0.6);
