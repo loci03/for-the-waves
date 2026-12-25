@@ -149,14 +149,16 @@ jobs:
           retention-days: 14
           overwrite: true
       - name: A few seconds of play
-        timeout-minutes: 8
+        # The first picture of play on a Duo that has only just started took 55 seconds with the old game too, and once
+        # more than 150. The next ones take one to four.
+        timeout-minutes: 10
         run: |
           $WITHIN 180 xcrun simctl launch "$SIM" "$APP_ID" -ftwQuery "autoplay=1&seed=7&fps=4"
           sleep 8
           # Said before the picture is taken: if that never comes, this tells what the machine was busy with.
           busy() { echo "$1"; uptime; ps -Ao pcpu,time,comm -r | head -10; }
           busy "Before the picture"
-          if ! $WITHIN 150 xcrun simctl io "$SIM" screenshot $SCREEN "shots/${{ matrix.device }}-play.png"; then
+          if ! $WITHIN 300 xcrun simctl io "$SIM" screenshot $SCREEN "shots/${{ matrix.device }}-play.png"; then
             busy "No picture"
             for name in WebKit.WebContent WebKit.GPU SimRenderServer; do
               pid=$(pgrep -n -f "$name") && { echo "== $name"; $WITHIN 40 sample "$pid" 2 -mayDie | head -70; } || true

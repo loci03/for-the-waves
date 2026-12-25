@@ -121,6 +121,9 @@ export class GameAudio {
   /** Frames for which the context has not been running, and how many of them we put up with before we take a new one. */
   private silent = 0;
   private patience = STUCK;
+  /** How often in a row the phone had no sound to give, and the frames since. */
+  private refused = 0;
+  private since = 0;
 
   constructor(storageOn: boolean) { this.sound = storageOn; }
 
@@ -188,7 +191,11 @@ export class GameAudio {
   /** Call every frame, after mix(): keeps the music scheduled a little ahead. */
   tick(): void {
     const rig = this.rig;
-    if (!rig) return;
+    if (!rig) {
+      // no sound when we first asked: ask again by ourselves, less and less often
+      if (this.refused && ++this.since > STUCK * 2 ** (this.refused - 1)) this.unlock();
+      return;
+    }
     if (rig.ctx.state !== 'running') { this.silent++; return; }
     this.silent = 0;
     this.patience = STUCK;
@@ -206,6 +213,15 @@ export class GameAudio {
   private open(): void {
     const ctx = newContext(), old = this.rig?.ctx;
     if (!ctx) return;
+    // An app that has only just started can be given a context without a sample rate, and nothing can be built on that
+    // (it ended the start of the game once). The game goes on without sound until there is one.
+    if (!(ctx.sampleRate > 0)) {
+      ctx.close().catch(() => {});
+      this.refused++;
+      this.since = 0;
+      return;
+    }
+    this.refused = 0;
     if (old && old.state !== 'closed') {
       old.onstatechange = null;
       old.close().catch(() => {});

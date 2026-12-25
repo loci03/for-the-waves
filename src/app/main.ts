@@ -307,7 +307,6 @@ function render(dt = 1 / 60): void {
 /* ---------- off we go ---------- */
 
 if (!__DEV__) keepOffline();
-if (inApp()) audio.unlock();
 if (query.has('autoplay')) { g = startRun(options()); radio.overture(false); aside(); }
 if (__DEV__) {
   // lets tools/shot.mjs set up a moment and look at it
@@ -319,3 +318,5 @@ if (__DEV__) {
 if (!query.has('still')) requestAnimationFrame(frame);
 render();
 window.__ftwReady = true;
+// Last of all: whatever the phone makes of it, the game is running by then.
+if (inApp()) audio.unlock();

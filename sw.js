@@ -1,5 +1,5 @@
 // For the Waves — offline cache. tools/build.mjs names CACHE after the page it goes with: 'ftw-' and the start of its SHA-256.
-const CACHE = 'ftw-0e4501ffc93a';
+const CACHE = 'ftw-829a987d1b11';
 const PAGE = './index.html';
 const REST = [
   './manifest.webmanifest',
