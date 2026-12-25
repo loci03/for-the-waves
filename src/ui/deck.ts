@@ -1,11 +1,12 @@
 import { AG, BB, CY, FW, INK, MG, YL } from '../core/palette';
+import type { Painter } from '../gfx/painter';
 import { plotter } from './chart';
 import {
   boostButton, demand, heatOfSpeed, knots, levelLine, meter, perk, perkIcon, perkSlots, ringBar, ringIcon, speedDial, stars,
   strikes, wanted,
 } from './gauges';
 import {
-  CALM, COLD, GO, STOP, arrow, blink, bottom, handIcon, laptopIcon, pauseIcon, plate, right, shakeIcon, speaker, strike, tap,
+  CALM, COLD, GO, STOP, arrow, blink, bottom, handIcon, laptopIcon, pauseIcon, outline, plate, right, shakeIcon, speaker, strike, tap,
   type Action, type Choice, type Kit, type Plate,
 } from './kit';
 import type { Rect } from './layout';
@@ -207,6 +208,11 @@ export function drawMenuDeck(k: Kit, menu: MenuDeck): void {
   });
   bigButton(k, { x: a.x, y: y + row + GAP, w: a.w, h: bottom(a) - y - row - GAP }, menu.main, menu.ready);
 }
+function padlock(p: Painter, x: number, y: number): void {
+  outline(p, { x: x - 3, y: y - 6, w: 7, h: 7 }, 1, BB);
+  p.rect(x - 5, y - 1, 11, 8, BB);
+  p.rect(x, y + 1, 1, 3, INK);
+}
 /** An option as a button of the dashboard: its picture over its name, green while it is on. */
 function choicePlate(k: Kit, c: Choice, r: Rect): void {
   const { p } = k, cx = Math.round(r.x + r.w / 2), cy = r.y + 14, col = c.on ? AG : '#7a8a9a';
@@ -216,6 +222,7 @@ function choicePlate(k: Kit, c: Choice, r: Rect): void {
   else if (c.act === 'table') laptopIcon(p, cx, cy, 1, c.on ? CY : '#4a5568');
   else if (c.act === 'hand') handIcon(p, cx, cy, 1, k.opts.left, CY);
   else if (c.act === 'haptics') shakeIcon(p, cx, cy, 1, k.opts.haptics ?? 0, c.on ? CY : '#4a5568');
+  else if (c.act === 'privacy') padlock(p, cx, cy);
   else strike(p, cx - 3, cy - 3, 1, MG);
   text(p, c.label, cx, bottom(r) - 14, { col: c.act === 'quit' ? FW : col, align: 'c' });
   tap(k, c.act, r, r);

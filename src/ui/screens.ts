@@ -10,7 +10,7 @@ import { drawMenuDeck } from './deck';
 import { HOW_TO, page, pips } from './hints';
 import type { Rect } from './layout';
 import {
-  CALM, GO, blink, bottom, choice, choiceRow, choiceW, dim, finger, guideChoice, handChoice, hapticsChoice, right, soundChoice, tableChoice,
+  CALM, GO, PRIVACY, blink, bottom, choice, choiceRow, choiceW, dim, finger, guideChoice, handChoice, hapticsChoice, right, soundChoice, tableChoice,
   type Choice, type Kit,
 } from './kit';
 import { CALL_UP, ROWS, stage } from './stage';
@@ -116,15 +116,18 @@ export function drawPause(k: Kit): void {
   text(p, 'PAUSED', mid, ride.y + ride.h * 0.4 - (1 - in_) * 12, { sc: 3 * u, col: CY, align: 'c', out: INK });
   if (L.deck) return;
   text(p, 'TAP TO RESUME', mid, L.h * 0.4 + 34 * u, { sc: u, align: 'c' });
-  const list = [soundChoice(k), QUIT, ...tableChoice(k)];
-  const row = Math.max(20 * u, finger(L)) + 4 * u, y = Math.min(Math.round(L.h * 0.4 + 70 * u), bottom(L.clear) - Math.ceil(1.5 * row));
-  choiceRow(k, list, mid, y, choiceW(u, L.canTable ? 9 : 11), L.clear);
-  choiceRow(k, [handChoice(k), hapticsChoice(k)], mid, y + row, choiceW(u, 13), L.clear);
+  const table = tableChoice(k), feel = [handChoice(k), hapticsChoice(k)];
+  // as many beside each other as fit
+  const three = (chars: number): boolean => 3 * (choiceW(u, chars) + 6 * u) < L.clear.w, last = [...table, PRIVACY];
+  const rows = !three(9) ? [[soundChoice(k), QUIT], feel, last] : !table.length ? [[soundChoice(k), QUIT, PRIVACY], feel]
+    : three(13) ? [[soundChoice(k), QUIT, ...table], [...feel, PRIVACY]] : [[soundChoice(k), QUIT, ...table], feel, [PRIVACY]];
+  const row = Math.max(20 * u, finger(L)) + 4 * u, y = Math.min(Math.round(L.h * 0.4 + 70 * u), bottom(L.clear) - Math.ceil((rows.length - 0.5) * row));
+  rows.forEach((list, i) => choiceRow(k, list, mid, y + i * row, choiceW(u, i ? 13 : list.length > 2 ? 9 : 11), L.clear));
 }
 const QUIT: Choice = { act: 'quit', label: 'QUIT RUN', on: false };
 export function drawPauseDeck(k: Kit): void {
   drawMenuDeck(k, {
-    info: (a) => howTo(k, a), infoH: 110, choices: [soundChoice(k), QUIT, ...tableChoice(k), handChoice(k), hapticsChoice(k)],
+    info: (a) => howTo(k, a), infoH: 110, choices: [soundChoice(k), QUIT, ...tableChoice(k), handChoice(k), hapticsChoice(k), PRIVACY],
     main: { act: 'resume', label: 'RESUME', look: CALM, col: CY, blinks: false }, ready: true,
   });
 }

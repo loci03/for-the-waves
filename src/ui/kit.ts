@@ -16,7 +16,7 @@ export interface Options {
   haptics: 0 | 1 | 2 | null;
 }
 /** What a tap on something means. */
-export type Action = 'start' | 'pause' | 'resume' | 'quit' | 'boost' | 'sound' | 'guide' | 'table' | 'hand' | 'haptics';
+export type Action = 'start' | 'pause' | 'resume' | 'quit' | 'boost' | 'sound' | 'guide' | 'table' | 'hand' | 'haptics' | 'privacy';
 export interface Button extends Rect { act: Action }
 
 /** Everything a screen or gauge needs to draw itself this frame. */
@@ -85,7 +85,7 @@ export interface Choice { act: Action; label: string; on: boolean }
 export const choiceW = (u: number, chars: number): number => (chars * 6 + 8) * u;
 /** One of the options: a thin frame around its name, green while it is on. Leaving is no option that is off: it is lit. */
 export function choice(k: Kit, c: Choice, r: Rect, within: Rect): void {
-  const { p, u } = k, quit = c.act === 'quit', edge = quit ? '#7a8a9a' : '#4a5c6e', col = quit ? FW : '#8fa2b4';
+  const { p, u } = k, quit = c.act === 'quit' || c.act === 'privacy', edge = quit ? '#7a8a9a' : '#4a5c6e', col = quit ? FW : '#8fa2b4';
   p.rect(r.x, r.y, r.w, r.h, INK);
   outline(p, r, u, c.on ? AG : edge);
   text(p, c.label, r.x + r.w / 2, r.y + Math.round((r.h - 7 * u) / 2), { sc: u, col: c.on ? AG : col, align: 'c' });
@@ -103,6 +103,8 @@ export const guideChoice = (k: Kit): Choice => onOff(k, 'guide');
 export const handChoice = (k: Kit): Choice => ({ act: 'hand', label: k.opts.left ? 'LEFT HAND' : 'RIGHT HAND', on: true });
 export const hapticsChoice = ({ opts: { haptics: h } }: Kit): Choice => (
   { act: 'haptics', label: 'HAPTICS ' + (h === null ? 'N/A' : ['OFF', 'LIGHT', 'FULL'][h]!), on: !!h });
+/** The App Store wants it to be easy to find inside the app. */
+export const PRIVACY: Choice = { act: 'privacy', label: 'PRIVACY', on: false };
 /** Nothing to switch once the phone itself says that it is half folded. */
 export const tableChoice = (k: Kit): Choice[] => (k.L.canTable && (k.opts.table || !k.L.deck) ? [onOff(k, 'table')] : []);
 

@@ -52,6 +52,10 @@ export function vibrate(ms: number | number[], level: Haptics): void {
   if (send('haptic', knock)) return;
   try { navigator.vibrate?.(knock); } catch { /* not allowed before the first touch */ }
 }
+/** The policy opens in the browser, and the run waits. */
+export function showPrivacy(): void {
+  if (!send('game', { type: 'privacy' })) window.open('https://wasabiari.com/for-the-waves/privacy/', '_blank', 'noopener');
+}
 export const tellMode = (mode: string): void => { send('game', { type: 'mode', mode }); };
 
 /** The crease, for browsers that can say where it is (Viewport Segments and Device Posture). */

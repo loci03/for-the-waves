@@ -150,9 +150,14 @@ final class GameViewController: UIViewController {
     web.evaluateJavaScript(script, completionHandler: nil)
   }
 
+  private static let privacyPolicy = URL(string: "https://wasabiari.com/for-the-waves/privacy/")!
+
+  /// What the page has to say.
   fileprivate func received(_ name: String, _ body: Any) {
     if name == "haptic", let milliseconds = body as? Double {
       haptics.play(milliseconds: milliseconds)
+    } else if let message = body as? [String: Any], message["type"] as? String == "privacy" {
+      UIApplication.shared.open(Self.privacyPolicy)
     } else if let message = body as? [String: Any], message["type"] as? String == "mode",
               let next = (message["mode"] as? String).flatMap(Mode.init(rawValue:)) {
       mode = next

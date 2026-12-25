@@ -123,7 +123,7 @@ describe.each(screens)('%s', (name, L) => {
       for (const o of buttons) if (o !== b) expect(meet(b, o), `${b.act} over ${o.act}`).toBe(false);
     }
     const riding: Action[] = ['pause', 'sound', 'boost'];
-    const acts = { title: ['guide', 'sound'], play: riding, busy: riding, pause: ['sound', 'quit', 'hand', 'haptics'], over: [] }[scene].slice();
+    const acts = { title: ['guide', 'sound'], play: riding, busy: riding, pause: ['sound', 'quit', 'hand', 'haptics', 'privacy'], over: [] }[scene].slice();
     // on a deck the big button is a button, and the results have their options too
     if (L.deck && scene === 'title') acts.push('start');
     if (L.deck && scene === 'pause') acts.push('resume');

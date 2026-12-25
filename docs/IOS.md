@@ -89,7 +89,8 @@ The page must keep `viewport-fit=cover` and `user-scalable=no` in its viewport t
 - If iOS throws the page away to free memory, the app loads it again. The run is lost, saved scores are not.
 - `CADisableMinimumFrameDurationOnPhone` is set, but WebKit itself still holds web views to 60 frames a second and has no
   public switch for it ([WebKit bug 294338](https://bugs.webkit.org/show_bug.cgi?id=294338)).
-- The privacy manifest declares no tracking, no collected data and no restricted APIs, which is true of the code here.
+- The privacy manifest declares no tracking, no collected data, and one restricted API: UserDefaults, for the app's own
+  data only (reason CA92.1), which `OldScores.swift` reads.
 
 ## Cloud checks
 

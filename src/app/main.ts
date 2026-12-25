@@ -13,7 +13,7 @@ import { Ui, type Action } from '../ui/ui';
 import * as dev from './dev';
 import { Input } from './input';
 import { mood } from './mood';
-import { browserFold, canVibrate, nativeState, tellMode, vibrate } from './native';
+import { browserFold, canVibrate, nativeState, tellMode, showPrivacy, vibrate } from './native';
 import { KEYS, load, loadNumber, save } from './storage';
 import { keepOffline, swapIn, updateReady } from './updates';
 import { Wash } from './wash';
@@ -148,6 +148,7 @@ function act(a: Action): void {
     case 'guide': ui.opts.guide = !ui.opts.guide; save(KEYS.guide, ui.opts.guide ? '1' : '0'); click(); break;
     case 'table': ui.opts.table = !ui.opts.table; save(KEYS.table, ui.opts.table ? '1' : '0'); click(); reshape(); break;
     case 'hand': ui.opts.left = !ui.opts.left; save(KEYS.hand, ui.opts.left ? 'left' : 'right'); click(); break;
+    case 'privacy': click(); showPrivacy(); break;
     case 'haptics': {
       const h = ui.opts.haptics;
       click();
