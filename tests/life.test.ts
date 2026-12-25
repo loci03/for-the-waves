@@ -23,7 +23,7 @@ function empty(seed = 1): Game {
   for (const list of Object.values(g.bay)) if (list !== isles && list !== cps) list.length = 0;
   g.npcs = []; g.gators = []; g.barras = []; g.beach = [];
   g.crateCd = g.raiderCd = g.pinkCd = g.run.cycleT = 9999;
-  g.shark.cameoCd = 9999;
+  g.shark.cameoCd = g.shark.prowlCd = 9999;
   return g;
 }
 /** Holds the rider still on a spot. */

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { advance, createGame, startRun, step } from '../src/sim/game';
+import { afloat } from '../src/sim/land';
 import { Rng } from '../src/core/rng';
 import { addHeat, startPursuit } from '../src/sim/law';
 import { sendPinkToSlime } from '../src/sim/pink';
@@ -81,18 +82,19 @@ describe('rivals', () => {
     expect(g.run.score - before).toBeLessThan(5);
   });
   it('use the ramps, and never end up on a beach', () => {
-    const g = createGame({ seed: 4 });
-    g.mode = 'play';
     let jumps = 0, ashore = 0;
-    const up = g.npcs.map(() => false);
-    ride(g, 60, () => {
-      anchor(g); g.rider.invT = 1; g.run.cycleT = 60;
-      g.npcs.forEach((n, i) => {
-        if (n.air && !up[i]) jumps++;
-        up[i] = n.air;
-        if (g.bay.isles.some((o) => Math.hypot(n.wx - o.wx, n.wy - o.wy) < o.r * 0.6)) ashore++;
+    for (const seed of [1, 4, 9]) {
+      const g = createGame({ seed }), up = g.npcs.map(() => false);
+      g.mode = 'play';
+      ride(g, 40, () => {
+        anchor(g); g.rider.invT = 1; g.run.cycleT = 60;
+        g.npcs.forEach((n, i) => {
+          if (n.air && !up[i]) jumps++;
+          up[i] = n.air;
+          if (!afloat(g, n.wx, n.wy, 0)) ashore++;
+        });
       });
-    });
+    }
     expect(jumps).toBeGreaterThan(0);
     expect(ashore).toBe(0);
   });

@@ -26,6 +26,27 @@ export function landAhead(g: Game, wx: number, wy: number, margin: number): Isle
   }
   return null;
 }
+/** Is there water here, and for `room` around it? By the sand as it is drawn, not by the circle round it. */
+export function afloat(g: Game, wx: number, wy: number, room: number): boolean {
+  return g.bay.isles.every((isle) => {
+    const dx = wx - isle.wx, dy = wy - isle.wy, d = Math.hypot(dx, dy);
+    return d > isle.r * 1.1 + room || d > coastR(isle, dx, dy) + room;
+  });
+}
+/** The same for everything between two places. */
+export function clearWay(g: Game, a: Pt, b: Pt, room: number): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.wx - a.wx, b.wy - a.wy) / 30));
+  for (let i = 0; i <= n; i++) if (!afloat(g, a.wx + ((b.wx - a.wx) * i) / n, a.wy + ((b.wy - a.wy) * i) / n, room)) return false;
+  return true;
+}
+/** The nearest place to (wx, wy) with `room` between it and the sand: what swims goes round an island, not over it. */
+export function offshore(g: Game, wx: number, wy: number, room: number): Pt {
+  for (const isle of g.bay.isles) {
+    const dx = wx - isle.wx, dy = wy - isle.wy, d = Math.hypot(dx, dy) || 1, least = coastR(isle, dx, dy) + room;
+    if (d < least) return { wx: isle.wx + (dx / d) * least, wy: isle.wy + (dy / d) * least };
+  }
+  return { wx, wy };
+}
 /** Turns `o` away from a beach it is heading for. True once it is already on the sand. */
 export function avoidLand(g: Game, o: Heading, dt: number, turnRate: number, lookahead: number): boolean {
   const ahead = landAhead(g, o.wx + Math.sin(o.h) * lookahead, o.wy - Math.cos(o.h) * lookahead, 30);

@@ -1,11 +1,11 @@
 import { FW, INK, YL } from '../../core/palette';
 import { bearingOf, clamp, lerp } from '../../core/math';
 import type { Painter } from '../../gfx/painter';
-import { PASS_TIME } from '../../sim/shark/hunt';
+import { PASS_TIME, SNAP_TIME } from '../../sim/shark/hunt';
 import type { Game, Shark } from '../../sim/types';
 import { text } from '../../ui/text';
 import type { View } from '../view';
-import { breaching, swimmer } from './body';
+import { animal, breaching, grown, swimmer } from './body';
 import { queueCharge, underCharge } from './charge';
 import { RED, SHADOW, alarm, bigFin, blink, blot, circleOf, fin, flicker, front, rear, rowOf, settle, trail } from './common';
 
@@ -65,6 +65,7 @@ function underStalk(p: Painter, v: View, g: Game, K: Shark): void {
     if (dive < 1) trail(p, Math.round(px), Math.round(py) + 10, 6, 0.5 * (1 - dive));
     return;
   }
+  if (K.lost > 0) return;
   if (K.sub > 0) {
     // sprinting under water: a shape, and now and then a glint above it
     swimmer(p, g, K, x, y + 3, at, 1.1, 0.55);
@@ -81,9 +82,10 @@ function underStalk(p: Painter, v: View, g: Game, K: Shark): void {
 function stalk(p: Painter, v: View, g: Game, K: Shark): void {
   if (K.read.pass !== null) {
     const high = 1 - under(K);
-    if (high > 0.1) fin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)), -13 * high, -21 * high, 27 * high, 29 * high);
+    if (high > 0.1) fin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)) + 5, high);
     return;
   }
+  if (K.snapped > 0 && K.dist < 80) { snap(p, v, g, K); return; }
   p.alpha = paleness(v, K);
   if (K.dist < 90) {
     const to = bearingOf(g.rider.wx - K.wx, g.rider.wy - K.wy);
@@ -92,9 +94,17 @@ function stalk(p: Painter, v: View, g: Game, K: Shark): void {
   bigFin(p, edgeX(v, K), edgeY(v, K) + Math.round(Math.sin(g.t * 5) * 1.5));
   p.alpha = 1;
 }
+/** Its head comes out for a bite at your stern. */
+function snap(p: Painter, v: View, g: Game, K: Shark): void {
+  const q = 1 - K.snapped / SNAP_TIME, at = bearingOf(g.rider.wx - K.wx, g.rider.wy - K.wy) - v.head, side = K.read.side;
+  animal(p, g, K, g.t, edgeX(v, K), edgeY(v, K) - Math.sin(q * Math.PI) * 16, {
+    k: grown(g, 1.2), sway: g.t * 9, gape: q < 0.6 ? 1 : 0.1, tilt: 0.8, about: [0, -8, 0],
+    turn: { spin: at, pitch: -0.25, roll: -side * 1.4 * Math.sin(q * Math.PI) ** 0.5 },
+  });
+}
 /** Close up the tail shows too, cutting the water behind the dorsal. */
 function tailTip(p: Painter, v: View, wx: number, wy: number): void {
-  fin(p, Math.round(v.sx(wx, wy)), Math.round(v.sy(wx, wy)), -7, -10, 15, 16);
+  fin(p, Math.round(v.sx(wx, wy)), Math.round(v.sy(wx, wy)), 0.42);
 }
 
 /* ---------- round you, and up ---------- */
@@ -105,7 +115,7 @@ function circle(p: Painter, v: View, g: Game, K: Shark): void {
   bigFin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)) + Math.round(Math.sin(g.t * 7) * 1.5));
 }
 /** It closes on the very circle the jaws will take. */
-function closingRing(p: Painter, x: number, y: number, q: number): void {
+export function closingRing(p: Painter, x: number, y: number, q: number): void {
   circleOf(p, x, y, 17 + (1 - q) * 26, 0.72, 24, 3, 2, q > 0.6 ? RED : YL);
 }
 function warn(p: Painter, v: View, g: Game, K: Shark): void {

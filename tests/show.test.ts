@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { JUMP, THEME } from '../src/audio/radio/theme';
 import { mood } from '../src/app/mood';
 import { coastR } from '../src/sim/land';
 import { FIN, LEAP } from '../src/sim/show';
@@ -12,8 +13,8 @@ const watch = (g: Game, secs: number, each: (g: Game) => void): void => {
 
 describe('the title', () => {
   it('has jumps, tricks, rivals and the shark in every round, and never touches a beach', () => {
-    const g = createGame({ seed: 7, hi: 5000 }), tricks = new Set<TrickId>(), rounds = new Map<number, { jumps: number; leaps: number; close: number; longest: number }>();
-    let air = false, leap = false, heard = 0, ashore = 0, wiped = 0, wait = 0, was = 0;
+    const g = createGame({ seed: 7, hi: 5000 }), tricks = new Set<TrickId>(), heard: string[] = [], rounds = new Map<number, { jumps: number; leaps: number; close: number; longest: number }>();
+    let air = false, leap = false, ashore = 0, wiped = 0, wait = 0, was = 0;
     watch(g, 600, () => {
       const { rider: r, show: s } = g;
       let R = rounds.get(s.round);
@@ -25,7 +26,8 @@ describe('the title', () => {
       wait = s.t === was ? wait + 1 / 60 : 0;
       R.longest = Math.max(R.longest, wait);
       air = r.air; leap = !!s.hunter?.leap; was = s.t;
-      heard += g.cues.length;
+      for (const c of g.cues) heard.push(c.k === 'sfx' ? `${c.id} ${c.a}` : c.k);
+      g.cues.length = 0;
       for (const o of g.bay.isles) if (Math.hypot(r.wx - o.wx, r.wy - o.wy) < coastR(o, r.wx - o.wx, r.wy - o.wy) + 8) ashore++;
       if (r.wipeT > 0) wiped++;
     });
@@ -37,7 +39,11 @@ describe('the title', () => {
       expect(R.longest, 'seconds of waiting for open water').toBeLessThan(4);
     }
     expect(tricks.size, 'different tricks').toBeGreaterThan(9);
-    expect({ ashore, wiped, heard }).toEqual({ ashore: 0, wiped: 0, heard: 0 });
+    expect({ ashore, wiped }).toEqual({ ashore: 0, wiped: 0 });
+    // every sound is one of the title's own, in the order of the film, and quieter once you have seen it
+    const film = ['introWave', 'introJump', 'introSplash', 'introFin', 'introTurbo', 'introJump', 'introLeap', 'introJaws', 'introSplash', 'introSplash'];
+    expect(heard.slice(0, 12).sort()).toEqual(['introRoll', 'introLand', ...film].map((id) => id + ' 1').sort());
+    expect(heard.slice(12, 22).sort()).toEqual(film.map((id) => id + ' 0.45').sort());
     expect(g.run).toMatchObject({ score: 0, hi: 5000, rings: 0 });
     expect(g.mode).toBe('title');
   });
@@ -58,6 +64,13 @@ describe('the title', () => {
     expect(Math.abs(a.show.t - b.show.t)).toBeLessThan(0.1);
     expect(Math.hypot(a.rider.wx - b.rider.wx, a.rider.wy - b.rider.wy)).toBeLessThan(25);
     expect(FIN).toBeLessThan(LEAP);
+  });
+  it('is timed to its music: the shark jumps on the bar that waits for it', () => {
+    const g = createGame({ seed: 7 });
+    let at = -1;
+    for (let i = 0; i < 1200 && at < 0; i++) { advance(g, 1 / 60); if (g.cues.some((c) => c.k === 'sfx' && c.id === 'introLeap')) at = i / 60; g.cues.length = 0; expect(mood(g).waiting).toBe(at < 0); }
+    const beat = 60 / THEME.bpm / 4;
+    expect(Math.abs(at - JUMP * beat)).toBeLessThan(0.3);
   });
   it('plays its music, without an engine or an alarm', () => {
     const g = createGame({ seed: 7 });

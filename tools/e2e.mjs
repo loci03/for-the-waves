@@ -246,6 +246,20 @@ async function hands(name, html) {
       if (await ph.look(`f.ui.opts.${act}`) !== was) { await ph.look('T.frame()'); await ph.hit(act); }
     }
 
+    /* the radio, over the title */
+    const dial = () => ph.look('[f.ui.opts.radio.open, f.ui.opts.radio.at, localStorage.ftw_radio, f.ui.opts.radio.song, g.mode]');
+    await ph.hit('radio'); await ph.look('T.frame()');
+    check('the radio opens over the title', (await dial())[0] && !(await ph.look(`T.button('guide')`)), await dial());
+    await ph.hit('tune 5'); await ph.look('T.frame()');
+    const tuned = await dial();
+    check('a station can be picked and is kept', tuned[0] && tuned[1] === 5 && tuned[2] === 'rock' && tuned[4] === 'title', tuned);
+    await ph.hit('skip'); await ph.look('T.frame()');
+    check('the next song is another one', (await dial())[3] !== tuned[3], await dial());
+    await ph.hit('tune 8'); await ph.look('T.frame()');
+    check('music off has no next song', !(await ph.look(`T.button('skip')`)) && (await dial())[2] === 'off', await dial());
+    await ph.hit('tune 0'); await ph.look('T.frame()'); await ph.hit('radio'); await ph.look('T.frame()');
+    check('and it goes away again', !(await dial())[0] && (await dial())[4] === 'title', await dial());
+
     /* tap to ride, twice: the second lands while the water is still rolling over the title */
     const id = await ph.look('g.runId');
     await ph.tap(...free); await sleep(60); await ph.tap(...free);
@@ -526,13 +540,13 @@ async function ending(ph, check, free) {
   check('and saves the records', show(await ph.look('[localStorage.ftw_hi, localStorage.ftw_time]')) === show(['4321', '65']),
     await ph.look('[localStorage.ftw_hi, localStorage.ftw_time]'));
   await ph.lift(1);
-  const before = await ph.look('[g.runId, JSON.stringify(f.ui.opts)]');
+  // how long the song has been on is not a setting
+  const chosen = `[g.runId, JSON.stringify({ ...f.ui.opts, radio: [f.ui.opts.radio.open, f.ui.opts.radio.at] })]`, before = await ph.look(chosen);
   // a thumb that was still hammering away must not start, or switch, anything
-  for (const act of ['start', 'guide', 'sound', 'table']) if (await ph.look(`!!T.button('${act}')`)) await ph.hit(act);
+  for (const act of ['start', 'guide', 'sound', 'radio', 'table']) if (await ph.look(`!!T.button('${act}')`)) await ph.hit(act);
   await ph.tap(...free); await sleep(100);
   check('a tap that was meant for the ride does nothing',
-    show(await ph.look('[g.runId, JSON.stringify(f.ui.opts)]')) === show(before),
-    await ph.look('[g.runId, JSON.stringify(f.ui.opts)]'));
+    show(await ph.look(chosen)) === show(before), await ph.look(chosen));
   await ph.until('g.over.t > 0.85');
   await ph.tap(...free);
   check('a tap rides again', await ph.until(`g.mode === 'play' && g.runId === ${before[0] + 1}`, 1500));
@@ -831,7 +845,10 @@ async function soundCheck(open, check) {
     };
   };
   const ph = await open(strict);
-  check('no sound before the first touch', !(await ph.look('window.rigs.length')));
+  // the app may play from the start. Where it may not after all, the title goes on without
+  check('a phone that wants a touch first gets a silent title', await ph.look(`window.rigs.length === 1
+    && window.rigs[0].state === 'suspended' && g.mode === 'title' && !f.ui.opts.asleep`), await ph.look('[window.rigs.length, g.mode]'));
+  check('which does not wait for it', await ph.until('g.show.t > 0.2 || g.show.round > 0'));
   await ph.tap(...ph.spots.free);
   check('the first touch starts the sound, by iOS\'s rules',
     await ph.until(`window.rigs[0]?.state === 'running' && window.rigs[0].currentTime > 0.05`, 1200),
@@ -847,6 +864,27 @@ async function soundCheck(open, check) {
     await ph.look('window.rigs[0].state'));
   check('no errors with sound', !ph.errors.length, ph.errors.slice(0, 3));
   await ph.close();
+
+  /* in a browser the first tap can only wake the sound, so it starts the title again, and the second one rides */
+  const web = await open(`(${strict})(); delete window.webkit;`);
+  check('a browser stays silent until it is touched', await web.look('!window.rigs.length && f.ui.opts.asleep'));
+  await sleep(900);
+  await web.tap(...web.spots.free);
+  check('the first tap brings the sound', await web.until(`window.rigs[0]?.state === 'running'`, 1200));
+  check('and the title from the top', await web.look(`g.mode === 'title' && !f.ui.opts.asleep && g.show.t < 0.8 && g.show.round === 0`),
+    await web.look('[g.mode, f.ui.opts.asleep, g.show.t]'));
+  await sleep(400);
+  await web.tap(...web.spots.free);
+  check('the second tap rides', await web.until(`g.mode === 'play'`, 1500), await web.mode());
+  await web.until('g.run.t > 0.35');
+  /* the radio in a pause, kept for the next visit */
+  await web.hit('pause'); await web.look('T.frame()'); await web.hit('radio'); await web.look('T.frame()');
+  await web.hit('tune 3'); await web.look('T.frame()'); await web.hit('radio'); await web.look('T.frame()');
+  check('the radio in a pause goes back to the pause', await web.look(`g.mode === 'pause' && !f.ui.opts.radio.open && !!T.button('quit')`));
+  await web.page.reload(); await web.ready(); await web.look('T.frame()');
+  check('the station is still on after a reload', await web.look('f.ui.opts.radio.at') === 3, await web.look('f.ui.opts.radio.at'));
+  check('no errors in a browser', !web.errors.length, web.errors.slice(0, 3));
+  await web.close();
 }
 
 /* ---------- offline: the real build with its service worker ---------- */
@@ -988,11 +1026,11 @@ async function embedded() {
     check('and takes a touch without a complaint', !errors.length, errors.slice(0, 3));
   } finally { await browser.close(); await web.close(); }
 }
-/** QUIT RUN is right of the middle, a little under it. Tries the places where the layout can put it. */
+/** QUIT RUN is at the left, a little under the middle. Tries the places where the layout can put it, from the bottom up. */
 async function quitByHand(ph) {
   const { w, h } = ph.d;
-  for (let y = 0.4; y < 0.62; y += 0.02) {
-    await ph.tap(w * 0.7, h * y); await sleep(60);
+  for (let y = 0.74; y > 0.5; y -= 0.02) {
+    await ph.tap(w * 0.25, h * y); await sleep(60);
     const at = await ph.page.evaluate(() => window.modes.at(-1)).catch(() => 'title');
     if (at === 'title') return;
     await ph.page.evaluate(() => window.__ftwPause()).catch(() => {});

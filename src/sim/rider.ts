@@ -11,7 +11,7 @@ export function newRider(): Rider {
     wx: 0, wy: 0, h: 0, spd: 0, velx: 0, vely: 0, steer: 0, bank: 0, carveHold: 0, hang: 0,
     hgt: 0, vh: 0, air: false, airT: 0, airPeak: 0, hangDone: false,
     trick: null, trickQ: [], airTricks: 0, trickPts: 0, spin: 0, pitch: 0, roll: 0, throwOut: 0, offSki: 0,
-    grind: null, ramp: null, boostT: 0, boostCd: 0, wipeT: 0, invT: 0, wipeDir: 1, wipeSplash: false, celebT: 0, hopCd: 0, bumpCd: 0,
+    grind: null, ramp: null, slope: 1, boostT: 0, boostCd: 0, wipeT: 0, invT: 0, wipeDir: 1, wipeSplash: false, celebT: 0, hopCd: 0, bumpCd: 0,
     drowsy: 0, chop: 0, chopT: 0.6, squash: 0, stretch: 0, rebound: 0, trickFlash: 0,
     turbo: 0, engine: 0, paint: -1, mk3: 0, dist: 0,
   };

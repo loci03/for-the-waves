@@ -15,7 +15,7 @@ function calm(seed = 1): Game {
   const g = startRun({ seed });
   g.npcs = []; g.gators = []; g.barras = []; g.beach = [];
   g.raiderCd = g.pinkCd = g.crateCd = g.run.cycleT = 9999;
-  g.shark.ambCd = g.shark.cameoCd = 9999;
+  g.shark.ambCd = g.shark.cameoCd = g.shark.prowlCd = 9999;
   return g;
 }
 const ride = (g: Game, secs: number, each?: () => boolean | void): void => {

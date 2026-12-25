@@ -183,7 +183,7 @@ export function buildBay(towPhase: Rng): Bay {
     bay.fish.push({ k: 'fish', wx, wy, h: r.next() * TAU, t: r.next() * 9, n: 5 + Math.floor(r.next() * 4), scatter: 0, seed: r.next() * 999, gone: 0 });
   }
   for (const [wx, wy, h] of [[-400, -900, 1.1], [1200, 650, 4.4]] as const) {
-    bay.boats.push({ k: 'boat', wx, wy, h, cd: 0, rampCd: 0, segT: 0, segs: [], passed: false });
+    bay.boats.push({ k: 'boat', wx, wy, h, cd: 0, rampCd: 0, segT: 0, segs: [], passed: false, gone: 0 });
   }
   for (const [wx, wy, h] of [[-1250, 250, 2.6], [820, -1450, 5.1], [-250, 1350, 1.3]] as const) {
     bay.skiboats.push(towBoat(wx, wy, h, towPhase));

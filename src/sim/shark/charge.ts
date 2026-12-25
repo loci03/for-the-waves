@@ -1,6 +1,7 @@
 import { AG, CY, FW, MG } from '../../core/palette';
 import { bearingOf, clamp, follow, lerp, wrapPi } from '../../core/math';
 import { banner, buzz, flash, noise, plume, pop, sfx, shake, sharkSplash, splashCrown, spray, tone } from '../fx';
+import { clearWay, offshore } from '../land';
 import { curLevel } from '../progress';
 import { backToHunt, bite, cleared, fleck, fromRider, readTurn, whereIn } from './common';
 import type { ChargeMode, ChargePhase, Game, SharkCharge } from '../types';
@@ -70,7 +71,20 @@ function windUp(g: Game, C: SharkCharge, dt: number): void {
     if (C.mode !== 'pounce' && C.t <= (C.mode === 'maw' ? 0.4 : 0.45)) lock(g, C);
   }
   if (g.crng.chance(dt * 20)) spray(g, K.wx, K.wy, 3, FW, 60, true);
-  if (C.t <= 0) LAUNCH[C.mode](g, C);
+  if (C.t > 0) return;
+  if (openWater(g, C)) { LAUNCH[C.mode](g, C); return; }
+  // it would end up on the beach. It turns off and tries again
+  spray(g, K.wx, K.wy, 10, FW, 60, true);
+  backToHunt(g, 90);
+  K.chargeCd = 1.2;
+}
+/** Is there water all the way along what it is about to do? */
+function openWater(g: Game, C: SharkCharge): boolean {
+  const K = g.shark, aim = { wx: C.aimX, wy: C.aimY };
+  if (C.mode === 'sweep') return clearWay(g, { wx: C.sx0, wy: C.sy0 }, { wx: C.ex, wy: C.ey }, 20);
+  // a dash carries on a little beyond you
+  if (C.mode === 'dash') return clearWay(g, K, { wx: aim.wx + (aim.wx - K.wx) * 0.3, wy: aim.wy + (aim.wy - K.wy) * 0.3 }, 12);
+  return C.mode === 'maw' || clearWay(g, g.rider, aim, 25);
 }
 
 const AIM: Record<ChargeMode, (g: Game, C: SharkCharge, dt: number) => void> = {
@@ -97,6 +111,8 @@ const AIM: Record<ChargeMode, (g: Game, C: SharkCharge, dt: number) => void> = {
   maw(g, C, dt) {
     C.aimX = follow(C.aimX, g.rider.wx, 2.28, dt);
     C.aimY = follow(C.aimY, g.rider.wy, 2.28, dt);
+    const by = offshore(g, C.aimX, C.aimY, 25);
+    C.aimX = by.wx; C.aimY = by.wy;
     g.shark.sub = Math.max(g.shark.sub, 0.2);
   },
   pounce(g, C) { lead(g, C, C.t + DIVE_TIME + LEAP_TIME); },
@@ -147,6 +163,8 @@ const LAUNCH: Record<ChargeMode, (g: Game, C: SharkCharge) => void> = {
     C.side = (r.wx - K.wx) * cos + (r.wy - K.wy) * sin > 0 ? -1 : 1;
     C.ex = r.wx + cos * 62 * C.side + sin * 26;
     C.ey = r.wy + sin * 62 * C.side - cos * 26;
+    const by = offshore(g, C.ex, C.ey, 25);
+    C.ex = by.wx; C.ey = by.wy;
   },
 };
 

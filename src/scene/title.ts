@@ -7,7 +7,8 @@ import { FROM, TO } from '../sim/show';
 import type { Game, Show } from '../sim/types';
 import { SUN_UP, type Stage } from '../ui/stage';
 import { text } from '../ui/text';
-import { beast, bigFin, churn, circleOf, flying, front, leaping, rear, settle, shadow, trail } from './shark/common';
+import { animal, bow } from './shark/body';
+import { bigFin, churn, circleOf, front, rear, settle, shadow, trail } from './shark/common';
 import type { View } from './view';
 
 /* The title: a huge sun going down behind the name of the game, and the ride going on in front of it (sim/show.ts). */
@@ -174,15 +175,13 @@ function hunter(p: Painter, v: View, g: Game, H: NonNullable<Show['hunter']>): v
     p.alpha = 1;
     return;
   }
-  const lift = arc(H.leap) * 46, s = 0.95 + 0.25 * arc(H.leap);
+  const lift = arc(H.leap) * 46, line = Math.atan2(TO.back - FROM.back, TO.right - FROM.right);
   rear(p, v, y);
   circleOf(p, x, y + 3, 16 + H.leap * 14, 0.5, 12, 2, 1, FW, 0.6 * (1 - H.leap));
-  p.push();
-  p.translate(x, Math.round(y - lift));
-  flying(p, Math.atan2(TO.back - FROM.back, TO.right - FROM.right), -0.35 + H.leap * 1.15);
-  p.scale(s, s);
-  beast(p, leaping(g), -38, -25);
-  p.pop();
+  animal(p, g, g.show, g.t, x, y - lift, {
+    k: 1.1, sway: g.t * 7, gape: clamp(arc(H.leap) * 1.5, 0.2, 1), tilt: 0.95,
+    turn: { spin: bow(line), pitch: -0.55 + H.leap * 1.2, roll: (Math.cos(line) < 0 ? 1 : -1) * 0.95 },
+  });
   // water still running off it
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * TAU, q = (g.t * 3 + i * 0.37) % 1;

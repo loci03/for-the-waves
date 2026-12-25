@@ -56,6 +56,8 @@ export interface Rider extends Heading {
   grind: Grind | null;
   /** The ramp the ski is climbing right now. */
   ramp: Ramp | null;
+  /** The slope of it he came on by: 1 is the one the arrows of `face` run up, -1 the one behind the ridge. */
+  slope: number;
   boostT: number; boostCd: number;
   wipeT: number; invT: number; wipeDir: 1 | -1; wipeSplash: boolean;
   celebT: number; hopCd: number; bumpCd: number;
@@ -120,7 +122,11 @@ export interface Wreck extends Pt { k: 'wreck'; ang: number }
 export interface Plane extends Pt { k: 'plane'; ang: number; variant: 0 | 1; cd: number }
 export interface Sail extends Heading { k: 'sail'; cd: number }
 export interface WakeSeg extends Pt { t: number; rx: number; ry: number }
-export interface Boat extends Heading { k: 'boat'; cd: number; rampCd: number; segT: number; segs: WakeSeg[]; passed: boolean }
+export interface Boat extends Heading {
+  k: 'boat'; cd: number; rampCd: number; segT: number; segs: WakeSeg[]; passed: boolean;
+  /** The shark took it: seconds until there is another one, somewhere else. */
+  gone: number;
+}
 export interface SkiBoat extends Heading {
   k: 'skiboat'; cd: number; rampCd: number; segT: number; segs: WakeSeg[];
   cut: boolean; helpT: number; swing: number; rope: number; air: number; hop: number; whoop: number;
@@ -170,6 +176,8 @@ export interface Npc extends Heading {
   tx: number; ty: number; ret: number; after: Ramp | null;
   /** The one he is climbing. */
   ramp: Ramp | null;
+  /** The slope of it he came on by: 1 is the one the arrows of `face` run up, -1 the one behind the ridge. */
+  slope: number;
   /** `spin` is an extra turn of the ski while he is in the air. */
   air: boolean; hgt: number; vh: number; spin: number; spinV: number; wakeT: number;
   /** Which of the rivals' colours (NPC_BOX in art/crew.ts) this one wears. */
@@ -310,8 +318,8 @@ export interface Shark extends Pt {
   stun: number;
   /** The strike under way; set for as long as `st` is 'charge'. */
   charge: SharkCharge | null;
-  /** At most one of these three while `st` is 'deep'. */
-  rampage: Rampage | null; cameo: SharkCameo | null; amb: SharkIdle | null;
+  /** At most one of these four while `st` is 'deep'. */
+  rampage: Rampage | null; cameo: SharkCameo | null; amb: SharkIdle | null; prowl: SharkProwl | null;
   /** Where the pacing fin of `cameo` is. */
   cwx: number; cwy: number;
   /** Where the jaws come up: swings ahead of you in 'lunge', fixed in 'breach' and 'eat'. */
@@ -324,10 +332,20 @@ export interface Shark extends Pt {
   circleT: number; ca: number;
   /** Seconds left of a sprint under water: no fin shows while it is > 0. */
   sub: number;
+  /** Seconds left of a longer one: you have no idea where it is. The next strike follows. */
+  lost: number;
   /** Seconds to the next sprint, burst of speed and snap of the jaws. */
   subT: number; burstT: number; snapT: number;
-  /** Seconds before it may strike again after a miss, before the next charge, cameo and idle sight. */
-  missCd: number; chargeCd: number; cameoCd: number; ambCd: number;
+  /** How often it has looked round for somebody to eat and found nobody. */
+  hungry: number;
+  /** Seconds left of the last of those snaps. */
+  snapped: number;
+  /** What it did with the last of them, so that it does something else with the next. */
+  lastMeal: MealStyle | null;
+  /** Seconds before it may strike again after a miss, before the next charge, cameo or kill, idle sight and prowl. */
+  missCd: number; chargeCd: number; cameoCd: number; ambCd: number; prowlCd: number;
+  /** Kills one after the other, and all of them in this run. */
+  spree: number; kills: number;
   /** Seconds to the next fin of the build-up to feeding time, and to the next heartbeat. */
   finT: number; beatT: number;
   /** Said once a cycle: the water feels cold. Said each time it closes in: it is right behind you. */
@@ -371,9 +389,14 @@ export interface SharkCharge {
 
 /** A fin pacing you 145 units off one shoulder. */
 export interface SharkCameo { t: number; dur: number; side: 1 | -1 }
-/** Something to see in the distance: a fin going by, a tail slapping the water, the head up for a look round. */
+/**
+ * It comes for a look at you: 'under' your ski, and if it means it a ring on the water ('rise') and then the 'jaws'.
+ * (wx, wy) is where it is, then where it comes up.
+ */
+export interface SharkProwl extends Pt { phase: 'under' | 'rise' | 'jaws'; t: number; side: 1 | -1; strikes: boolean; resolved: boolean }
+/** Something to see in the distance: a fin going by, a tail slapping the water, the head up for a look round, a leap for the fun of it, teeth. */
 export interface SharkIdle extends Pt {
-  kind: 'cruise' | 'tail' | 'spy'; t: number; dur: number;
+  kind: 'cruise' | 'tail' | 'spy' | 'leap' | 'chomp'; t: number; dur: number;
   /** Heading of the cruising fin (radians). */
   ang: number;
   /** One that means you: how fast the water it swims in keeps up with you. */
@@ -384,13 +407,17 @@ export interface SharkIdle extends Pt {
 
 export type Prey =
   | { type: 'npc'; tgt: Npc } | { type: 'boat'; tgt: Boat } | { type: 'skier'; tgt: SkiBoat } | { type: 'fish'; tgt: Fish }
-  | { type: 'gator'; tgt: Gator } | { type: 'wader'; tgt: BeachPerson } | { type: 'pod'; tgt: Pod }
+  | { type: 'gator'; tgt: Gator } | { type: 'pod'; tgt: Pod }
   | { type: 'swim'; tgt: Swimmer } | { type: 'police'; tgt: Cop } | { type: 'raider'; tgt: Raider };
-/** How a kill looks: swallowed whole, clamped across the mouth, hull stood on end, pulled under, rolling over and over. */
-export type MealStyle = 'gulp' | 'crosswise' | 'capsize' | 'drag' | 'deathroll';
+/**
+ * How a kill looks: swallowed whole, clamped across the mouth, hull bitten in two, pulled under, rolling over and over. Then the
+ * ones with a joke in them: thrown up and caught, taken right out of the water, hit for six with the tail, only the ski eaten
+ * while its rider runs for it across the water, and a turn on the end of the tow rope.
+ */
+export type MealStyle = 'gulp' | 'crosswise' | 'capsize' | 'drag' | 'deathroll' | 'toss' | 'leap' | 'swat' | 'sprint' | 'tow';
 /** It is after somebody else. (wx, wy) is the fin; the prey, already out of the game or not, stays in `tgt`. */
 export type Rampage = Prey & Pt & {
-  /** 'chase' lasts 2.6 s; in 'breach' (1.55 s) it eats, at (bx, by). */
+  /** 'chase' lasts until you have it in front of you, 5 s at most; in 'breach' (`dur`) it eats, at (bx, by). */
   phase: 'chase' | 'breach';
   /** Seconds into the phase, and its length. */
   t: number; dur: number;
@@ -398,6 +425,10 @@ export type Rampage = Prey & Pt & {
   style: MealStyle;
   /** Pixels the jaws are above the water, 0..38, and whether they are shut on this beat. */
   rise: number; chomp: boolean;
+  /** Which kill of the run this is. */
+  kill: number;
+  /** Pixels a second it is ploughing on at. */
+  vx: number; vy: number;
 };
 
 export type FeastKind = CopKind | 'raider';
@@ -414,7 +445,8 @@ export interface Feast extends Pt {
   chomp: boolean;
 }
 /** Wreckage of a feast. It drifts for 22 seconds. */
-export interface Debris extends Pt { t: number; col: string }
+/** A splinter, or something with a story: a helmet, a pair of trunks. */
+export interface Debris extends Pt { t: number; col: string; what?: 'lid' | 'trunks' }
 
 /* ---------------------------------------------------------------- effects */
 
@@ -447,7 +479,8 @@ export type SfxId =
   | 'warn' | 'fed' | 'lunge' | 'chomp' | 'hurdle' | 'over' | 'cp' | 'lap' | 'bump' | 'dolphin' | 'gull' | 'close'
   | 'loseRing' | 'crate' | 'reward' | 'sacrifice' | 'compJoin' | 'barraLeap' | 'barraSplash' | 'siren' | 'hail'
   | 'wireDrop' | 'ticket' | 'lob' | 'fuse' | 'boom' | 'taunt' | 'hiss' | 'gatorBite' | 'thunder' | 'levelUp'
-  | 'passBy' | 'shout' | 'whoop' | 'snap' | 'growl' | 'tele' | 'roar' | 'horn' | 'grind' | 'heartbeat';
+  | 'passBy' | 'shout' | 'whoop' | 'snap' | 'growl' | 'tele' | 'roar' | 'horn' | 'grind' | 'heartbeat'
+  | 'introRoll' | 'introLand' | 'introWave' | 'introJump' | 'introSplash' | 'introFin' | 'introTurbo' | 'introLeap' | 'introJaws' | 'introGo' | 'dial';
 
 /** Things the sim asks to be heard or felt. The app plays them; tests just read them. */
 export type Cue =

@@ -39,6 +39,8 @@ const send = (name: string, m: unknown): boolean => {
   return true;
 };
 
+/** This is the iPhone app and not a browser. */
+export const inApp = (): boolean => !!window.webkit?.messageHandlers?.game;
 /** Safari on an iPhone cannot, and neither can most computers: the app can. */
 export const canVibrate = (): boolean => !!window.webkit?.messageHandlers?.haptic || typeof navigator.vibrate === 'function';
 /** How much of it is left at each setting: off, light and full. */
@@ -51,6 +53,10 @@ export function vibrate(ms: number | number[], level: Haptics): void {
   const knock = Math.max(1, Math.round(longest * STRENGTH[level]));
   if (send('haptic', knock)) return;
   try { navigator.vibrate?.(knock); } catch { /* not allowed before the first touch */ }
+}
+/** The policy opens in the browser, and the run waits. */
+export function showPrivacy(): void {
+  if (!send('game', { type: 'privacy' })) window.open('https://wasabiari.com/for-the-waves/privacy/', '_blank', 'noopener');
 }
 export const tellMode = (mode: string): void => { send('game', { type: 'mode', mode }); };
 

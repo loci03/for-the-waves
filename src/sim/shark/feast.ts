@@ -1,6 +1,7 @@
 import { FW, MG } from '../../core/palette';
 import { bearingOf, clamp } from '../../core/math';
 import { banner, flash, plume, sfx, shake, slowmo, splashCrown } from '../fx';
+import { offshore } from '../land';
 import { endPursuit } from '../law';
 import { curLevel } from '../progress';
 import { fleck } from './common';
@@ -34,13 +35,13 @@ export function checkFeed(g: Game): boolean {
 }
 
 function startFeast(g: Game, o: Pt, kind: FeastKind): void {
-  const K = g.shark, { wx, wy } = o, label = LABEL[kind];
+  const K = g.shark, { wx, wy } = offshore(g, o.wx, o.wy, 45), label = LABEL[kind];
   g.feast = {
     wx, wy, t: 0, dur: 2.6, kind, label, phase: 'rise', rise: 0, roll: -0.5, scale: 1.4, chomp: false,
     ang: bearingOf(wx - g.rider.wx, wy - g.rider.wy) + Math.PI, // it comes up facing you
   };
   // whatever it had planned for you is off
-  K.st = 'attack';
+  K.st = 'attack'; K.kills++; K.lost = 0;
   K.charge = null;
   K.dist = Math.min(280, K.dist + 110);
   K.chargeCd = Math.max(K.chargeCd, 4);

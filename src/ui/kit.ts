@@ -5,6 +5,7 @@ import type { Painter } from '../gfx/painter';
 import type { View } from '../scene/view';
 import type { Game } from '../sim/types';
 import type { Layout, Rect } from './layout';
+import type { Tuned } from './radio';
 import { text } from './text';
 
 /** Settings the screens show and change. */
@@ -14,9 +15,14 @@ export interface Options {
   left: boolean;
   /** Off, light or full, or null where nothing can shake. */
   haptics: 0 | 1 | 2 | null;
+  radio: Tuned;
+  /** The first tap of a visit only wakes up the sound: a browser plays nothing before that. */
+  asleep: boolean;
 }
 /** What a tap on something means. */
-export type Action = 'start' | 'pause' | 'resume' | 'quit' | 'boost' | 'sound' | 'guide' | 'table' | 'hand' | 'haptics';
+export type Action = 'start' | 'pause' | 'resume' | 'quit' | 'boost' | 'sound' | 'guide' | 'table' | 'hand' | 'haptics' | 'privacy'
+  /** Puts up the dial or takes it away, goes to a station, goes to the next song. */
+  | 'radio' | `tune ${number}` | 'skip';
 export interface Button extends Rect { act: Action }
 
 /** Everything a screen or gauge needs to draw itself this frame. */
@@ -85,16 +91,17 @@ export interface Choice { act: Action; label: string; on: boolean }
 export const choiceW = (u: number, chars: number): number => (chars * 6 + 8) * u;
 /** One of the options: a thin frame around its name, green while it is on. Leaving is no option that is off: it is lit. */
 export function choice(k: Kit, c: Choice, r: Rect, within: Rect): void {
-  const { p, u } = k, quit = c.act === 'quit', edge = quit ? '#7a8a9a' : '#4a5c6e', col = quit ? FW : '#8fa2b4';
+  const { p, u } = k, quit = c.act === 'quit' || c.act === 'privacy' || c.act === 'radio', edge = quit ? '#7a8a9a' : '#4a5c6e', col = quit ? FW : '#8fa2b4';
   p.rect(r.x, r.y, r.w, r.h, INK);
   outline(p, r, u, c.on ? AG : edge);
   text(p, c.label, r.x + r.w / 2, r.y + Math.round((r.h - 7 * u) / 2), { sc: u, col: c.on ? AG : col, align: 'c' });
   tap(k, c.act, r, within);
 }
-/** Options side by side, centred on `cx`, with their middles at `cy`. */
+/** Options side by side, centred on `cx`, with their middles at `cy`. The short word RADIO needs less room than the others. */
 export function choiceRow(k: Kit, list: readonly Choice[], cx: number, cy: number, w: number, within: Rect): void {
-  const h = 20 * k.u, gap = 6 * k.u, all = list.length * (w + gap) - gap;
-  list.forEach((c, i) => choice(k, c, { x: Math.round(cx - all / 2) + i * (w + gap), y: Math.round(cy - h / 2), w, h }, within));
+  const h = 20 * k.u, gap = 6 * k.u, wide = (c: Choice): number => (c.act === 'radio' ? Math.min(w, choiceW(k.u, 7)) : w);
+  let x = Math.round(cx - (list.reduce((all, c) => all + wide(c) + gap, 0) - gap) / 2);
+  for (const c of list) { choice(k, c, { x, y: Math.round(cy - h / 2), w: wide(c), h }, within); x += wide(c) + gap; }
 }
 const onOff = (k: Kit, act: 'sound' | 'guide' | 'table'): Choice => (
   { act, label: `${act.toUpperCase()} ${k.opts[act] ? 'ON' : 'OFF'}`, on: k.opts[act] });
@@ -103,6 +110,9 @@ export const guideChoice = (k: Kit): Choice => onOff(k, 'guide');
 export const handChoice = (k: Kit): Choice => ({ act: 'hand', label: k.opts.left ? 'LEFT HAND' : 'RIGHT HAND', on: true });
 export const hapticsChoice = ({ opts: { haptics: h } }: Kit): Choice => (
   { act: 'haptics', label: 'HAPTICS ' + (h === null ? 'N/A' : ['OFF', 'LIGHT', 'FULL'][h]!), on: !!h });
+export const RADIO: Choice = { act: 'radio', label: 'RADIO', on: false };
+/** The App Store wants it to be easy to find inside the app. */
+export const PRIVACY: Choice = { act: 'privacy', label: 'PRIVACY', on: false };
 /** Nothing to switch once the phone itself says that it is half folded. */
 export const tableChoice = (k: Kit): Choice[] => (k.L.canTable && (k.opts.table || !k.L.deck) ? [onOff(k, 'table')] : []);
 

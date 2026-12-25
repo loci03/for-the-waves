@@ -1,7 +1,7 @@
 import { AG, CY, FW, MG, YL } from '../../core/palette';
 import { bearingOf, clamp, follow, lerp } from '../../core/math';
 import { banner, buzz, flash, noise, pop, sfx, shake, shockwave, slowmo, splashCrown, spray } from '../fx';
-import { landAhead } from '../land';
+import { afloat, offshore } from '../land';
 import { curLevel, endRun } from '../progress';
 import { startCharge, stepCharge } from './charge';
 import { bite, cleared, fromRider, whereIn } from './common';
@@ -26,7 +26,7 @@ export function startAttack(g: Game, title: string, sub: string): void {
   K.burstT = 3; K.chargeCd = 2.5; K.missCd = 0; K.sub = 0; K.subT = c.rnd(3.5, 6); K.snapT = 0;
   K.charge = null; K.resolved = null; K.close = false;
   K.read = newRead(c.sign()); K.ambush = false;
-  K.rampage = null; K.cameo = null; K.amb = null;
+  K.rampage = null; K.cameo = null; K.amb = null; K.prowl = null; K.lost = 0; K.spree = 0;
   // you owe a share of the rings you are short
   K.need = clamp(Math.round((g.run.quota - g.run.rings) * 0.4), 8, 30);
   banner(g, title, MG, 2.4, sub);
@@ -37,7 +37,7 @@ export function startAttack(g: Game, title: string, sub: string): void {
 export function endAttack(g: Game, hurdled: boolean): void {
   const K = g.shark, run = g.run;
   K.st = 'deep';
-  K.charge = null; K.resolved = null; K.close = false; K.warned = false; K.ambush = false;
+  K.charge = null; K.resolved = null; K.close = false; K.warned = false; K.ambush = false; K.lost = 0;
   run.rings = 0; run.meterFull = false;
   run.cycleT = curLevel(g).cycle;
   if (hurdled) return;
@@ -56,7 +56,11 @@ export function stepHunt(g: Game, dt: number): void {
     case 'breach': breach(g, K, dt); break;
     case 'eat': eat(g, K, dt); break;
   }
+  // an island between you and it is something to swim round
+  if (K.st === 'attack' || K.st === 'circle' || K.charge?.phase === 'tele') Object.assign(K, offshore(g, K.wx, K.wy, SHORE));
 }
+/** How near the sand it comes after you. */
+const SHORE = 22;
 
 /** Until it leaves the water it can still think better of it. */
 const canBreakOff = (K: Shark): boolean =>
@@ -79,7 +83,7 @@ function stalk(g: Game, K: Shark, dt: number): void {
   let close = curLevel(g).sharkClose + g.run.cycle * 2.5;
   if (r.boostT > 0) close -= 26;
   if (r.wipeT > 0) close += 30;
-  if (K.sub > 0) close *= 1.6;
+  if (K.sub > 0) close *= K.lost > 0 ? 0.6 : 1.6;
   if (K.stun > 0) close *= 0.2;
   K.dist = clamp(K.dist - close * dt, 0, 280);
   if (K.read.pass !== null) { alongside(g, K, K.read.pass, dt); return; }
@@ -90,12 +94,13 @@ function stalk(g: Game, K: Shark, dt: number): void {
   K.wy = follow(K.wy, r.wy + cos * K.dist + sin * weave, 2.2, dt);
 
   if (K.sub > 0) {
-    K.sub -= dt;
+    K.sub -= dt; K.lost = Math.max(0, K.lost - dt);
     if (K.sub <= 0) { splashCrown(g, K.wx, K.wy, 14, 100); noise(g, 0.25, 0.16, 600, 200); }
   } else {
     K.subT -= dt;
     if (K.subT <= 0 && K.dist > 60) {
       K.subT = rnd.rnd(3.5, 6); K.sub = 0.8;
+      if (K.dist < 200 && K.stun <= 0 && rnd.chance(0.5)) vanish(g, K);
       spray(g, K.wx, K.wy, 8, FW, 50, true);
       noise(g, 0.2, 0.1, 400, 120);
     }
@@ -116,6 +121,13 @@ function stalk(g: Game, K: Shark, dt: number): void {
     banner(g, 'IT CIRCLES...', MG, 1);
     noise(g, 0.3, 0.14, 300, 100);
   }
+}
+
+/** Gone, and nothing to see but the sea. When it is back it strikes at once, with all the warning a strike has. */
+function vanish(g: Game, K: Shark): void {
+  K.lost = K.sub = g.rng.rnd(2, 3);
+  K.chargeCd = K.lost - 0.05;
+  banner(g, 'WHERE DID IT GO?', '#7ab8d8', 1.6);
 }
 
 /** It watches the line you take: held long enough, that is where the surprise comes up. */
@@ -139,7 +151,7 @@ function alongside(g: Game, K: Shark, was: number, dt: number): void {
   const rush = 1 - (1 - Math.min(1, p / 0.62)) ** 3, dive = clamp((p - 0.63) / 0.37, 0, 1);
   const ahead = -K.dist * (1 - rush) + rush * 36 - dive * 110, side = q.side * (85 - 53 * rush + 75 * dive);
   const sin = Math.sin(r.h), cos = Math.cos(r.h), wx = r.wx + sin * ahead + cos * side, wy = r.wy - cos * ahead + sin * side;
-  q.pass = p < 1 && !landAhead(g, wx, wy, 12) ? t : null;
+  q.pass = p < 1 && afloat(g, wx, wy, SHORE) ? t : null;
   if (q.pass === null) return;
   K.wx = follow(K.wx, wx, 12, dt); K.wy = follow(K.wy, wy, 12, dt);
   if (was < PASS_SNAP && t >= PASS_SNAP) {
@@ -154,7 +166,7 @@ const AMBUSH_LEAD = 1.05, HELD_LINE = 1.25;
 /** Ride straight for too long and it comes up in front of you. It picks its spot at once: all of the warning is time to cut away. */
 function ambush(g: Game, K: Shark): boolean {
   const q = K.read, r = g.rider, wx = r.wx + r.velx * AMBUSH_LEAD, wy = r.wy + r.vely * AMBUSH_LEAD;
-  if (q.last === 'ambush' || q.steady < HELD_LINE || Math.hypot(r.velx, r.vely) < 90 || landAhead(g, wx, wy, 24)) return false;
+  if (q.last === 'ambush' || q.steady < HELD_LINE || Math.hypot(r.velx, r.vely) < 90 || !afloat(g, wx, wy, 45)) return false;
   q.last = 'ambush'; q.steady = 0; q.pass = null;
   K.st = 'lunge'; K.ambush = true; K.lungeT = LUNGE_TIME;
   K.resolved = null;
@@ -165,9 +177,11 @@ function ambush(g: Game, K: Shark): boolean {
   return true;
 }
 
+/** Seconds its head is out of the water for one. */
+export const SNAP_TIME = 0.42;
 function snapping(g: Game, K: Shark, dt: number, near: boolean, t0: number, t1: number): void {
   K.snapT -= dt;
-  if (near && K.snapT <= 0) { K.snapT = g.crng.rnd(t0, t1); sfx(g, 'snap'); }
+  if (near && K.snapT <= 0) { K.snapT = g.crng.rnd(t0, t1); K.snapped = SNAP_TIME; sfx(g, 'snap'); }
 }
 
 /* ---------- the bite from below ---------- */
@@ -199,6 +213,8 @@ function lunge(g: Game, K: Shark, dt: number): void {
     const at = whereIn(g, K.lungeT + 0.24);
     K.lwx = follow(K.lwx, at.wx, 9, dt);
     K.lwy = follow(K.lwy, at.wy, 9, dt);
+    const by = offshore(g, K.lwx, K.lwy, SHORE);
+    K.lwx = by.wx; K.lwy = by.wy;
   }
   if (K.lungeT > 0) return;
   K.st = 'breach'; K.lungeT = BREACH_TIME;

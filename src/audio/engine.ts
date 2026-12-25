@@ -1,12 +1,17 @@
 import type { Cue, SfxId } from '../sim/types';
+import { buildAmp } from './radio/instruments';
+import { Radio } from './radio/radio';
 import { Sequencer } from './sequencer';
 import type { Score, Stage } from './sequencer';
 import { Kit, SFX } from './sfx';
+import { homeOf } from './songs';
 import { Voices } from './voices';
 
 export interface Mix extends Score {
   /** False on the title, in a pause and for the first moments of the results screen: the band holds its place. */
   running: boolean;
+  /** On the title the shark has yet to jump, and its music waits for that. */
+  waiting: boolean;
   engine: { hz: number; cutoff: number; gain: number };
 }
 
@@ -46,9 +51,9 @@ interface Rig extends Stage {
 }
 
 /**
- *   music, danger -> duck \
- *                    sfx  -> master -> glue -> limiter -> out
- *                 engine /
+ *   amp -> music, danger -> duck \
+ *                           sfx  -> master -> glue -> limiter -> out
+ *                        engine /
  */
 function buildRig(ctx: AudioContext, on: boolean): Rig {
   const bus = (level: number, to: AudioNode): GainNode => {
@@ -80,7 +85,7 @@ function buildRig(ctx: AudioContext, on: boolean): Rig {
   hum.start();
 
   return {
-    ctx, master, duck, sfx, music, danger, voices: new Voices(ctx), seq: new Sequencer(),
+    ctx, master, duck, sfx, music, danger, amp: buildAmp(ctx, music), voices: new Voices(ctx), seq: new Sequencer(),
     dials: {
       music: new Dial(music.gain, 0.005), danger: new Dial(danger.gain, 0.005),
       hz: new Dial(hum.frequency, 0.5), cutoff: new Dial(muffler.frequency, 5), gain: new Dial(throttle.gain, 0.001),
@@ -101,9 +106,10 @@ function newContext(): AudioContext | null {
 /** All sound. The app feeds it the game's cues and, once a frame, the mix. Silent until the first touch unlocks it. */
 export class GameAudio {
   private rig: Rig | null = null;
+  readonly radio = new Radio();
   private sound: boolean;
   private mixNow: Mix = {
-    song: 0, tempo: 1, tricky: false, over: false, running: false, music: FULL_MUSIC, danger: 0, pressure: 0,
+    song: 0, tempo: 1, tricky: false, over: false, running: false, waiting: false, music: FULL_MUSIC, danger: 0, pressure: 0,
     engine: { hz: 55, cutoff: 420, gain: 0 },
   };
   /** The app is in the background. */
@@ -135,6 +141,8 @@ export class GameAudio {
     this.wake();
   }
 
+  /** Sound can be heard, if there is any. */
+  get awake(): boolean { return this.rig?.ctx.state === 'running'; }
   get on(): boolean { return this.sound; }
   setOn(v: boolean): void {
     this.sound = v;
@@ -153,7 +161,7 @@ export class GameAudio {
       return;
     }
     if (cue.k === 'buzz' || !this.sound || (rig.ctx.state !== 'running' && !(this.waking && this.silent < FRESH))) return;
-    const now = rig.ctx.currentTime, kit = new Kit(rig.voices, rig.sfx, now, song);
+    const now = rig.ctx.currentTime, kit = new Kit(rig.voices, rig.sfx, now, this.radio.playing?.key ?? homeOf(song));
     if (cue.k === 'noise') kit.noise(0, cue.dur, cue.vol, cue.f0, cue.f1);
     else if (cue.k === 'tone') kit.tone(0, cue.f, cue.dur, cue.wave, cue.vol);
     else {
@@ -167,6 +175,7 @@ export class GameAudio {
   mix(m: Mix): void {
     const again = this.mixNow.over && !m.over;
     Object.assign(this.mixNow, m);
+    this.radio.waiting = m.waiting;
     if (!this.rig) return;
     const { ctx, dials } = this.rig, now = ctx.currentTime;
     dials.music.turn(m.music, now, m.danger > 0 ? 0.5 : m.over ? 1.2 : again ? 0.2 : 0.8);
@@ -186,7 +195,7 @@ export class GameAudio {
     const now = rig.ctx.currentTime;
     this.still = now === this.clock ? this.still + 1 : 0;
     this.clock = now;
-    if (this.sound && this.mixNow.running) rig.seq.run(rig, now, this.mixNow);
+    if (this.sound && this.mixNow.running) rig.seq.run(rig, now, this.mixNow, this.radio);
   }
 
   /**

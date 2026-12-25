@@ -14,9 +14,11 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
 
 - **Speed.** The ski cruises at `CRUISE` = 185 (55 knots; the classic did 150) and turns a little quicker. Police, raider,
   pink rider, rivals, gators, the shark and the ring regrowth are tuned to that number. Change it and you retune them all.
-- **Ramps.** You ride up the deck and leave from the lip (`src/sim/ramps.ts`), at the height the picture shows: rules and
-  drawing share `src/core/ramp.ts`. Dead straight up the middle is a PERFECT jump; the sides are solid; a flick on the way
-  up counts. Planes' wings and wrecks still launch you on contact, as in the classic.
+- **Ramps.** They have two slopes, back to back (asked for on 25 December): you ride up from either end and leave from the ridge
+  (`src/sim/ramps.ts`), at the height the picture shows: rules and drawing share `src/core/ramp.ts`. Dead straight up the
+  middle is a PERFECT jump from both ends; whoever comes down on the far slope rides down it; the sides are solid; a flick on the
+  way up counts. Planes' wings and wrecks still launch you on contact, as in the classic.
+- **Rivals keep off the sand.** They used to cut across islands when you crowded them or they fled; now they go along the beach.
 - **Handling**, as in the iPhone app of 17 December. A held turn digs its edge in (`carveHold`) and starts again on the other
   side; the keel stops a slide sooner than the engine gets going; in the air the ski holds its line. A small hop skims, a
   long drop squashes, costs a little speed and bounces (`rebound`), and spray comes off the outside of a turn.
@@ -26,10 +28,36 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
   comes past beside you and snaps without biting, and if you hold a straight line too long it comes up ahead of you, once in
   a row, with a closing ring and CUT! for a warning. `pressure(g)` in `deep.ts` is how close it is, 0 to 1: the hunt music and
   the heartbeat you feel both follow it. The hunt music has its own steps, so the level's song goes on where it was.
-- **The shark as a solid.** Under water, coming up and with you in its jaws it is made of cubes (`src/art/shark3d.ts`, drawn by
-  `src/scene/shark/body.ts`). The maw, the pounce, the roll and its meals are still the classic's pictures.
+- **The shark's look.** All of it is one solid made of cubes (`src/art/shark3d.ts`, posed by `src/scene/shark/body.ts`): near
+  black, scarred, with a harpoon stub, and with a red mouth after its first kill. Only the fin at the surface is still a flat
+  picture, and a new one. None of the classic's shark pictures are left.
+- **It terrorizes the bay all the time**, not only at feeding time (`src/sim/shark/`):
+  - `rampage.ts`: it takes people where you can see them and nowhere else. It stays on somebody's tail until they are in front
+    of you, gives up after 5 s, and ploughs on at a bit more than half your speed while it eats so that you see all of it. Up to two in a
+    row, less than one a minute. If nobody is there for a while, a rival you left behind turns up ahead (`somebodyAhead`).
+  - There are ten ways to go (`MealStyle`, drawn in `scene/shark/meals.ts`), never the same twice running where there is a
+    choice. `ACTS` has how long each takes and what is said when; `MEALS` who may go how.
+  - `prowl.ts`: a dark shape passes under your ski, and from level 2 on it may come back up where your line takes you, with a
+    closing ring for a warning. A bite costs your ski and 5 rings, never the run. A dodge pays 1,000, a jump over it 5,000.
+  - It stays in the water. Every place it is seen at is checked against the sand as it is drawn (`afloat`, `clearWay` and
+    `offshore` in `land.ts`), so it swims round an island and whoever stays close to a beach is safe. After every sight of it
+    there are at least 7 s of peace, and the fin or a tail shows every 20 to 36 s: seeing it less is what makes it count.
+  - In a hunt it can go out of sight for 2 to 3 s (WHERE DID IT GO?). The strike comes as soon as that is over.
+- **Jokes.** The victims get them, the shark is never the joke: it stays frightening. Last words, a gull that takes the fin for
+  a post (`scene/shark/gull.ts`), what it spits out (`Debris.what`) and the line under EATEN (`EPITAPHS`).
 - **Vibration and hands.** Rings (at most one knock every 75 ms), the boost and the end of a rail can be felt. The pause menu
   sets vibration to off, light or full, and puts turbo under the left thumb; speed and loot then change corners with it.
+- **Radio** (`src/audio/radio/`, asked for on 25 December). Nine places on the dial: THE WAVES is the game's own music, one song a
+  level; seven stations play four songs each, shuffled, on and on through levels and crashes; MUSIC OFF is silence, hunt music
+  included, while effects and the heartbeat stay. Songs are written out as notes (`score.ts` explains the notation and refuses a bar that
+  does not add up), all of them ours but for the classical tunes, whose composers are long dead. Rings are tuned to whatever is
+  playing (`key`). A song that is much louder than the others gets a `level`. The dial opens from the title, the pause menu and, half
+  folded, the results; the hunt music takes over from every station but MUSIC OFF.
+- **The title has a score** (`theme.ts`) and sounds of its own (`intro...` in `sfx.ts`, sent by `sim/show.ts`): six bars are one round of
+  the film, and the bar before the shark jumps goes round until it does. The sounds are at full strength in the first round only.
+- **Waking the sound.** A browser keeps a page silent until it is touched, so there the first tap says TAP TO PLAY and starts
+  the title again with its sound, and the second one rides. The app plays from the start, and one tap rides.
+- **PRIVACY** in the pause menu opens the privacy policy. The App Store wants it inside the app.
 
 ## Layers (imports only point downwards)
 

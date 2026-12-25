@@ -33,7 +33,7 @@ function alone(seed = 1, laps = 0): Game {
   g.raiderCd = g.pinkCd = g.crateCd = g.leapCd = g.run.emergCd = 1e9;
   g.run.laps = laps;
   ride(g, 2.5);
-  g.shark.ambCd = g.shark.cameoCd = 1e9;
+  g.shark.ambCd = g.shark.cameoCd = g.shark.prowlCd = 1e9;
   g.rider.invT = 0;
   return g;
 }
@@ -216,7 +216,7 @@ describe('the small teeth, as they always were', () => {
       g.run.laps = laps;
       beast.cd = 0;
       Object.assign(r, { wx: beast.wx + d, wy: beast.wy, spd: 0, velx: 0, vely: 0, invT: 9 });
-      g.shark.ambCd = g.shark.cameoCd = 1e9;
+      g.shark.ambCd = g.shark.cameoCd = g.shark.prowlCd = 1e9;
       advance(g, FRAME);
       return beast.st !== 'bask' && beast.st !== 'patrol' && beast.st !== 'stalk';
     };

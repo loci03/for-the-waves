@@ -1,67 +1,65 @@
-import { AG, FW } from '../../core/palette';
+import { AG, CY, FW, INK } from '../../core/palette';
 import { clamp, lerp } from '../../core/math';
-import { sprJaw, sprJawShut } from '../../art';
+import { CHOPPER, GUNBOAT, PATROL } from '../../art/fleet3d';
+import { RAIDER_BOX } from '../../art';
+import type { Model } from '../../art/carve';
+import { SKI } from '../../art/ski3d';
 import { STILLS } from '../../art/stills';
 import type { Painter } from '../../gfx/painter';
-import type { Px } from '../../gfx/px';
-import type { Feast, FeastKind, Game, Sacrifice } from '../../sim/types';
+import type { Debris, Feast, FeastKind, Game, Sacrifice } from '../../sim/types';
 import type { View } from '../view';
-import { GUM, alarm, beast, circleOf, leaping, rear, settle } from './common';
+import { LOW, animal, bow, collar, grown, sideways } from './body';
+import { alarm, circleOf, settle, shadow, sinkBelow } from './common';
 
 /* Two scenes that have the shark to themselves: it takes a chaser apart, and your friend takes the bite for you. */
 
+/** A helmet with nobody in it, or a pair of trunks. */
+function keepsake(p: Painter, d: Debris, x: number, y: number): void {
+  if (d.what === 'lid') { p.rect(x - 3, y - 4, 7, 5, INK); p.rect(x - 2, y - 4, 5, 3, d.col); p.rect(x - 2, y - 2, 3, 1, CY); return; }
+  p.rect(x - 4, y - 3, 9, 6, INK); p.rect(x - 3, y - 2, 7, 2, d.col); p.rect(x - 3, y, 3, 2, d.col); p.rect(x + 1, y, 3, 2, d.col); p.rect(x - 1, y - 2, 1, 1, FW);
+}
 /** What is left of a feast, drifting. */
 export function debris(p: Painter, v: View, g: Game): void {
   for (const d of g.debris) {
     if (!v.sees(d.wx, d.wy, 20)) continue;
     const x = Math.round(v.sx(d.wx, d.wy)), y = v.sy(d.wx, d.wy);
     p.alpha = clamp(1 - d.t / 22, 0, 1) * 0.9;
-    p.rect(x, Math.round(y + Math.sin(g.t * 2 + d.wx)), 3, 2, d.col);
+    if (d.what) keepsake(p, d, x, Math.round(y + Math.sin(g.t * 2 + d.wx)));
+    else p.rect(x, Math.round(y + Math.sin(g.t * 2 + d.wx)), 3, 2, d.col);
     p.rect(x - 2, Math.round(y) + 2, 7, 1, FW, 0.35);
   }
   p.alpha = 1;
 }
 
-const HELD: Record<FeastKind, () => Px> = { police: STILLS.patrol, military: STILLS.gunboat, heli: STILLS.chopper, raider: STILLS.raider };
-/** How long it is in there, in pixels before the scene's own scale. */
-const HELD_LONG = 30;
+const HELD: Record<FeastKind, Model> = { police: PATROL, military: GUNBOAT, heli: CHOPPER, raider: { cubes: SKI, box: RAIDER_BOX } };
 export function drawFeast(p: Painter, v: View, g: Game, F: Feast): void {
-  const q = clamp(F.t / F.dur, 0, 1), y = Math.round(v.sy(F.wx, F.wy));
-  rear(p, v, y);
-  p.push();
-  p.translate(Math.round(v.sx(F.wx, F.wy)), Math.round(y - F.rise));
-  p.rotate(F.ang - v.head + F.roll);
-  p.scale(F.scale, F.scale);
-  // the prey first, so the head covers its middle: that is what puts it in the mouth and not on the cheek
-  p.push();
-  p.translate(F.chomp ? 22 : 24, -7);
-  p.rotate(1.45 + Math.sin(q * 40) * 0.12);
-  const held = HELD[F.kind](), wide = (held.w * HELD_LONG) / held.h;
-  p.img(held, -wide / 2, -HELD_LONG / 2, wide, HELD_LONG, clamp(1 - (q - 0.66) / 0.28, 0, 1));
-  p.pop();
-  beast(p, leaping(g), -38, -25);
-  if (F.chomp) {
-    for (let i = 0; i < 7; i++) p.rect(20 + i * 2, -12 + (i % 2), 2, 2, '#ffffff');
-    p.rect(20, -8, 13, 3, GUM);
-  }
-  p.pop();
+  const q = clamp(F.t / F.dur, 0, 1), x = Math.round(v.sx(F.wx, F.wy)), y = Math.round(v.sy(F.wx, F.wy)), up = clamp(F.rise / 46, 0, 1);
+  const a = F.ang - v.head, side = Math.cos(a) < 0 ? -1 : 1, held = HELD[F.kind];
+  shadow(p, x, y + 8, 44, 9, 0.45);
+  sinkBelow(p, v, y + 16, 0);
+  animal(p, g, F, F.t, x, y + 40 - F.rise * 1.35, {
+    k: grown(g, 1.75), sway: F.t * 9, gape: F.chomp ? 0.42 : 0.62, fed: true, tilt: 0.95, about: [0, 2, 0],
+    turn: { spin: side * 1.9, pitch: -0.75 + q * 0.5, roll: side * (F.roll * 1.3 - 0.75) },
+    holds: q > 0.8 ? undefined : (k, to) => k.add(sideways(held.cubes), held.box, to[0], to[1] - 4, to[2] - 9),
+  });
   settle(p, v);
+  collar(p, v, g, x, y + 16, up, 0, 56);
 }
 
-/** Where they meet, how long the teeth hold, how long the flash lasts, and where it starts to fade: shares of the scene. */
-const MEET = 0.42, HELD_FOR = 0.22, FLASH = 0.12, FADE = 0.62;
-export function drawSacrifice(p: Painter, v: View, _g: Game, A: Sacrifice): void {
+/** Where they meet, how long the flash lasts, and where it starts to fade: shares of the scene. */
+const MEET = 0.42, FLASH = 0.12, FADE = 0.62;
+export function drawSacrifice(p: Painter, v: View, g: Game, A: Sacrifice): void {
   const q = clamp(A.t / A.dur, 0, 1), before = q < MEET;
   /** Share of the way in, then of the way back out. */
   const s = before ? q / MEET : (q - MEET) / (1 - MEET);
 
   const go = before ? s * s : 1 - s * s * 0.9, wx = lerp(A.sx0, A.mx, go), wy = lerp(A.sy0, A.my, go);
   const rise = 22 * (before ? Math.sin(s * Math.PI * 0.6) : 1 - clamp((q - MEET) / 0.3, 0, 1));
-  p.push();
-  p.translate(Math.round(v.sx(wx, wy)), Math.round(v.sy(wx, wy) - rise));
-  p.scale(1.7 - q * 0.35, 1.7 - q * 0.35);
-  beast(p, q > MEET ? sprJawShut : sprJaw, -20, -32);
-  p.pop();
+  const line = Math.atan2(v.sy(A.mx, A.my) - v.sy(A.sx0, A.sy0), v.sx(A.mx, A.my) - v.sx(A.sx0, A.sy0));
+  animal(p, g, A, A.t, v.sx(wx, wy), v.sy(wx, wy) - rise, {
+    k: grown(g, 1.4 - q * 0.2), sway: A.t * 9, gape: q > MEET ? 0.15 : 0.95, tilt: LOW, about: [0, -14, 0], upTo: 70,
+    turn: { spin: bow(line), pitch: -0.35, roll: (Math.cos(line) < 0 ? 1 : -1) * 0.8 },
+  }, clamp((1 - q) / 0.25, 0, 1));
 
   // the dolphin launches into the jaws, then tumbles away and comes apart into light
   const dx = before ? lerp(A.dx0, A.mx, s) : A.mx + (A.mx - A.sx0) * 0.25 * s;
@@ -74,10 +72,6 @@ export function drawSacrifice(p: Painter, v: View, _g: Game, A: Sacrifice): void
   p.scale(1.35, 1.35);
   const friend = STILLS.dolphin();
   p.img(friend, -friend.w / 2, -friend.h / 2);
-  if (q > MEET && q < MEET + HELD_FOR) {
-    for (let i = 0; i < 6; i++) p.rect(i * 3 - 2, (i % 2) * 2 - 9, 2, 3, '#ffffff');
-    p.rect(-3, -4, 20, 3, GUM);
-  }
   p.pop();
   p.alpha = 1;
 

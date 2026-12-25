@@ -1,6 +1,7 @@
 import { AG, FW } from '../core/palette';
 import { clamp, follow, hypot2, lerp } from '../core/math';
 import { banner, flash, part, pop, sfx, shake, slowmo, splashCrown } from './fx';
+import { offshore } from './land';
 import type { Companion, Game } from './types';
 
 const STAYS = 120;
@@ -61,10 +62,8 @@ export function companionSaves(g: Game): boolean {
   if (!d || d.dead > 0) return false;
   const fx = Math.sin(r.h), fy = -Math.cos(r.h);
   d.dead = SCENE; d.sx = d.wx; d.sy = d.wy;
-  g.sac = {
-    t: 0, dur: SCENE, dx0: d.wx, dy0: d.wy, mx: r.wx + fx * 34, my: r.wy + fy * 34,
-    sx0: (k.charge ? k.wx : k.lwx) || r.wx + fx * 96, sy0: (k.charge ? k.wy : k.lwy) || r.wy + fy * 96,
-  };
+  const from = offshore(g, (k.charge ? k.wx : k.lwx) || r.wx + fx * 96, (k.charge ? k.wy : k.lwy) || r.wy + fy * 96, 30);
+  g.sac = { t: 0, dur: SCENE, dx0: d.wx, dy0: d.wy, mx: r.wx + fx * 34, my: r.wy + fy * 34, sx0: from.wx, sy0: from.wy };
   k.stun = SCENE;
   slowmo(g, 1.5);
   flash(g, 0.3, AG);

@@ -4,15 +4,18 @@ import { View } from '../scene/view';
 import type { Game } from '../sim/types';
 import { drawDeck } from './deck';
 import { drawHud } from './hud';
+import { drawDial, type Tuned } from './radio';
 import { smallPrint, type Action, type Button, type Kit, type Options } from './kit';
 import type { Layout } from './layout';
 import { drawOver, drawOverDeck, drawPause, drawPauseDeck, drawTitle } from './screens';
 
 export type { Action, Button, Options } from './kit';
 
+const SILENT: Tuned = { open: false, at: 0, song: '', by: '', since: Infinity, more: false };
+
 /** Draws the gauges, menus and deck, and says what was tapped. Coordinates are frame pixels. */
 export class Ui {
-  opts: Options = { sound: true, guide: false, table: false, left: false, haptics: null };
+  opts: Options = { sound: true, guide: false, table: false, left: false, haptics: null, radio: SILENT, asleep: false };
   /** Rebuilt by every draw: whatever can be tapped right now. */
   readonly buttons: Button[] = [];
   private eye = new View();
@@ -43,6 +46,7 @@ export class Ui {
         if (L.deck) drawOverDeck(k);
         break;
     }
+    if (this.opts.radio.open) drawDial(k);
   }
   /** The button under a touch, fat fingers included. */
   hit(x: number, y: number): Action | null {

@@ -49,7 +49,7 @@ function dodgeShark(g: Game): boolean {
     g.in.steer = C.locked ? C.side : g.in.steer;
     return C.locked;
   }
-  if (K.st === 'lunge') { g.in.steer = 1; return true; }
+  if (K.st === 'lunge' || K.prowl?.phase === 'rise') { g.in.steer = 1; return true; }
   if (K.st === 'breach' && K.lungeT > 0.35) hop(g);
   return false;
 }
@@ -181,7 +181,7 @@ const LIMITS: [string, number, (g: Game) => number][] = [
 const SCENES: [string, number, (g: Game) => unknown][] = [
   ['charge', 3.9, (g) => g.shark.st === 'charge' && g.shark.charge], ['circle', 1.5, (g) => g.shark.st === 'circle'],
   ['lunge', 1, (g) => g.shark.st === 'lunge'], ['breach', 0.7, (g) => g.shark.st === 'breach'],
-  ['eat', 1.5, (g) => g.shark.st === 'eat'], ['rampage', 4.4, (g) => g.shark.rampage],
+  ['eat', 1.5, (g) => g.shark.st === 'eat'], ['rampage', 8.2, (g) => g.shark.rampage],
   ['cameo', 5.2, (g) => g.shark.cameo], ['idle shark', 3.8, (g) => g.shark.amb], ['feast', 2.8, (g) => g.feast],
   ['sacrifice', 2.4, (g) => g.sac], ['police', 180, (g) => g.cops.length], ['one chaser', 130, (g) => g.cops[0]],
   ['raider', 120, (g) => g.raider], ['loot', 2.3, (g) => g.loot], ['companion', 125, (g) => g.comp],
@@ -218,7 +218,7 @@ export class Referee {
     // the results freeze the bay behind them, scenes and all
     if (g.mode === 'play') for (const [name, max, on] of SCENES) this.time(g, name, max, on(g));
     this.hunt(g);
-    if (g.mode === 'play') { this.shore(g); if (every % 15 === 0) this.stuck(g); }
+    if (g.mode === 'play') { this.shore(g); this.beached(g); if (every % 15 === 0) this.stuck(g); }
     if (g.run.score < this.before.score) this.faults.add('the score went down');
     this.before = { invT: g.rider.invT, score: g.run.score, t: g.t };
   }
@@ -257,6 +257,24 @@ export class Referee {
     if (this.sand > 0.1) this.faults.add('riding on the sand');
   }
 
+  /** The shark is a fish. Wherever any of it can be seen there has to be water. */
+  private beached(g: Game): void {
+    const K = g.shark, R = K.rampage, at: [string, number, number][] = [];
+    if (g.feast) at.push(['feast', g.feast.wx, g.feast.wy]);
+    if (K.st === 'lunge' || K.st === 'breach' || K.st === 'eat') at.push([K.st, K.lwx, K.lwy]);
+    else if (K.st !== 'deep') { if (K.sub <= 0) at.push([K.st, K.wx, K.wy]); }
+    else {
+      if (R) at.push(R.phase === 'breach' ? ['meal', R.bx, R.by] : ['chase', R.wx, R.wy]);
+      if (K.prowl) at.push(['prowl', K.prowl.wx, K.prowl.wy]);
+      if (K.cameo) at.push(['cameo', K.cwx, K.cwy]);
+      if (K.amb) at.push([K.amb.kind, K.amb.wx, K.amb.wy]);
+    }
+    for (const [what, wx, wy] of at) for (const o of g.bay.isles) {
+      const dx = wx - o.wx, dy = wy - o.wy;
+      if (Math.hypot(dx, dy) < coastR(o, dx, dy)) this.faults.add(`the shark is on an island (${what})`);
+    }
+  }
+
   /** Everybody with an engine has to get somewhere within a few seconds. */
   private stuck(g: Game): void {
     const watch = (who: string, o: Pt, secs: number, still: boolean): void => {
@@ -266,7 +284,7 @@ export class Referee {
     };
     watch('the rider', g.rider, 4, g.shark.st === 'eat');
     for (const n of g.npcs) watch('a rival', n, 5, n.td !== null);
-    for (const b of g.bay.boats) watch('a boat', b, 6, false);
+    for (const b of g.bay.boats) watch('a boat', b, 6, b.gone > 0);
     for (const b of g.bay.skiboats) watch('a tow boat', b, 6, b.down > 0);
     for (const s of g.bay.sails) watch('a sailboat', s, 9, false);
     for (const c of g.cops) watch('the police', c, 5, false);
