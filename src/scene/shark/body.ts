@@ -1,11 +1,11 @@
 import { SEAM } from '../../art/carve';
 import { flail } from '../../art/poses';
-import { BITE_Y, BITE_Z, DEEP_BOX, SCARRED_BOX, SHARK_BOX, shark } from '../../art/shark3d';
-import { PAINT_BOX, SKI, SKI_BOX, gearCubes, riderCubes } from '../../art/ski3d';
+import { BITE_Y, BITE_Z, DEEP_BOX, SCARRED_BOX, SHARK_BOX, shark, type SharkShape } from '../../art/shark3d';
+import { PAINT_BOX, SKI, SKI_BOX, gearCubes, riderCubes, type V3 } from '../../art/ski3d';
 import { CY, FW } from '../../core/palette';
 import { TAU, clamp, lerp } from '../../core/math';
 import type { Painter } from '../../gfx/painter';
-import { Cubes, Kiln, TILT } from '../../gfx/voxel';
+import { Cubes, Kiln, TILT, type Turn } from '../../gfx/voxel';
 import type { Game } from '../../sim/types';
 import { Album, beat, shoot } from '../album';
 import type { View } from '../view';
@@ -18,8 +18,8 @@ const BEATS = 12, STROKE = 9.4;
 const stroke = (g: Game): number => (Math.floor(g.t * BEATS) / BEATS) * STROKE;
 
 /** Its middle is this far behind its shoulder. Pictures are taken round the middle, but it is placed by the shoulder. */
-const MID = 20, FLAT = Math.cos(TILT);
-const below = new Album(176);
+const MID = 18, FLAT = Math.cos(TILT);
+const below = new Album(240);
 /** The dark of it under the water, `turn` from straight up the screen. It is `who`'s only one: they share a picture book. */
 export function swimmer(p: Painter, g: Game, who: object, x: number, y: number, turn: number, size: number, alpha: number): void {
   const big = Math.round(size * (1 + menace(g) * 0.15) * 12) / 12, spin = (Math.round((turn / TAU) * 48) / 48) * TAU;
@@ -29,13 +29,45 @@ export function swimmer(p: Painter, g: Game, who: object, x: number, y: number, 
   p.live(pic, Math.round(x - Math.sin(spin) * MID * big), Math.round(y + Math.cos(spin) * MID * big * FLAT), 1, 1, alpha);
 }
 
+/* ---------- out of the water ---------- */
+
+/** The camera for what stands up out of the sea: lower than that of the game, or you would only see the top of its head. */
+export const LOW = 1.1;
+/** How it holds itself. `k` makes it bigger without making its pixels bigger. */
+export interface Pose extends SharkShape {
+  turn: Turn;
+  /** The camera's, as in `Kiln.begin`. */
+  tilt?: number;
+  /** Which spot of it goes to (x, y), in cubes of a shark of its own size: across, along (0 is the shoulder), up. */
+  about?: V3;
+  /** What it has in its mouth: `to` moves something from its own middle to the middle of the bite. */
+  holds?: (k: Kiln, to: V3) => void;
+}
+const kiln = new Kiln(), solids = new Album(330);
+export const skin = (g: Game): Uint32Array => (menace(g) > 0.18 ? SCARRED_BOX : SHARK_BOX);
+/** The bearing on screen of something that goes along `line` there. */
+export const bow = (line: number): number => line + Math.PI / 2;
+/** It grows with the laps. */
+export const grown = (g: Game, k: number): number => k * (1 + menace(g) * 0.25);
+/** The animal itself, for as long as it holds still: `t` seconds into what it is doing, in 24 pictures a second. */
+export function animal(p: Painter, g: Game, who: object, t: number, x: number, y: number, s: Pose, alpha = 1): void {
+  const k = s.k ?? 1, [ax, ay, az] = s.about ?? [0, MID, 0];
+  const pic = solids.get(who, `${Math.floor(t * 24)},${s.gape > 0.5}`, (out) => {
+    kiln.begin(out, s.turn, 1, 1, 1, s.tilt);
+    kiln.add(shark({ ...s, fed: s.fed ?? g.shark.kills > 0 }), skin(g), -ax * k, -ay * k, -az * k);
+    s.holds?.(kiln, [-ax * k, (BITE_Y - ay) * k, (BITE_Z - az) * k]);
+    kiln.finish(SEAM);
+  });
+  p.live(pic, Math.round(x), Math.round(y), 1, 1, alpha);
+}
+
 /* ---------- through the surface ---------- */
 
-/** How much bigger the head is than that of the swimmer, how much of the body comes up with it, and the camera's angle. */
-const HEAD = 2.5, SHOWS = 50, LOW = 1.1;
-const kiln = new Kiln(), heads = new Album(232), across = new Cubes();
+/** How much bigger the head is than that of the swimmer, and how much of the body comes up with it. */
+const HEAD = 2.5, SHOWS = 50;
+const heads = new Album(232), across = new Cubes();
 /** The same thing lying from side to side. */
-function sideways(c: Cubes): Cubes {
+export function sideways(c: Cubes): Cubes {
   across.clear();
   for (let i = 0; i < c.n; i++) across.add(c.at[i * 3 + 1]!, -c.at[i * 3]!, c.at[i * 3 + 2]!, c.ink[i]!);
   return across;
@@ -65,7 +97,7 @@ export function breaching(p: Painter, v: View, g: Game, x: number, y: number, t:
   const turn = { spin: side * 2.4 + b.wrench * 0.3, pitch: -1.12 + (1 - b.open) * 0.18 + (caught ? b.gulp * 0.35 : 0), roll: b.wrench * 0.22 };
   const pic = heads.get(g.shark, `${frame},${caught},${side},${g.rider.paint}`, (out) => {
     kiln.begin(out, turn, 1, 1, 1, LOW);
-    kiln.add(shark({ sway: 1 + t * 6, gape: b.open, k: HEAD, upTo: SHOWS }), menace(g) > 0.18 ? SCARRED_BOX : SHARK_BOX);
+    kiln.add(shark({ sway: 1 + t * 6, gape: b.open, k: HEAD, upTo: SHOWS }), skin(g));
     if (caught && b.gulp < 1) {
       const hull = PAINT_BOX[g.rider.paint] ?? SKI_BOX, by = BITE_Y * HEAD + b.gulp * 52, bz = BITE_Z * HEAD - 9 - (1 - clamp(t / 0.1, 0, 1)) * 16;
       kiln.add(sideways(SKI), hull, 0, by, bz);
@@ -83,9 +115,22 @@ export function breaching(p: Painter, v: View, g: Game, x: number, y: number, t:
   settle(p, v);
   collar(p, v, g, x, line, b.up, caught ? clamp(1 - Math.abs(t - 0.22) / 0.13, 0, 1) : 0);
 }
+/** The same without anybody in it: `up` out of the water and `open`, each 0 to 1. */
+export function breach(p: Painter, v: View, g: Game, who: object, x: number, y: number, t: number, side: number, up: number, open: number): void {
+  const line = Math.round(y + 14);
+  if (up <= 0.01) { collar(p, v, g, x, line, 0.12, 0); return; }
+  const mx = Math.round(-side * Math.sin(2.4) * BITE_Y * HEAD * 0.45);
+  shadow(p, x, line, 44 * up, 7, 0.5);
+  sinkBelow(p, v, line, 0);
+  animal(p, g, who, t, x - mx, line + lerp(78, -10, up), {
+    k: HEAD, upTo: SHOWS, sway: 1 + t * 6, gape: open, about: [0, 0, 0], tilt: LOW, turn: { spin: side * 2.4, pitch: -1.12 + (1 - open) * 0.18, roll: 0 },
+  });
+  settle(p, v);
+  collar(p, v, g, x, line, up, 0);
+}
 /** The sea thrown up round its neck, and drops coming off it. `hit` is the moment the jaws shut on you. */
-function collar(p: Painter, v: View, g: Game, x: number, y: number, up: number, hit: number): void {
-  const span = Math.round((40 + hit * 8) * Math.sqrt(up)), { lit } = v.water;
+export function collar(p: Painter, v: View, g: Game, x: number, y: number, up: number, hit: number, wide = 40): void {
+  const span = Math.round((wide + hit * 8) * Math.sqrt(up)), { lit } = v.water;
   for (let i = -span; i <= span; i++) {
     const out = Math.abs(i) / Math.max(1, span), wave = Math.sin(i * 0.39 + g.t * 22) + Math.cos(i * 0.95 - g.t * 14);
     const high = Math.max(1, Math.round((2 + wave * 1.6 + (up * 5 + hit * 8) * out * out) * (1 - out ** 8)));
@@ -93,7 +138,7 @@ function collar(p: Painter, v: View, g: Game, x: number, y: number, up: number, 
     p.rect(x + i, y - high, 1, high + 1, CY);
     p.rect(x + i, y - high, 1, Math.min(high, 3), FW);
   }
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < wide * 0.55; i++) {
     const age = (i * 0.618 + g.t * 2.8) % 1, far = span * (0.7 + age * 0.9) * (i % 2 ? -1 : 1);
     const z = 4 * age * (1 - age) * (14 + (i % 6) * 5 + hit * 26) * up;
     p.rect(Math.round(x + far), Math.round(y - z), flicker(g, i) > 0.5 ? 2 : 1, 2, i % 3 ? FW : CY);

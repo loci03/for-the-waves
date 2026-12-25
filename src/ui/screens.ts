@@ -1,7 +1,6 @@
 import { AG, CY, FW, INK, MG, OR, YL } from '../core/palette';
 import { clamp, easeOutBack, fmt, mmss } from '../core/math';
 import { MAX_LEVEL } from '../core/levels';
-import { sprJaw } from '../art';
 import { STILLS } from '../art/stills';
 import type { Painter } from '../gfx/painter';
 import { RESUME_BEAT } from '../sim/game';
@@ -169,7 +168,7 @@ export function drawOver(k: Kit): void {
     return;
   }
   // the block floats a little above the middle of the room over the last line
-  const block = (58 + sprJaw.h * 2 + RESULTS_H) * u;
+  const block = (58 + PORTRAIT + RESULTS_H) * u;
   const foot = Math.min(Math.max(c.y + block + 14 * u, ride.y + ride.py + 30), bottom(c) - 18 * u);
   const w = Math.min(c.w - 32, 290 * u), y = Math.round(c.y + Math.max(6, (foot - c.y - block) * 0.4));
   results(k, { x: Math.round(mid - w / 2), y: y + epitaph(k, mid, y) + 12 * u, w, h: RESULTS_H * u });
@@ -183,6 +182,8 @@ export function drawOverDeck(k: Kit): void {
   });
 }
 
+/** Room for the portrait, in pixels of the smallest text. */
+const PORTRAIT = 88;
 /** What got you, with its portrait. Returns how tall that is. */
 function epitaph(k: Kit, cx: number, y: number): number {
   const { p, g, u } = k, s = 2 * u, t = g.over.t, eaten = g.over.why === 'EATEN';
@@ -191,7 +192,7 @@ function epitaph(k: Kit, cx: number, y: number): number {
   // the big word swings a little too low before it settles
   const why = eaten ? 'THE OCEAN ALWAYS WINS' : 'THE RAIDER GOT YOU';
   if (t > 0.5) text(p, why, cx, y + 34 * u, { sc: u, col: '#7ab8d8', align: 'c' });
-  const spr = eaten ? sprJaw : STILLS.raider(), w = spr.w * s, h = spr.h * s, room = sprJaw.h * s;
+  const spr = eaten ? STILLS.shark() : STILLS.raider(), by = eaten ? u : s, w = spr.w * by, h = spr.h * by, room = PORTRAIT * u;
   p[eaten ? 'lit' : 'img'](spr, Math.round(cx - w / 2), Math.round(y + 46 * u + (room - h) / 2 + (1 - show) * 12), w, h, show);
   return 46 * u + room;
 }

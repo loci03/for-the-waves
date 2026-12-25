@@ -16,7 +16,7 @@ function facing(mega: boolean, { off = 0, side = 0, back = 60, spd = 185, seed =
   const g = startRun({ seed }), ramp = g.bay.ramps.find((e) => e.mega === mega && !e.onWing)!;
   for (const k of Object.keys(g.bay) as (keyof Game['bay'])[]) g.bay[k] = [];
   Object.assign(g, { npcs: [], barras: [], gators: [], beach: [], crateCd: 1e9, pinkCd: 1e9, raiderCd: 1e9, leapCd: 1e9 });
-  g.run.emergCd = g.run.cycleT = g.shark.ambCd = g.shark.cameoCd = 1e9;
+  g.run.emergCd = g.run.cycleT = g.shark.ambCd = g.shark.cameoCd = g.shark.prowlCd = 1e9;
   g.bay.ramps = [ramp];
   const h = ramp.face + off, sin = Math.sin(h), cos = Math.cos(h);
   Object.assign(g.rider, {

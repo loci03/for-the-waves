@@ -5,6 +5,7 @@ import { landAhead } from '../land';
 import { curLevel } from '../progress';
 import { fleck, inView } from './common';
 import { startAttack } from './hunt';
+import { planProwl, stepProwl } from './prowl';
 import { startRampage, stepRampage } from './rampage';
 import type { Game, SharkCameo, SharkIdle } from '../types';
 
@@ -17,6 +18,7 @@ const DREAD_TIME = 30;
 export function stepDeep(g: Game, dt: number): void {
   const K = g.shark;
   if (K.rampage) stepRampage(g, K.rampage, dt);
+  else if (K.prowl) stepProwl(g, K.prowl, dt);
   else if (K.cameo) stepCameo(g, K.cameo, dt);
   else if (K.amb) stepIdle(g, K.amb, dt);
   else plan(g, dt);
@@ -50,11 +52,13 @@ export function dread(g: Game): number {
   return g.run.rings >= g.run.quota ? 0 : clamp(1 - g.run.cycleT / DREAD_TIME, 0, 1);
 }
 
-/** How near the teeth are, 0 to 1: at most a quarter before it comes for you, and everything as the jaws open. */
+/** How near the teeth are, 0 to 1: at most a quarter before feeding time, half while it prowls, and everything as the jaws open. */
 export function pressure(g: Game): number {
   const K = g.shark, u = dread(g), read = K.read;
+  if (K.st === 'deep') return Math.max(0.25 * u, K.prowl ? 0.5 : 0);
   if (u <= 0 || K.stun > 0) return 0;
-  if (K.st === 'deep') return 0.25 * u;
+  // worse than seeing it
+  if (K.lost > 0) return 0.12;
   if (K.st === 'breach' || K.st === 'eat' || K.ambush) return 1;
   const near = 0.32 + 0.68 * clamp(1 - K.dist / 250, 0, 1);
   return Math.max(near, K.st === 'charge' || K.st === 'lunge' ? 0.86 : read.pass !== null ? 0.68 : 0);
@@ -62,13 +66,13 @@ export function pressure(g: Game): number {
 
 /** Two knocks you feel, and before the hunt you hear it too. It runs with the game, so a pause holds it. */
 export function heartbeat(g: Game, dt: number): void {
-  const K = g.shark, u = dread(g), near = pressure(g);
+  const K = g.shark, u = Math.max(dread(g), K.prowl ? 0.75 : 0), near = pressure(g);
   if (near <= 0 || K.st === 'eat') { K.beatT = 0; return; }
   K.beatT -= dt;
   if (K.beatT > 0) return;
   buzz(g, 8 + 28 * near);
   later(g, 0.14 - 0.045 * near, (h) => buzz(h, 4 + 10 * near));
-  if (K.st === 'deep') { K.beatT = lerp(1.15, 0.45, u); sfx(g, 'heartbeat', lerp(0.25, 1, u)); }
+  if (K.st === 'deep' || K.lost > 0) { K.beatT = lerp(1.15, 0.45, u); sfx(g, 'heartbeat', lerp(0.25, 1, u)); }
   else K.beatT = 1.28 - 0.84 * near;
 }
 
@@ -90,7 +94,7 @@ function buildUp(g: Game, dt: number): void {
  */
 function showFin(g: Game, u: number): boolean {
   const K = g.shark, r = g.rider, c = g.rng;
-  if (K.amb || K.cameo || K.rampage) return false;
+  if (K.amb || K.cameo || K.rampage || K.prowl) return false;
   const side = Math.abs(r.steer) > 0.25 ? Math.sign(r.steer) : c.sign(), off = side * lerp(95, 55, u), ahead = lerp(260, 150, u);
   const sin = Math.sin(r.h), cos = Math.cos(r.h), wx = r.wx + sin * ahead + cos * off, wy = r.wy - cos * ahead + sin * off;
   if (landAhead(g, wx, wy, 0)) return false;
@@ -106,6 +110,8 @@ function showFin(g: Game, u: number): boolean {
 
 function plan(g: Game, dt: number): void {
   const K = g.shark, r = g.rng;
+  planProwl(g, dt);
+  if (K.prowl) return;
   K.ambCd -= dt;
   if (K.ambCd <= 0) {
     K.ambCd = r.rnd(11, 22);
@@ -119,9 +125,11 @@ function plan(g: Game, dt: number): void {
   }
   K.cameoCd -= dt;
   if (K.cameoCd > 0) return;
-  K.cameoCd = r.rnd(30, 55);
-  if (g.run.cycleT <= 40) return;
-  if (r.chance(0.78)) { startRampage(g); return; }
+  // it kills where you can see it. If nobody is there it looks again in a moment, or keeps you company
+  K.cameoCd = 1.2;
+  if (g.run.cycleT <= 34) return;
+  if (startRampage(g) || r.chance(0.9)) return;
+  K.cameoCd = r.rnd(16, 28);
   K.cameo = { t: 0, dur: 5, side: r.sign() };
   stepCameo(g, K.cameo, 0);
   noise(g, 0.4, 0.1, 220, 90);

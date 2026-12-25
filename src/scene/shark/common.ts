@@ -1,45 +1,30 @@
 import { FW, INK, MG } from '../../core/palette';
 import { TAU, clamp } from '../../core/math';
-import { MAW_F, MAW_S, ROLL_F, ROLL_S, sprFin, sprLeapBig, sprLeapScar } from '../../art';
+import { sprFin } from '../../art';
 import type { Painter } from '../../gfx/painter';
-import type { Px } from '../../gfx/px';
 import type { Game } from '../../sim/types';
 import { text } from '../../ui/text';
 import type { DrawAt, View } from '../view';
 
 /** The red of a strike that can no longer change its mind. */
 export const RED = '#ff2030';
-/** The gums, wherever teeth close over something. */
-export const GUM = '#8c1734';
 export const SHADOW = '#03101e';
 
-/** It is drawn a third bigger than its pictures, so it is not dwarfed by the speedboats. */
+/** What lies round it on the water is drawn a third bigger than it was meant, so it is not dwarfed by the speedboats. */
 const SIZE = 1.34;
-
-/* ---------- the animal ---------- */
 
 /** 0 at first, 1 after thirteen laps: the same shark, but bigger, and scarred from level 6. */
 export const menace = (g: Game): number => clamp((g.run.laps - 3) / 10, 0, 1);
-const scarred = (g: Game): boolean => menace(g) > 0.18;
-export const rolling = (g: Game, i: number): Px => (scarred(g) ? ROLL_S : ROLL_F)[Math.min(5, i)]!;
-export const maw = (g: Game, i: number): Px => (scarred(g) ? MAW_S : MAW_F)[Math.min(2, i)]!;
-export const leaping = (g: Game): Px => (scarred(g) ? sprLeapScar : sprLeapBig);
 
-/** One of its pictures, placed from the current origin. The offset grows with it, or it would slide off its shadow. */
-export function beast(p: Painter, s: Px, x: number, y: number, w = s.w, h = s.h): void {
-  p.lit(s, x * SIZE, y * SIZE, w * SIZE, h * SIZE);
+/** An upright fin with its foot at (x, y) on the water, `size` times as big as the one close up. */
+export function fin(p: Painter, x: number, y: number, size: number): void {
+  const w = Math.round(sprFin.w * size), h = Math.round(sprFin.h * size);
+  p.lit(sprFin, x - Math.round(w * 0.5), y + Math.round(6 * size) - h, w, h);
 }
-/** An upright fin at (x, y) on the water; (ax, ay) is its top left corner as seen from there. */
-export function fin(p: Painter, x: number, y: number, ax: number, ay: number, w: number, h: number): void {
-  p.lit(sprFin, x + Math.round(ax * SIZE), y + Math.round(ay * SIZE), Math.round(w * SIZE), Math.round(h * SIZE));
-}
-export const bigFin = (p: Painter, x: number, y: number): void => fin(p, x, y, -13, -21, 27, 29);
-/** Turns a side view along `line` on screen, back up whichever way it goes, with `dive` more towards the water. */
-export function flying(p: Painter, line: number, dive: number): void {
-  const flip = Math.cos(line) < 0;
-  p.rotate(line + (flip ? -dive : dive));
-  if (flip) p.scale(1, -1);
-}
+export const bigFin = (p: Painter, x: number, y: number): void => fin(p, x, y + 5, 1);
+
+/** Is it holding this one in its teeth? Then that is where to look for them, and nowhere else. */
+export const inJaws = (g: Game, who: object): boolean => g.shark.rampage?.phase === 'breach' && g.shark.rampage.tgt === who;
 
 /* ---------- the water round it ---------- */
 

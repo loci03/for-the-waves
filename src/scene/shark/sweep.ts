@@ -1,11 +1,11 @@
 import { CY, FW, INK, MG, YL } from '../../core/palette';
-import { bearingOf, lerp } from '../../core/math';
-import { sprFin } from '../../art';
+import { bearingOf, clamp, lerp } from '../../core/math';
 import type { Painter } from '../../gfx/painter';
 import type { Game, SharkCharge } from '../../sim/types';
 import { text } from '../../ui/text';
 import type { View } from '../view';
-import { alarm, beast, blink, churn, fin, flicker, flying, maw, menace, rolling, rowOf, shadow } from './common';
+import { LOW, animal, grown, swimmer } from './body';
+import { alarm, bigFin, blink, churn, fin, flicker, menace, rowOf, shadow } from './common';
 
 /* A fin across your bow, then the whole animal rolling through the bite. */
 
@@ -54,25 +54,17 @@ export function underSweep(p: Painter, v: View, g: Game, C: SharkCharge, x: numb
     p.rect(Math.round(x + fx * ahead - fy * wide), Math.round(y + fy * ahead + fx * wide), 2, 1, FW, 0.33 - Math.abs(i) * 0.03);
   }
   // the mass of it under the surface, lying along the lane
-  p.push();
-  p.translate(x, y + 4);
-  p.rotate(a);
-  shadow(p, 0, 0, 9, 30, 0.36);
-  p.pop();
+  swimmer(p, g, C, x, y + 4, a, 1.2, 0.8);
 }
 /** Only the dorsal and the tip of the tail show. */
 export function drawSweep(p: Painter, v: View, g: Game, C: SharkCharge): void {
   const K = g.shark, x = Math.round(v.sx(K.wx, K.wy)), y = rowOf(v, K.wx, K.wy), a = laneAngle(C) - v.head;
   p.alpha = 0.85;
-  fin(p, Math.round(x - Math.sin(a) * 26), Math.round(y + Math.cos(a) * 26 + Math.sin(g.t * 9)), -5, -8, 11, 12);
+  fin(p, Math.round(x - Math.sin(a) * 26), Math.round(y + Math.cos(a) * 26 + Math.sin(g.t * 9)), 0.36);
   p.alpha = 1;
-  p.push();
-  p.translate(x, y + Math.round(Math.sin(g.t * 12) * 1.5));
-  p.rotate(Math.sin(g.t * 7) * 0.09);
-  beast(p, sprFin, -13, -23, 26, 28);
-  p.pop();
+  bigFin(p, x, y + Math.round(Math.sin(g.t * 12) * 1.5));
   for (let i = 0; i < 5; i++) p.rect(x + Math.round(flicker(g, i) * 18 - 9), y - Math.round(flicker(g, i + 9) * 7), 2, 1, FW);
-  if (blink(g, 10)) alarm(p, x, y - 38, 2);
+  if (blink(g, 10)) alarm(p, x, y - 48, 2);
 }
 
 /* ---------- out of the water ---------- */
@@ -94,20 +86,19 @@ export function underRise(p: Painter, v: View, g: Game, C: SharkCharge, x: numbe
   shadow(p, x, y + 4, Math.round(12 + 16 * (C.arc / 46)), 6, 0.35);
 }
 export function drawRise(p: Painter, v: View, g: Game, C: SharkCharge): void {
-  const K = g.shark, x = Math.round(v.sx(K.wx, K.wy)), y = rowOf(v, K.wx, K.wy), m = menace(g);
-  const s = (1.7 + Math.sin(C.p * Math.PI) * 0.95) * (1 + m * 0.34);
-  p.push();
-  p.translate(x, Math.round(y - C.arc));
-  flying(p, C.rise - v.head - Math.PI / 2, lerp(-0.22, 0.62, C.p));
-  p.scale(s, s);
-  beast(p, rolling(g, Math.floor(C.p * 6)), -40, -24);
-  p.pop();
-  if (C.face <= 0.42) return;
-  // close by, the open mouth takes over: solid, because two half-clear sharks are mush. Its size is its distance
-  const near = (1.15 + C.face * 2.6) * (1 + m * 0.3);
-  p.push();
-  p.translate(x, Math.round(y - C.arc * 0.5));
-  p.scale(near, near);
-  beast(p, maw(g, Math.floor(C.p * 3)), -35, -39);
-  p.pop();
+  const K = g.shark, x = Math.round(v.sx(K.wx, K.wy)), y = rowOf(v, K.wx, K.wy), t = C.p * C.dur, side = Math.sin(C.rise - v.head) < 0 ? -1 : 1;
+  if (C.face <= 0.42) {
+    // it turns right over in the air, jaws parting all the way
+    animal(p, g, C, t, x, y - C.arc, {
+      k: grown(g, 1.35 + Math.sin(C.p * Math.PI) * 0.25), sway: C.p * 8, gape: clamp(C.p * 3, 0.2, 1) * (C.p > 0.85 ? 0.3 : 1), tilt: 0.85,
+      turn: { spin: C.rise - v.head, pitch: lerp(-0.45, 0.6, C.p), roll: -side * (0.3 + C.p * 2.4) },
+    });
+    return;
+  }
+  // close by there is only the mouth. Its size is its distance
+  const near = (C.face - 0.42) / 0.58;
+  animal(p, g, C, t, x, y - C.arc * 0.6, {
+    k: Math.round((2 + near * 1.6) * (1 + menace(g) * 0.12) * 8) / 8, upTo: 44, sway: C.p * 8, gape: 1, tilt: LOW + 0.15, about: [0, -20, -4],
+    turn: { spin: Math.PI - side * 0.5, pitch: -0.42, roll: side * (0.5 - C.p) },
+  });
 }

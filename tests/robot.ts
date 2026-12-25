@@ -49,7 +49,7 @@ function dodgeShark(g: Game): boolean {
     g.in.steer = C.locked ? C.side : g.in.steer;
     return C.locked;
   }
-  if (K.st === 'lunge') { g.in.steer = 1; return true; }
+  if (K.st === 'lunge' || K.prowl?.phase === 'rise') { g.in.steer = 1; return true; }
   if (K.st === 'breach' && K.lungeT > 0.35) hop(g);
   return false;
 }

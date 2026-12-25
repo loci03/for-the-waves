@@ -40,7 +40,7 @@ function startFeast(g: Game, o: Pt, kind: FeastKind): void {
     ang: bearingOf(wx - g.rider.wx, wy - g.rider.wy) + Math.PI, // it comes up facing you
   };
   // whatever it had planned for you is off
-  K.st = 'attack';
+  K.st = 'attack'; K.kills++; K.lost = 0;
   K.charge = null;
   K.dist = Math.min(280, K.dist + 110);
   K.chargeCd = Math.max(K.chargeCd, 4);

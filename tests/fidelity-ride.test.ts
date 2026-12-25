@@ -28,7 +28,7 @@ const openWater = (spd = CRUISE): Game => {
   for (const k of Object.keys(g.bay) as (keyof Game['bay'])[]) g.bay[k] = [];
   Object.assign(g, { npcs: [], barras: [], gators: [], beach: [], crateCd: 1e9, pinkCd: 1e9, raiderCd: 1e9, leapCd: 1e9 });
   g.run.emergCd = g.run.cycleT = 1e9;
-  g.shark.ambCd = g.shark.cameoCd = 1e9;
+  g.shark.ambCd = g.shark.cameoCd = g.shark.prowlCd = 1e9;
   g.rider.spd = spd;
   return g;
 };

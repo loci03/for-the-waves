@@ -134,7 +134,7 @@ function mark(g: Game, t: number, all: boolean, plot: Plot, land: (isle: Isle) =
   for (const e of bay.wrecks) plot(e.wx, e.wy, '#f2b41d', 3);
   for (const e of bay.planes) plot(e.wx, e.wy, '#e9eff4', 3);
   for (const e of bay.sails) plot(e.wx, e.wy, FW, two);
-  for (const e of bay.boats) plot(e.wx, e.wy, FW, 2);
+  for (const e of bay.boats) if (e.gone <= 0) plot(e.wx, e.wy, FW, 2);
   for (const e of bay.skiboats) plot(e.wx, e.wy, CY, 2);
   for (const e of g.npcs) plot(e.wx, e.wy, '#9fe8ff', two);
   for (const e of g.gators) if (e.st !== 'bask') plot(e.wx, e.wy, AG, 2);

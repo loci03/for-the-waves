@@ -11,8 +11,8 @@ const EARSHOT = 520;
 /** Wherever a fin shows, everyone near it who can move does. */
 export function spreadTerror(g: Game, dt: number): void {
   const K = g.shark;
-  if (K.st === 'deep' && !K.rampage && !K.cameo && !K.amb) return;
-  const { wx, wy }: Pt = K.rampage ?? (K.cameo ? { wx: K.cwx, wy: K.cwy } : K.amb ?? K);
+  if (K.st === 'deep' && !K.rampage && !K.cameo && !K.amb && !K.prowl) return;
+  const { wx, wy }: Pt = K.rampage ?? K.prowl ?? (K.cameo ? { wx: K.cwx, wy: K.cwy } : K.amb ?? K);
   const near = (o: Pt, d: number): boolean => Math.hypot(o.wx - wx, o.wy - wy) < d;
   const yell = (words: readonly string[], x: number, y: number, rate: number): void => {
     if (!g.crng.chance(dt * rate) || fromRider(g, x, y) >= EARSHOT) return;

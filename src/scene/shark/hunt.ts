@@ -65,6 +65,7 @@ function underStalk(p: Painter, v: View, g: Game, K: Shark): void {
     if (dive < 1) trail(p, Math.round(px), Math.round(py) + 10, 6, 0.5 * (1 - dive));
     return;
   }
+  if (K.lost > 0) return;
   if (K.sub > 0) {
     // sprinting under water: a shape, and now and then a glint above it
     swimmer(p, g, K, x, y + 3, at, 1.1, 0.55);
@@ -81,7 +82,7 @@ function underStalk(p: Painter, v: View, g: Game, K: Shark): void {
 function stalk(p: Painter, v: View, g: Game, K: Shark): void {
   if (K.read.pass !== null) {
     const high = 1 - under(K);
-    if (high > 0.1) fin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)), -13 * high, -21 * high, 27 * high, 29 * high);
+    if (high > 0.1) fin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)) + 5, high);
     return;
   }
   p.alpha = paleness(v, K);
@@ -94,7 +95,7 @@ function stalk(p: Painter, v: View, g: Game, K: Shark): void {
 }
 /** Close up the tail shows too, cutting the water behind the dorsal. */
 function tailTip(p: Painter, v: View, wx: number, wy: number): void {
-  fin(p, Math.round(v.sx(wx, wy)), Math.round(v.sy(wx, wy)), -7, -10, 15, 16);
+  fin(p, Math.round(v.sx(wx, wy)), Math.round(v.sy(wx, wy)), 0.42);
 }
 
 /* ---------- round you, and up ---------- */
@@ -105,7 +106,7 @@ function circle(p: Painter, v: View, g: Game, K: Shark): void {
   bigFin(p, Math.round(v.sx(K.wx, K.wy)), Math.round(v.sy(K.wx, K.wy)) + Math.round(Math.sin(g.t * 7) * 1.5));
 }
 /** It closes on the very circle the jaws will take. */
-function closingRing(p: Painter, x: number, y: number, q: number): void {
+export function closingRing(p: Painter, x: number, y: number, q: number): void {
   circleOf(p, x, y, 17 + (1 - q) * 26, 0.72, 24, 3, 2, q > 0.6 ? RED : YL);
 }
 function warn(p: Painter, v: View, g: Game, K: Shark): void {

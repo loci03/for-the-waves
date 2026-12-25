@@ -9,6 +9,7 @@ import { WATERLINE, flail, swim } from '../art/poses';
 import type { Kit } from '../art/kit3d';
 import { chopperTurn, rotorAt, shootChopper, shootGunboat, shootPatrol, tailAt } from './fleet';
 import { wakeBehind } from './foam';
+import { inJaws } from './shark/common';
 import { climbing, pinkAct, raiderAct, rivalAct } from './moves/crew';
 import { shootOther, shootOverboard } from './ski';
 import type { View } from './view';
@@ -46,6 +47,7 @@ export function queueRivals(v: View, g: Game): void {
   if (raider) v.queue(raider.wx, raider.wy, 30, drawRaider, raider);
   for (const b of g.bombs) if (b.st === 'fuse') v.queue(b.wx, b.wy, 40, drawBomb, b);
   for (const n of g.npcs) {
+    if (inJaws(g, n)) continue;
     v.queue(n.wx, n.wy, 40, drawNpc, n);
     const lid = n.td?.lid;
     if (lid) v.queue(lid.x, lid.y, 40, drawHelmet, n);

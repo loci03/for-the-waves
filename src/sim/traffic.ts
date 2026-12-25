@@ -3,6 +3,7 @@ import { bearingOf, clamp, hypot2 } from '../core/math';
 import { pop, sfx } from './fx';
 import { finishGrind, linedUp, rideGrind, seat, startGrind, type Track } from './grind';
 import { ahead, aside, boardOrSmash, headHome, keepInBay, keepOffLand, trailWake, type HullShape } from './hull';
+import { landAhead } from './land';
 import { rideOn } from './npc';
 import { stepRails } from './rails';
 import { wipeout } from './rider';
@@ -85,8 +86,19 @@ function stepPlane(g: Game, e: Plane, dt: number): void {
 const SPEEDBOAT: HullShape = { stern: 46, rampHalf: 17, bow: 42, label: 'BOAT LAUNCH!', bonus: 250 };
 const WAKE_LIFE = 2.6, WAKE_SEEN = 800;
 
+/** The next one comes from beyond what you can see. */
+function replace(g: Game, e: Boat): void {
+  const r = g.rider, a = g.rng.angle(), d = g.rng.rnd(900, 1300), wx = r.wx + Math.sin(a) * d, wy = r.wy - Math.cos(a) * d;
+  if (landAhead(g, wx, wy, 90) || Math.hypot(wx, wy) > 2200) { e.gone = 1; return; }
+  Object.assign(e, { wx, wy, h: g.rng.angle(), gone: 0, passed: false });
+}
 function stepBoat(g: Game, e: Boat, dt: number): void {
   const r = g.rider;
+  if (e.gone > 0) {
+    e.gone -= dt; e.segs.length = 0;
+    if (e.gone <= 0) replace(g, e);
+    return;
+  }
   if (e.cd > 0) e.cd -= dt;
   if (e.rampCd > 0) e.rampCd -= dt;
   rideOn(e, 95, dt);

@@ -5,6 +5,7 @@ import { NPC_BOX, RAIDER_BOX } from './crew';
 import { CHOPPER, GUNBOAT, GUN_AT, GUN_BOX, PATROL, SPEEDBOAT, turret } from './fleet3d';
 import { BATHERS, SKIER, WADING, calling, figure, skisOf, towed } from './folk3d';
 import { KIT } from './kit3d';
+import { SHARK_BOX, shark } from './shark3d';
 import { SEATED } from './poses';
 import { SKI, gearCubes, riderCubes } from './ski3d';
 
@@ -18,6 +19,8 @@ const onSki = (box: Uint32Array, kit: keyof typeof KIT): (() => Px) => once(() =
 }));
 
 export const STILLS = {
+  /** What got you, as the last thing you saw of it. */
+  shark: once(() => still(200, 1, { spin: Math.PI - 0.42, pitch: -0.3, roll: 0.06 }, (k) => k.add(shark({ sway: 1, gape: 0.95, k: 1.9, upTo: 46, fed: true }), SHARK_BOX, 0, 30, 0), 1.22)),
   speedboat: vessel(SPEEDBOAT), patrol: vessel(PATROL), chopper: vessel(CHOPPER),
   gunboat: once(() => still(96, 1, LEVEL, (k) => { k.add(GUNBOAT.cubes, GUNBOAT.box); k.add(turret(0, 0), GUN_BOX, ...GUN_AT); })),
   raider: onSki(RAIDER_BOX, 'raider'),

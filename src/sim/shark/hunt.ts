@@ -26,7 +26,7 @@ export function startAttack(g: Game, title: string, sub: string): void {
   K.burstT = 3; K.chargeCd = 2.5; K.missCd = 0; K.sub = 0; K.subT = c.rnd(3.5, 6); K.snapT = 0;
   K.charge = null; K.resolved = null; K.close = false;
   K.read = newRead(c.sign()); K.ambush = false;
-  K.rampage = null; K.cameo = null; K.amb = null;
+  K.rampage = null; K.cameo = null; K.amb = null; K.prowl = null; K.lost = 0; K.spree = 0;
   // you owe a share of the rings you are short
   K.need = clamp(Math.round((g.run.quota - g.run.rings) * 0.4), 8, 30);
   banner(g, title, MG, 2.4, sub);
@@ -37,7 +37,7 @@ export function startAttack(g: Game, title: string, sub: string): void {
 export function endAttack(g: Game, hurdled: boolean): void {
   const K = g.shark, run = g.run;
   K.st = 'deep';
-  K.charge = null; K.resolved = null; K.close = false; K.warned = false; K.ambush = false;
+  K.charge = null; K.resolved = null; K.close = false; K.warned = false; K.ambush = false; K.lost = 0;
   run.rings = 0; run.meterFull = false;
   run.cycleT = curLevel(g).cycle;
   if (hurdled) return;
@@ -79,7 +79,7 @@ function stalk(g: Game, K: Shark, dt: number): void {
   let close = curLevel(g).sharkClose + g.run.cycle * 2.5;
   if (r.boostT > 0) close -= 26;
   if (r.wipeT > 0) close += 30;
-  if (K.sub > 0) close *= 1.6;
+  if (K.sub > 0) close *= K.lost > 0 ? 0.6 : 1.6;
   if (K.stun > 0) close *= 0.2;
   K.dist = clamp(K.dist - close * dt, 0, 280);
   if (K.read.pass !== null) { alongside(g, K, K.read.pass, dt); return; }
@@ -90,12 +90,13 @@ function stalk(g: Game, K: Shark, dt: number): void {
   K.wy = follow(K.wy, r.wy + cos * K.dist + sin * weave, 2.2, dt);
 
   if (K.sub > 0) {
-    K.sub -= dt;
+    K.sub -= dt; K.lost = Math.max(0, K.lost - dt);
     if (K.sub <= 0) { splashCrown(g, K.wx, K.wy, 14, 100); noise(g, 0.25, 0.16, 600, 200); }
   } else {
     K.subT -= dt;
     if (K.subT <= 0 && K.dist > 60) {
       K.subT = rnd.rnd(3.5, 6); K.sub = 0.8;
+      if (K.dist < 200 && K.stun <= 0 && rnd.chance(0.5)) vanish(g, K);
       spray(g, K.wx, K.wy, 8, FW, 50, true);
       noise(g, 0.2, 0.1, 400, 120);
     }
@@ -116,6 +117,13 @@ function stalk(g: Game, K: Shark, dt: number): void {
     banner(g, 'IT CIRCLES...', MG, 1);
     noise(g, 0.3, 0.14, 300, 100);
   }
+}
+
+/** Gone, and nothing to see but the sea. When it is back it strikes at once, with all the warning a strike has. */
+function vanish(g: Game, K: Shark): void {
+  K.lost = K.sub = g.rng.rnd(2, 3);
+  K.chargeCd = K.lost - 0.05;
+  banner(g, 'WHERE DID IT GO?', '#7ab8d8', 1.6);
 }
 
 /** It watches the line you take: held long enough, that is where the surprise comes up. */

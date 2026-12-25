@@ -1,13 +1,11 @@
 import { CY, FW, MG, YL } from '../../core/palette';
-import { bearingOf, lerp } from '../../core/math';
-import { sprFin, sprGape } from '../../art';
+import { bearingOf, clamp, lerp } from '../../core/math';
 import type { Painter } from '../../gfx/painter';
 import type { Game, SharkCharge } from '../../sim/types';
 import type { View } from '../view';
-import {
-  RED, alarm, beast, blink, blot, churn, circleOf, flicker, flying, front, leaping, maw, menace, rear, rowOf, settle, shadow,
-  sinkBelow,
-} from './common';
+import { animal, bow, breach, grown, swimmer } from './body';
+import { RED, alarm, bigFin, blink, blot, churn, circleOf, flicker, front, rear, rowOf, settle, shadow } from './common';
+import { rearing } from './meals';
 import { drawRise, drawSweep, laneName, laneWarning, underRise, underSweep } from './sweep';
 
 /* The four strikes: what lies on the water here, what comes out of it below. The sweep has its own file. */
@@ -74,16 +72,13 @@ function windUp(p: Painter, v: View, g: Game, C: SharkCharge): void {
     if (C.locked && blink(g, 10)) alarm(p, ringX(v, C), ringY(v, C) - 28, 3, RED);
     return;
   }
+  // its head comes up, and it looks at you
   const K = g.shark, x = Math.round(v.sx(K.wx, K.wy)), y = rowOf(v, K.wx, K.wy);
-  p.push();
-  p.translate(x, y);
-  p.rotate(bearingOf(g.rider.wx - K.wx, g.rider.wy - K.wy) - v.head);
-  const s = C.mode === 'sweep' ? 1.4 : (0.7 + 0.3 * C.p) * 1.6;
-  p.scale(s, s);
-  beast(p, sprGape, -13, -9);
-  p.pop();
+  const at = bearingOf(g.rider.wx - K.wx, g.rider.wy - K.wy) - v.head, side = Math.sin(at) < 0 ? -1 : 1;
+  rearing(p, v, g, C, g.t, x, y + 6, clamp(C.p / 0.3, 0, 1), {
+    k: grown(g, 1.35), sway: g.t * 5, gape: 0.25 + 0.75 * C.p, turn: { spin: at + (Math.cos(at) > 0 ? side * 1.5 : 0), pitch: -0.72 - 0.25 * C.p, roll: Math.sin(g.t * 5) * 0.08 },
+  }, 28);
   if (C.mode === 'sweep') { laneName(p, v, g, C); return; }
-  if (blink(g, 10)) { p.rect(x - 5, y - 2, 2, 2, RED); p.rect(x + 4, y - 2, 2, 2, RED); }
   const ax = ringX(v, C), ay = ringY(v, C);
   for (let i = 1; i <= 6; i++) p.rect(Math.round(lerp(x, ax, i / 7)), Math.round(lerp(y, ay, i / 7)), 2, 2, MG, 0.55);
 }
@@ -98,63 +93,32 @@ function swelling(p: Painter, v: View, g: Game, C: SharkCharge): void {
 
 /* ---------- maw: through the surface ---------- */
 
-/** Fast out of the water, then it hangs. */
+/** Fast out of the water, then it hangs, and shuts. */
 const risen = (C: SharkCharge): number => Math.pow(C.p, 0.62);
-
 function drawMaw(p: Painter, v: View, g: Game, C: SharkCharge): void {
-  const x = ringX(v, C), y = ringY(v, C), up = risen(C), head = y + 30 - up * 74, s = 0.5 + up * 1.15;
-  sinkBelow(p, v, y + 8, 0);
-  p.push();
-  p.translate(x, head);
-  p.rotate(Math.sin(up * Math.PI) * 0.05);
-  p.scale(s, s * (0.86 + up * 0.14)); // foreshortened, until you look down its throat
-  beast(p, maw(g, Math.floor(up * 3)), -35, -39);
-  p.pop();
-  // water sheeting off what has just come clear
-  for (let i = 0; i < 16; i++) {
-    if (flicker(g, i) > 0.75) continue;
-    p.rect(x - 26 + ((i * 37) % 53), Math.round(head - 20 + ((i * 29) % 34) + C.p * 16), 1,
-      Math.round(5 + ((i * 13) % 11) + C.p * 8), FW, 0.55);
-  }
-  rear(p, v, y);
-  // the sea breaks round it in a ragged line, not a straight cut
-  const half = Math.round(20 + up * 26);
-  for (let i = -half; i <= half; i++) {
-    const j = Math.round(Math.sin(i * 0.9 + g.t * 9) * 2 + Math.sin(i * 2.3) * 1.4);
-    const h = Math.round((1 - (i * i) / (half * half)) * (3 + up * 4)) + 1;
-    p.rect(x + i, y + 4 + j - h, 1, h + 2, (i + j) % 3 === 0 ? CY : FW);
-  }
-  const lift = Math.sin(Math.min(1, up * 1.4) * Math.PI);
-  for (let i = 0; i < 22; i++) {
-    const a = (i / 22) * Math.PI * 2, r = 10 + up * 34 + Math.sin(i * 2.3) * 4, h = Math.round(lift * (8 + (i % 5) * 3));
-    p.rect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r * 0.45) - h, 2, h + 1, FW);
-  }
+  const open = clamp(C.p / 0.25, 0, 1) * (1 - clamp((C.p - 0.82) / 0.14, 0, 1));
+  breach(p, v, g, C, ringX(v, C), ringY(v, C), C.p * C.dur, Math.sin(C.aimX) > 0 ? 1 : -1, risen(C), open);
 }
 
 /* ---------- pounce: over the water, down on the ring ---------- */
 
 function drawLeap(p: Painter, v: View, g: Game, C: SharkCharge): void {
   const K = g.shark, x = Math.round(v.sx(K.wx, K.wy)), y = rowOf(v, K.wx, K.wy);
-  // it has just come out of the sea: water peels off it
-  if (C.p < 0.55) {
-    for (let i = 0; i < 10; i++) {
-      p.rect(Math.round(x - 22 + i * 5 + flicker(g, i) * 4 - 2), Math.round(y - C.arc + 6 + (i / 10) * (14 + C.arc * 0.3)),
-        1, 3, FW, 0.5 * (0.55 - C.p) * (1 - i / 10));
-    }
-  }
   const line = Math.atan2(v.sy(C.aimX, C.aimY) - v.sy(C.sx0, C.sy0), v.sx(C.aimX, C.aimY) - v.sx(C.sx0, C.sy0));
-  const s = (1 + (C.arc / 62) * 0.72) * (1 + menace(g) * 0.34);
-  p.push();
-  p.translate(x, Math.round(y - C.arc));
-  flying(p, line, lerp(-0.4, 0.55, C.p));
-  p.scale(s, s);
-  beast(p, leaping(g), -38, -25);
-  p.pop();
+  // over on its side with its mouth open: whichever way it goes, you look into it
+  animal(p, g, C, C.p * C.dur, x, y - C.arc, {
+    k: grown(g, 1.3), sway: C.p * 7, gape: C.p > 0.9 ? 0.3 : clamp(C.p / 0.4, 0.2, 1), tilt: 0.8,
+    turn: { spin: bow(line), pitch: lerp(-0.6, 0.75, C.p), roll: (Math.cos(line) < 0 ? 1 : -1) * 0.95 },
+  });
+  // it has just come out of the sea: water peels off it
+  for (let i = 0; i < 18 && C.p < 0.7; i++) {
+    p.rect(Math.round(x - 40 + i * 4.6 + flicker(g, i) * 4 - 2), Math.round(y - C.arc + 14 + (i / 18) * (14 + C.arc * 0.4)), 1, 4, FW, 0.6 * (0.7 - C.p));
+  }
 }
 
 /* ---------- dash: porpoising at you behind a wall of white water ---------- */
 
-const hop = (C: SharkCharge): number => Math.max(0, C.por) * 7;
+const hop = (C: SharkCharge): number => Math.max(0, C.por) * 9;
 
 function underDash(p: Painter, v: View, g: Game, C: SharkCharge, x: number, y: number): void {
   const a = bearingOf(C.dx, C.dy) - v.head, fx = Math.sin(a), fy = -Math.cos(a);
@@ -165,16 +129,22 @@ function underDash(p: Painter, v: View, g: Game, C: SharkCharge, x: number, y: n
     }
   }
   churn(p, g, x, y, fx * 8, fy * 8, 9, 0.27);
-  shadow(p, x, Math.round(y + 5 + hop(C) * 0.5), 18, 6, 0.4);
+  if (C.por <= -0.15) swimmer(p, g, C, x, y + 4, a, 1.3, 0.8);
+  else shadow(p, x, Math.round(y + 8 + hop(C)), 20, 7, 0.4);
 }
 function drawDash(p: Painter, v: View, g: Game, C: SharkCharge): void {
-  const K = g.shark;
-  p.push();
-  p.translate(Math.round(v.sx(K.wx, K.wy)), rowOf(v, K.wx, K.wy) - hop(C));
-  p.rotate(bearingOf(C.dx, C.dy) - v.head);
-  p.scale(1.6, 1.6);
-  // up: the whole head clears and you see down its throat. Under: only the dorsal
-  if (C.por > -0.15) beast(p, sprGape, -13, -9);
-  else beast(p, sprFin, -13, -21, 27, 29);
-  p.pop();
+  const K = g.shark, x = Math.round(v.sx(K.wx, K.wy)), y = rowOf(v, K.wx, K.wy), a = bearingOf(C.dx, C.dy) - v.head;
+  // under: only the dorsal
+  if (C.por <= -0.15) { bigFin(p, x, y); return; }
+  // up: it rolls over on its side to get its mouth round you, and you see right into it
+  const out = clamp((C.por + 0.15) / 0.5, 0, 1), side = Math.sin(a) < 0 ? -1 : 1;
+  animal(p, g, C, g.t, x, y - hop(C), {
+    k: grown(g, 1.3), sway: g.t * 12, gape: 0.35 + 0.65 * out, about: [0, -8, 0], tilt: 0.8,
+    turn: { spin: a, pitch: -0.28 * out, roll: side * -1.05 * out },
+  });
+  // the sea it throws off to both sides
+  for (let i = 0; i < 26; i++) {
+    const along = (i / 26) * 60 - 34, far = (12 + flicker(g, i) * 16) * (i % 2 ? 1 : -1), high = flicker(g, i + 30) * 14 * out;
+    p.rect(Math.round(x - Math.sin(a) * along + Math.cos(a) * far), Math.round(y + Math.cos(a) * along + Math.sin(a) * far - high), 2, 2, i % 3 ? FW : CY, 0.85);
+  }
 }

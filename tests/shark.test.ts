@@ -20,6 +20,7 @@ function alone(seed = 1): Game {
   g.raiderCd = g.pinkCd = g.crateCd = g.leapCd = g.run.emergCd = 1e9;
   // round in wide circles, or a long test ends up beyond the bay
   g.in.steer = 0.25;
+  g.shark.prowlCd = 1e9;
   ride(g, 2);
   return g;
 }
@@ -30,7 +31,8 @@ function hunted(dist: number, seed = 1): Game {
   startAttack(g, 'FEEDING TIME', '');
   g.shark.read.nextPass = 99;
   ride(g, 2, () => { g.shark.chargeCd = 9; g.shark.dist = dist; });
-  g.shark.sub = 0;
+  // and no sprint, or it might go out of sight
+  g.shark.sub = 0; g.shark.subT = 99;
   return g;
 }
 const saw = (g: Game, id: string): number => g.cues.filter((c) => c.k === 'sfx' && c.id === id).length;

@@ -13,6 +13,7 @@ import { handle, shootSail, shootSkier, shootSpeedboat, shootTowboat, towPoint }
 import { grain, lap, rung, wakeBehind } from './foam';
 import { drawRail, drawRailShadow, railReach } from './rails';
 import { queueRamp } from './ramps';
+import { inJaws } from './shark/common';
 import type { View } from './view';
 
 /* Everything in the bay that was there before you came: palms, flags, ramps, floats, wrecks, boats and rails. */
@@ -32,7 +33,7 @@ export function underBay(p: Painter, v: View, g: Game): void {
     if (v.sees(e.wx, e.wy, 12)) p.img(KLP_F[e.v]!, at(v.sx(e.wx, e.wy)) - 9, at(v.sy(e.wx, e.wy)) - 5 + bob(g.t * 1.5 + e.wy, 1));
   }
   for (const e of bay.planes) if (v.sees(e.wx, e.wy, 60)) slick(p, v, g, e);
-  for (const e of bay.boats) wake(p, v, e, 2.6);
+  for (const e of bay.boats) if (e.gone <= 0) wake(p, v, e, 2.6);
   for (const e of bay.skiboats) {
     wake(p, v, e, 2.4);
     if (v.sees(e.skx, e.sky)) wakeBehind(p, v, g, skierOf(e), 3, 1.5, 9, e.down <= 0 && e.air < 1);
@@ -77,7 +78,7 @@ export function queueBay(v: View, g: Game): void {
   for (const e of bay.wrecks) v.queue(e.wx, e.wy, 60, drawWreck, e);
   for (const e of bay.planes) v.queue(e.wx, e.wy, 60, drawPlane, e);
   for (const e of bay.sails) v.queue(e.wx, e.wy, 54, drawSail, e);
-  for (const e of bay.boats) v.queue(e.wx, e.wy, 48, drawBoat, e);
+  for (const e of bay.boats) if (e.gone <= 0) v.queue(e.wx, e.wy, 48, drawBoat, e);
   for (const e of bay.skiboats) {
     v.queue(e.wx, e.wy, 120, drawTowBoat, e);
     v.queue(e.skx, e.sky, 24, drawSkier, e);
@@ -263,6 +264,7 @@ function skierOf(e: SkiBoat): Heading {
   return s;
 }
 function drawSkier(p: Painter, v: View, g: Game, e: SkiBoat, x: number, y: number): void {
+  if (inJaws(g, e)) return;
   if (e.down > 0) {
     // dumped: head and shoulders in the water until the boat comes back
     p.live(shootSkier(g, e, v.head), x, y + bob(g.t * 4, 1));

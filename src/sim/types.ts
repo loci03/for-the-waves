@@ -120,7 +120,11 @@ export interface Wreck extends Pt { k: 'wreck'; ang: number }
 export interface Plane extends Pt { k: 'plane'; ang: number; variant: 0 | 1; cd: number }
 export interface Sail extends Heading { k: 'sail'; cd: number }
 export interface WakeSeg extends Pt { t: number; rx: number; ry: number }
-export interface Boat extends Heading { k: 'boat'; cd: number; rampCd: number; segT: number; segs: WakeSeg[]; passed: boolean }
+export interface Boat extends Heading {
+  k: 'boat'; cd: number; rampCd: number; segT: number; segs: WakeSeg[]; passed: boolean;
+  /** The shark took it: seconds until there is another one, somewhere else. */
+  gone: number;
+}
 export interface SkiBoat extends Heading {
   k: 'skiboat'; cd: number; rampCd: number; segT: number; segs: WakeSeg[];
   cut: boolean; helpT: number; swing: number; rope: number; air: number; hop: number; whoop: number;
@@ -310,8 +314,8 @@ export interface Shark extends Pt {
   stun: number;
   /** The strike under way; set for as long as `st` is 'charge'. */
   charge: SharkCharge | null;
-  /** At most one of these three while `st` is 'deep'. */
-  rampage: Rampage | null; cameo: SharkCameo | null; amb: SharkIdle | null;
+  /** At most one of these four while `st` is 'deep'. */
+  rampage: Rampage | null; cameo: SharkCameo | null; amb: SharkIdle | null; prowl: SharkProwl | null;
   /** Where the pacing fin of `cameo` is. */
   cwx: number; cwy: number;
   /** Where the jaws come up: swings ahead of you in 'lunge', fixed in 'breach' and 'eat'. */
@@ -324,10 +328,14 @@ export interface Shark extends Pt {
   circleT: number; ca: number;
   /** Seconds left of a sprint under water: no fin shows while it is > 0. */
   sub: number;
+  /** Seconds left of a longer one: you have no idea where it is. The next strike follows. */
+  lost: number;
   /** Seconds to the next sprint, burst of speed and snap of the jaws. */
   subT: number; burstT: number; snapT: number;
-  /** Seconds before it may strike again after a miss, before the next charge, cameo and idle sight. */
-  missCd: number; chargeCd: number; cameoCd: number; ambCd: number;
+  /** Seconds before it may strike again after a miss, before the next charge, cameo or kill, idle sight and prowl. */
+  missCd: number; chargeCd: number; cameoCd: number; ambCd: number; prowlCd: number;
+  /** Kills one after the other, and all of them in this run. */
+  spree: number; kills: number;
   /** Seconds to the next fin of the build-up to feeding time, and to the next heartbeat. */
   finT: number; beatT: number;
   /** Said once a cycle: the water feels cold. Said each time it closes in: it is right behind you. */
@@ -371,6 +379,11 @@ export interface SharkCharge {
 
 /** A fin pacing you 145 units off one shoulder. */
 export interface SharkCameo { t: number; dur: number; side: 1 | -1 }
+/**
+ * It comes for a look at you: 'under' your ski, and if it means it a ring on the water ('rise') and then the 'jaws'.
+ * (wx, wy) is where it is, then where it comes up.
+ */
+export interface SharkProwl extends Pt { phase: 'under' | 'rise' | 'jaws'; t: number; side: 1 | -1; strikes: boolean; resolved: boolean }
 /** Something to see in the distance: a fin going by, a tail slapping the water, the head up for a look round. */
 export interface SharkIdle extends Pt {
   kind: 'cruise' | 'tail' | 'spy'; t: number; dur: number;
