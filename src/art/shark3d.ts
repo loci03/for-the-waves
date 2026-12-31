@@ -11,10 +11,10 @@ import { body, type Joint } from './spine';
  * bites, a jaw that comes out of its head, a torn fin, and a harpoon somebody left in it long ago.
  */
 
-const enum Ink { Back, Side, Flank, Belly, Under, Gill, Eye, White, Tooth, Gum, Throat, Scar, Blood, Iron }
+const enum Ink { Back, Side, Flank, Belly, Under, Gill, Eye, White, Tooth, Gum, Throat, Scar, Blood, Iron, Glint }
 const COATS = [
   '#151e27', '#293742', '#566975', '#d3dad6', '#94a5aa', '#080d12', '#010203', '#c9d2cc', '#f4efdc', '#8a1a2a', '#16040a', '#293742',
-  '#a5182c', '#5b4a42',
+  '#a5182c', '#5b4a42', '#e8f4f8',
 ];
 const boxOf = (cols: readonly string[]): Uint32Array => Uint32Array.from(cols, parseColor);
 /** From level 6 on the marks of a fight or two show. */
@@ -22,7 +22,7 @@ export const SHARK_BOX = boxOf(COATS), SCARRED_BOX = boxOf(COATS.map((c, i) => (
 /** Below the surface: the sea takes the colour out of it. */
 export const DEEP_BOX = boxOf([
   '#10222f', '#0b1a26', '#07131d', '#07131d', '#07131d', '#020a12', '#010409', '#1c3442', '#1c3442', '#07131d', '#010409', '#284a5b',
-  '#07131d', '#1b2f36',
+  '#07131d', '#1b2f36', '#2f5568',
 ]);
 
 /** From the snout to the fork of the tail, where the shoulder is, and where the corners of the mouth are. */
@@ -31,16 +31,30 @@ const LONG = 104, SHOULDER = 34, MOUTH = 24;
 export const BITE_Y = 11 - SHOULDER, BITE_Z = -5;
 const WIDE = 13;
 
-/** Half its width `t` cubes from the snout: a blunt cone, a bull's shoulders, and nothing but muscle down to the tail. */
+/** Half its width `t` cubes from the snout: a pointed cone, a bull's shoulders, and nothing but muscle down to the tail. */
 const girth = (t: number): number => {
-  if (t < 32) return 1.6 + (WIDE - 1.6) * Math.sin((Math.PI / 2) * Math.pow(t / 32, 0.72));
+  if (t < 32) return 1.1 + (WIDE - 1.1) * Math.sin((Math.PI / 2) * Math.pow(t / 32, 0.92));
   if (t < 40) return WIDE;
   return 1.9 + (WIDE - 1.9) * Math.pow(clamp(1 - (t - 40) / (LONG - 44), 0, 1), 1.12);
 };
 /** And half its height: flat on the head, deep behind the gills. */
 const depth = (t: number): number => girth(t) * (t < 34 ? 0.78 + 0.2 * (t / 34) : 0.98);
 
-const out = new Cubes();
+/** Seen from below its shut mouth is a wide bow, from corner to corner: how far from the snout, `edge` of the way to the side. */
+const lips = (edge: number): number => 7.5 + (MOUTH - 7.5) * edge ** 2.6;
+/** How far the shut jaws stand apart. It never quite closes them. */
+const GRIN = 4.2;
+
+/** Blotches, never the same twice along a line and never in rows: 0 to 1. */
+function mottle(x: number, y: number): number {
+  const i = Math.floor(x), j = Math.floor(y), fx = x - i, fy = y - j, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const at = (a: number, b: number): number => { const n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return n - Math.floor(n); };
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+/** Is there blood `d` cubes behind its lips (in front of them if below 0), and `along` them? It runs back from there in streaks. */
+const bloody = (d: number, along: number): boolean => mottle(along / 1.9, d / 6 + 7) > 0.42 + (d > 0 ? d / 17 : -d / 5);
+
+const out = new Cubes().round();
 export interface SharkShape {
   /** Runs on with every stroke of the tail. */
   sway: number;
@@ -54,33 +68,41 @@ export interface SharkShape {
   fed?: boolean;
   /** How far it bends its whole body to one side, -1 to 1. */
   curl?: number;
+  /** How hard it is turning: its whole body lies in the bend, -1 (left) to 1. */
+  bent?: number;
 }
-export function shark({ sway, gape, k = 1, upTo = LONG, fed = false, curl = 0 }: SharkShape): Cubes {
+export function shark({ sway, gape, k = 1, upTo = LONG, fed = false, curl = 0, bent = 0 }: SharkShape): Cubes {
   out.clear();
   const bend = (t: number): number => {
     const q = t / LONG;
-    return Math.sin(sway - 5.4 * q) * (0.6 + q * q * 12) + curl * 26 * (q - 0.33) * Math.abs(q - 0.33) * 2.2;
+    return Math.sin(sway - 5.4 * q) * (0.6 + q * q * 12) + curl * 26 * (q - 0.33) * Math.abs(q - 0.33) * 2.2 + bent * 34 * (q - 0.33) ** 2;
   };
   // everything is worked out for a shark of its own size, and comes out `k` times as big
   const at = (t: number): Joint => {
     const s = t / k, slope = bend(s + 0.5) - bend(s - 0.5), nod = gape * Math.max(0, 34 - s);
     return { x: bend(s) * k, y: (s - SHOULDER) * k, z: nod * Math.max(0, 34 - s) * 0.0088 * k, yaw: -Math.atan(slope), dip: nod * 0.017 };
   };
-  const step = k > 1.2 ? 1 : 0.7, long = Math.min(LONG - 4, upTo) * k, rolled = gape > 0.5;
+  const step = k > 1.2 ? 1 : 0.7, long = Math.min(LONG - 4, upTo) * k, rolled = gape > 0.72;
 
   body(out, long, at, (t) => [girth(t / k) * k, depth(t / k) * k], (t, a, u) => {
     const s = t / k, edge = Math.abs(a);
-    if (s < MOUTH && u < -0.18) {
-      if (gape > 0.08) return u < -0.3 - 0.5 / k / WIDE ? -1 : Ink.Gum;
-      // shut, its teeth still show
-      if (u > -0.36 && s > 3) return Math.floor(s * k) % 3 ? Ink.Gill : Ink.Tooth;
-      return fed && Math.sin(s * 2.1 + a * 7) > 0.35 ? Ink.Blood : Ink.Belly;
+    if (s < MOUTH && u < -0.18 && gape > 0.08) return u < -0.3 - 0.5 / k / WIDE ? -1 : Ink.Gum;
+    if (s < 40 && u < -0.1 && gape <= 0.08) {
+      // shut, its teeth still show: two rows of them that do not fit together
+      const d = s - lips(edge), along = Math.atan2(a, -u) * girth(s);
+      if (d > -0.8 && d < 0) return Ink.Gum;
+      if (d >= 0 && d < GRIN) {
+        const row = Math.abs((((along / 2.6) % 1) + 1) % 1 - 0.5) * 2, low = Math.abs((((along / 2.6 + 0.5) % 1) + 1) % 1 - 0.5) * 2;
+        return d < GRIN * 0.85 * row || GRIN - d < GRIN * 0.5 * low ? Ink.Tooth : Ink.Throat;
+      }
+      if (fed && bloody(d > 0 ? d - GRIN : d, along)) return Ink.Blood;
     }
-    // a small flat eye, sunk under a ridge that slants down to the snout
-    const e = s - 12.6;
-    if (edge > 0.62 && Math.abs(e) < 2.7 && u > 0.06 && u < 0.62 + e * 0.06) {
-      if (Math.abs(e) < 1.7 && u > 0.14 && u < 0.46 + e * 0.05) return rolled ? Ink.White : Ink.Eye;
-      return Ink.Gill;
+    // a black eye, sunk under a ridge that slants down to the snout, with the light in it
+    const e = (s - 12.4) / 2.1, h = (u - 0.27 - e * 0.04) / 0.2;
+    if (edge > 0.6 && u > -0.1) {
+      if (e * e + h * h < 1) return rolled ? Ink.White : Math.abs(e + 0.3) < 0.3 && Math.abs(h - 0.35) < 0.36 ? Ink.Glint : Ink.Eye;
+      if (Math.abs(e) < 1.7 && h > 0.7 && h < 1.7) return Ink.Gill;
+      if (e * e + h * h < 2.4) return Ink.Flank;
     }
     if (s > 3 && s < 4.4 && edge > 0.42 && edge < 0.78 && u > 0) return Ink.Eye;
     // five long gills
@@ -90,7 +112,7 @@ export function shark({ sway, gape, k = 1, upTo = LONG, fed = false, curl = 0 }:
     if (u > 0.05 && a < -0.35 && s > 52 && s < 72 && Math.abs(((s + u * 9) % 6) - 3) < 0.6) return Ink.Scar;
     // dark above and white below, with a torn edge between
     const line = u + Math.sin(s * 0.8) * 0.05 + Math.sin(s * 2.9 + a) * 0.05;
-    if (fed && s < 30 && line < 0.05 && Math.sin(s * 1.7 + u * 6) + Math.sin(a * 9 + s) > 0.95) return Ink.Blood;
+    if (fed && gape > 0.08 && s < 40 && u < 0.5 && bloody(s < MOUTH ? (u + 0.2) * WIDE * 1.5 : s - MOUTH + Math.max(0, u) * WIDE, s < MOUTH ? s : 30 + u * WIDE)) return Ink.Blood;
     return line > 0.36 ? Ink.Back : line > 0 ? Ink.Side : line > -0.24 ? Ink.Flank : u < -0.82 ? Ink.Under : Ink.Belly;
   }, step);
   if (gape > 0.08) mouth(gape, k, at, step, fed);
@@ -122,6 +144,8 @@ export function shark({ sway, gape, k = 1, upTo = LONG, fed = false, curl = 0 }:
 
 /** A blade of a fin, `reach` long, `wide` at its root and swept back. `torn` is how many bites are out of its back edge. */
 function fin(from: readonly [number, number, number], d: readonly [number, number, number], reach: number, wide: number, sweep: number, c: number, torn: number): void {
+  // both of its sides are flat: the light sees one of them
+  const flat = Math.hypot(d[0], d[2]) || 1, nx = -d[2] / flat, nz = d[0] / flat;
   for (let i = 0; i <= reach; i++) {
     const q = i / (reach + 1), hollow = 0.16 * Math.sin(q * Math.PI);
     let w = wide * (Math.pow(1 - q, 0.9) - hollow);
@@ -130,9 +154,35 @@ function fin(from: readonly [number, number, number], d: readonly [number, numbe
       if (off < 1) w -= wide * 0.24 * (1 - off) * (n % 2 ? 1 : 0.7);
     }
     for (let m = 0; m <= Math.max(1, w); m += 0.8) {
-      out.add(from[0] + d[0] * i, from[1] + d[1] * i + i * sweep + m, from[2] + d[2] * i, m > w - 1.4 && i > 3 ? Ink.Gill : c);
+      out.hide(from[0] + d[0] * i, from[1] + d[1] * i + i * sweep + m, from[2] + d[2] * i, m > w - 1.4 && i > 3 ? Ink.Gill : c, nx, 0, nz);
     }
   }
+}
+
+/** What of it cuts the surface: how tall the fin stands, and how long it is at its foot. */
+const TALL = 39, FOOT = 27, NICKS = [[0.3, 3.4], [0.5, 2.2], [0.72, 4.2]] as const;
+const above = new Cubes().round();
+/** The tip of the surface fin, in its own cubes. */
+export const PEAK: readonly [number, number, number] = [0, 13, TALL];
+/** The fin that cuts the water, with a strip of its back: `k` times its own size, its foot at the middle. Something bigger bit pieces out of it. */
+export function sail(k = 1): Cubes {
+  above.clear();
+  for (let z = 0; z <= TALL * k; z += 0.85) {
+    const q = 1 - z / (TALL * k), front = (12 - 25 * q ** 0.86) * k, torn = NICKS.reduce((most, [at, deep]) => Math.max(most, deep * (1 - Math.abs(q - at) * 15)), 0);
+    const back = (14 + 8.5 * q ** 1.5 - Math.sin(q * Math.PI) * 4.2 - torn) * k, long = Math.max(1, back - front);
+    for (let y = front; y <= back; y += 0.85) {
+      const c = (y - front) / long, thick = (0.5 + 6.4 * q ** 0.8 * Math.sqrt(c) * (1 - c)) * k, lead = c < 0.16 ? -0.9 : c > 0.7 ? 0.25 : 0;
+      const net = (q > 0.55 && q < 0.86 && Math.abs(((y / k - q * 24) % 9) - 4) < 0.5) || (q > 0.36 && q < 0.44 && c > 0.2 && c < 0.6 && Math.abs(q * 24 - y / k - 7) < 0.6);
+      const ink = c > 0.92 ? Ink.Gill : y < front + 1.4 ? Ink.Under : y < front + 3 ? Ink.Flank : net ? Ink.Flank : c < 0.42 ? Ink.Side : Ink.Back, n = Math.hypot(1, lead, 0.2);
+      for (const s of [-1, 1]) for (let x = c < 0.1 ? 0 : Math.max(0, thick - 1); x <= thick; x += 0.9) above.hide(s * x, y, z, ink, s / n, lead / n, 0.2 / n);
+    }
+  }
+  // the ridge of its back, only just awash
+  for (let y = -FOOT * 0.72 * k; y <= FOOT * 0.95 * k; y += 0.85) {
+    const e = Math.sqrt(Math.max(0, 1 - (y > 0 ? y / (FOOT * 0.95 * k) : y / (FOOT * 0.72 * k)) ** 2)), w = 4.5 * e * k, h = 2.6 * e * k;
+    for (let x = -w; x <= w; x += 0.9) { const u = Math.sqrt(Math.max(0, 1 - (x / Math.max(0.5, w)) ** 2)); above.hide(x, y, h * u - 0.6, Ink.Side, (x / Math.max(1, w)) * 0.8, 0, 0.6 + u * 0.4); }
+  }
+  return above;
 }
 
 /** Snapped off short, and healed in behind the fin. */
@@ -152,7 +202,7 @@ function mouth(gape: number, k: number, at: (t: number) => Joint, step: number, 
   body(out, long * k, jaw, (t) => [wide(t) * k, (2.4 + (1 - t / k / long) * 3.4) * k], (t, a, u) => {
     const edge = Math.abs(a);
     if (u > 0.1) return edge > 0.6 ? Ink.Gum : Ink.Throat;
-    if (fed && Math.sin(t * 1.3 / k + a * 8) > 0.25) return Ink.Blood;
+    if (fed && bloody((0.1 - u) * 7, t / k + (a < 0 ? 40 : 0))) return Ink.Blood;
     return u > -0.3 && edge > 0.8 ? Ink.Flank : u < -0.75 ? Ink.Under : Ink.Belly;
   }, step);
   // the upper jaw comes forward and down as it opens: gums first
@@ -165,9 +215,9 @@ function mouth(gape: number, k: number, at: (t: number) => Joint, step: number, 
       if (lip) for (let d = 1; d <= push; d++) out.add(j.x + a, j.y - d * 0.35, z - d, Ink.Gum);
     }
   }
-  // you never see out of the back of it
-  const back = at((MOUTH + 1) * k), r = girth(MOUTH + 1) * k;
-  for (let a = -r; a <= r; a++) for (let u = -r * 1.1; u <= r * 0.3; u++) if (a * a + u * u < r * r * 1.1) out.add(back.x + a, back.y, back.z + u, Ink.Throat);
+  // you never see out of the back of it: a wall across the inside, and nothing of it outside
+  const back = at((MOUTH + 1) * k), r = girth(MOUTH + 1) * k - 1.4, h = depth(MOUTH + 1) * k - 1.4;
+  for (let a = -Math.floor(r); a <= r; a++) for (let u = -Math.floor(h); u <= h * 0.3; u++) if ((a / r) ** 2 + (u / h) ** 2 < 1) out.add(back.x + a, back.y, back.z + u, Ink.Throat);
 
   /** A blade, wide at the gum and ragged: no two are as long, and here and there one is missing. */
   const tooth = (x: number, y: number, z: number, dy: number, dz: number, n: number): void => {

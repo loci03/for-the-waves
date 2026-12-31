@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Painter } from '../src/gfx/painter';
 import { overShark, queueShark, underShark } from '../src/scene/shark';
-import { rowOf } from '../src/scene/shark/common';
+import { helm, rowOf } from '../src/scene/shark/common';
 import { View } from '../src/scene/view';
 import { befriend } from '../src/sim/companion';
 import { advance, startRun } from '../src/sim/game';
@@ -80,6 +80,34 @@ describe('the shark on screen', () => {
       expect([...seen]).toEqual(phases[mode]);
     });
   }
+  it('comes about, and does not turn on the spot', () => {
+    const g = hunted(4), who = {};
+    expect(helm(g, who, 0).h).toBe(0);
+    let was = 0;
+    for (let i = 0; i < 60; i++) {
+      g.t += 1 / 60;
+      const { h, bend } = helm(g, who, Math.PI * 0.9);
+      expect(h - was).toBeLessThan(0.12);
+      expect(helm(g, who, Math.PI * 0.9).h).toBe(h);
+      if (i === 12) expect(bend, 'it lies in the turn').toBeGreaterThan(0.5);
+      was = h;
+    }
+    expect(was).toBeCloseTo(Math.PI * 0.9);
+  });
+  it('comes up from below where you can see it, on a tall screen', () => {
+    const g = hunted(7), v = tall(), r = g.rider;
+    startCharge(g, 'maw');
+    let seen = 0, all = 0;
+    for (let i = 0; i < 300 && g.shark.st === 'charge'; i++) {
+      v.aim(r.wx, r.wy, r.h);
+      const C = g.shark.charge!;
+      if (C.phase === 'maw') { all++; if (v.sy(C.aimX, C.aimY) < v.h) seen++; }
+      advance(g, 1 / 60);
+    }
+    expect(all).toBeGreaterThan(20);
+    expect(seen / all).toBeGreaterThan(0.95);
+    expect(g.shark.st, 'and it is no surer to catch you').not.toBe('eat');
+  });
   it('is there from the first fin to the last bite', () => {
     const g = hunted(3), v = tall();
     for (let i = 0; i < 3000 && g.mode === 'play'; i++) { expect(show(g, v)).toBeGreaterThan(0); advance(g, 1 / 60); }

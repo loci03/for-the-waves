@@ -1,7 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import * as art from '../src/art';
-import { Px } from '../src/gfx/px';
+import { SHARK_BOX, sail, shark } from '../src/art/shark3d';
+import { Live, Px } from '../src/gfx/px';
+import { Kiln } from '../src/gfx/voxel';
 
 const all: Record<string, unknown> = { ...art };
 /**
@@ -27,16 +29,49 @@ function pictures(name: string, v: unknown): [string, Px][] {
 const mine = new Map(Object.entries(all).flatMap(([name, v]) => pictures(name, v)));
 
 describe('the fin', () => {
-  it('stands up in one piece out of its foam, with nothing stray around it', () => {
-    const { sprFin: s } = art, at = (x: number, y: number): boolean => s.get(x, y) !== 0;
-    expect([s.w, s.h]).toEqual([44, 50]);
-    const spans = Array.from({ length: s.h }, (_, y) => Array.from({ length: s.w }, (_x, x) => x).filter((x) => at(x, y)));
-    for (let y = 0; y < 38; y++) {
-      const row = spans[y]!, gaps = row.filter((x, i) => i > 0 && x !== row[i - 1]! + 1);
-      expect(row.length, `row ${y}`).toBeGreaterThan(0);
-      expect(gaps, `row ${y}`).toEqual([]);
-    }
-    expect(spans[39]!.length).toBeGreaterThan(spans[6]!.length * 3);
+  /** What the camera sees of it from the side it goes to `spin` on, as columns of every row. */
+  const seen = (spin: number): number[][] => {
+    const px = new Live(120, 120), k = new Kiln();
+    k.begin(px, { spin, pitch: 0, roll: 0 }, 1, 1, 1, 1.2);
+    k.add(sail(), SHARK_BOX);
+    k.finish(2);
+    return Array.from({ length: px.h }, (_, y) => Array.from({ length: px.w }, (_x, x) => x).filter((x) => px.d[y * px.w + x] !== 0)).filter((row) => row.length);
+  };
+  it('stands up in one piece, broad at its foot', () => {
+    const rows = seen(Math.PI / 2);
+    expect(rows.length).toBeGreaterThan(36);
+    rows.slice(0, 26).forEach((row, y) => expect(row.filter((x, i) => i > 0 && x !== row[i - 1]! + 1), `row ${y}`).toEqual([]));
+    expect(rows[30]!.length).toBeGreaterThan(rows[5]!.length * 2);
+  });
+  it('leans back from wherever it is going', () => {
+    const mid = (row: number[]): number => (row[0]! + row.at(-1)!) / 2;
+    const right = seen(Math.PI / 2), left = seen(-Math.PI / 2);
+    expect(mid(right[2]!)).toBeLessThan(mid(right[28]!));
+    expect(mid(left[2]!)).toBeGreaterThan(mid(left[28]!));
+  });
+});
+
+describe('the skin of the shark', () => {
+  it('keeps its colour while it rolls, instead of going from black to grey', () => {
+    const k = new Kiln(), light = (roll: number): number => {
+      const px = new Live(240, 240);
+      k.begin(px, { spin: 1.7, pitch: -0.2, roll }, 1, 1, 1, 0.95);
+      k.add(shark({ sway: 1, gape: 0, k: 1.35 }), SHARK_BOX, 0, -24, 0);
+      k.finish(2);
+      let sum = 0, n = 0;
+      for (const c of px.d) if (c) { sum += (c & 255) + ((c >> 8) & 255) + ((c >> 16) & 255); n++; }
+      return sum / n / 3;
+    };
+    const all = Array.from({ length: 24 }, (_, i) => light((i / 24) * 1.4 - 0.7));
+    all.slice(1).forEach((l, i) => expect(Math.abs(l - all[i]!), `step ${i}`).toBeLessThan(6));
+  });
+  it('has no ring round its neck when its mouth is open', () => {
+    const c = shark({ sway: 0, gape: 0.6, k: 1.35 });
+    // the dark at the back of its throat, ink 10, 25 cubes from the snout: its body is 12.4 to each side there
+    const wall = Array.from({ length: c.n }, (_, i) => i).filter((i) => c.ink[i] === 10 && Math.abs(c.at[i * 3 + 1]! - (25 - 34) * 1.35) < 0.01);
+    expect(wall.length).toBeGreaterThan(100);
+    const x = wall.map((i) => c.at[i * 3]!);
+    expect(Math.max(...x) - Math.min(...x)).toBeLessThan(2 * 11.6 * 1.35);
   });
 });
 

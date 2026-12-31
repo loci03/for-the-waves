@@ -171,7 +171,7 @@ function hunter(p: Painter, v: View, g: Game, H: NonNullable<Show['hunter']>): v
   const x = Math.round(v.sx(H.wx, H.wy)), y = Math.round(v.sy(H.wx, H.wy));
   if (!H.leap) {
     p.alpha = H.up;
-    bigFin(p, x, y + Math.round(Math.sin(g.t * 6) * 1.5));
+    bigFin(p, g, g.show, x, y + Math.round(Math.sin(g.t * 6) * 1.5), bow(Math.atan2(TO.back - FROM.back, TO.right - FROM.right)));
     p.alpha = 1;
     return;
   }
