@@ -99,7 +99,7 @@ function drag(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y:
   const look = R.type === 'skier' ? SKIER : BATHERS[R.type === 'swim' ? R.tgt.look : 0]!, side = mealSide(R);
   const up = Math.sin(clamp((q - 0.1) / 0.7, 0, 1) * Math.PI) ** 0.7;
   // there is one of it: the shape below is gone while its head is out
-  swimmer(p, g, R, x - side * lerp(26, -30, q), y + 10 - q * 16, side * 1.3, DEEP, 0.75 * clamp(q / 0.06, 0, 1) * clamp((1 - q) / 0.12, 0, 1) * clamp(1 - up * 2.2, 0, 1));
+  swimmer(p, g, R, x - side * lerp(26, -30, q), y + 10 - q * 16, side * 1.3, DEEP, 0.75 * clamp(q / 0.06, 0, 1) * clamp((1 - q) / 0.12, 0, 1) * clamp(1 - up * 2.2, 0, 1), 0, 0.5);
   rearing(p, v, g, R, R.t, x, y + 4, up * 0.95, {
     k: grown(g, HEADS), sway: R.t * 7, gape: q < 0.3 ? 1 : 0.35, fed: ate(g, q > 0.3), upTo: 44,
     turn: { spin: side * 2.5 + thrash(q) * 0.5, pitch: -1.2, roll: thrash(q) * 0.3 },

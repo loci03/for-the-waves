@@ -55,7 +55,7 @@ export function underSweep(p: Painter, v: View, g: Game, C: SharkCharge, x: numb
   }
   // the mass of it under the surface, lying along the lane
   helm(g, g.shark, ang);
-  swimmer(p, g, C, x, y + 4, a, DEEP, DIM);
+  swimmer(p, g, C, x, y + 4, a, DEEP, DIM, 0, 1);
 }
 /** Only the dorsal and the tip of the tail show. */
 export function drawSweep(p: Painter, v: View, g: Game, C: SharkCharge): void {

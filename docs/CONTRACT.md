@@ -40,6 +40,8 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
   - The strike from below reckons with 0.8 s of your way (`MAW_LEAD`). Before, it came up behind the bottom of the screen for
     everybody who kept going. At speed it still misses you, by 120 instead of 225; only below a fifth of cruising speed
     does it get somebody it did not get before. A strike that winds up behind the edge of the picture is drawn at the edge.
+  - Since 1 January it is alive all over: side fins that scull, steer and come down to strike, gills that breathe and tear open
+    for a bite, jaws that take a moment (`gaping`), and a tail that beats faster in a hurry (`stroke`). Looks only.
 - **It terrorizes the bay all the time**, not only at feeding time (`src/sim/shark/`):
   - `rampage.ts`: it takes people where you can see them and nowhere else. It stays on somebody's tail until they are in front
     of you, gives up after 5 s, and ploughs on at a bit more than half your speed while it eats so that you see all of it. Up to two in a

@@ -40,6 +40,33 @@ export function helm(g: Game, who: object, want: number): { h: number; bend: num
   return was;
 }
 
+/* ---------- how it moves ---------- */
+
+/** Strokes of the tail in radians a second: gliding, and as fast as it goes. */
+const GLIDE = 7.6, RUSH = 13.6;
+const tails = new WeakMap<object, { t: number; at: number; rate: number }>();
+/** Where its tail is in its stroke. `haste`, 0 to 1, is how much of a hurry it is in: it takes a moment to get up to it. */
+export function stroke(g: Game, who: object, haste?: number): number {
+  const was = tails.get(who), dt = was ? g.t - was.t : -1, want = GLIDE + (RUSH - GLIDE) * (haste ?? 0);
+  if (!was || dt < 0 || dt > 0.3) { tails.set(who, { t: g.t, at: g.t * GLIDE, rate: want }); return g.t * GLIDE; }
+  if (dt > 0) {
+    if (haste !== undefined) was.rate += (want - was.rate) * Math.min(1, dt * 5);
+    was.at += was.rate * dt; was.t = g.t;
+  }
+  return was.at;
+}
+
+/** How fast its jaws go: all the way open in an eighth of a second, and shut in half of that. */
+const OPENS = 8, SHUTS = 16;
+const jaws = new WeakMap<object, { t: number; gape: number }>();
+/** How far its jaws are open, on the way to `want`: nothing that heavy is open in one picture and shut in the next. */
+export function gaping(g: Game, who: object, want: number): number {
+  const was = jaws.get(who), dt = was ? g.t - was.t : -1;
+  if (!was || dt < 0 || dt > 0.3) { jaws.set(who, { t: g.t, gape: want }); return want; }
+  was.gape += clamp(want - was.gape, -SHUTS * dt, OPENS * dt); was.t = g.t;
+  return was.gape;
+}
+
 /* ---------- the fin ---------- */
 
 /** The camera for the fin stands lower than that of the game, or you would look down on the edge of it. */
@@ -85,7 +112,7 @@ export function peak(g: Game, who: object, turn: number, size: number): [number,
 export const bigFin = (p: Painter, g: Game, who: object, x: number, y: number, turn: number): void => fin(p, g, who, x, y + 2, turn, 0.94);
 /** And the tip of its tail, a body's length behind that, beating from side to side. */
 export function tailTip(p: Painter, g: Game, who: object, x: number, y: number, turn: number, bend = 0, size = 1): void {
-  const far = grown(g, 60 * size), off = (Math.sin(g.t * 9.4) * 5 - bend * 12) * size;
+  const far = grown(g, 60 * size), off = (Math.sin(stroke(g, who)) * 5 - bend * 12) * size;
   fin(p, g, who, x - Math.sin(turn) * far + Math.cos(turn) * off, y + (Math.cos(turn) * far + Math.sin(turn) * off) * 0.86, turn, 0.36 * size, TAILS);
 }
 
