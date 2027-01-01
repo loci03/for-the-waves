@@ -30,7 +30,7 @@ export function underIdle(p: Painter, v: View, g: Game): void {
   if (K.prowl) underProwl(p, v, g, K.prowl);
   if (R?.phase === 'chase') {
     const way = after(g, R);
-    swimmer(p, g, R, v.sx(R.wx, R.wy), v.sy(R.wx, R.wy) + 3, way.h - v.head, DEEP, DIM, way.bend);
+    swimmer(p, g, R, v.sx(R.wx, R.wy), v.sy(R.wx, R.wy) + 3, way.h - v.head, DEEP, DIM, way.bend, 0.8);
   }
   if (R?.phase === 'chase') trail(p, Math.round(v.sx(R.wx, R.wy)), Math.round(v.sy(R.wx, R.wy)) + 10, 5, 0.5);
 }
@@ -60,7 +60,7 @@ function cruiseWake(p: Painter, v: View, g: Game, A: SharkIdle, x: number, y: nu
       p.rect(Math.round(v.sx(wx, wy)), Math.round(v.sy(wx, wy)), 2, 1, FW, (1 - i / 13) * 0.42 * A.up);
     }
   }
-  if (A.stalk) swimmer(p, g, A, x, y + 3, A.ang - v.head, DEEP, 0.35 + A.up * 0.45);
+  if (A.stalk) swimmer(p, g, A, x, y + 3, A.ang - v.head, DEEP, 0.35 + A.up * 0.45, 0, 0.15);
   else shadow(p, x, y + 4, Math.round(6 + 10 * A.up), 4, 0.28 * A.up);
 }
 function cruise(p: Painter, v: View, g: Game, A: SharkIdle, x: number, y: number): void {
@@ -119,13 +119,13 @@ const BIG = 1.6;
 function underProwl(p: Painter, v: View, g: Game, P: SharkProwl): void {
   if (P.phase === 'under') {
     const q = clamp(P.t / UNDER_TIME, 0, 1), dark = clamp(q / 0.2, 0, 1) * clamp((1 - q) / 0.15, 0, 1);
-    swimmer(p, g, P, v.sx(P.wx, P.wy), v.sy(P.wx, P.wy), -P.side * 0.42, BIG, 0.85 * dark);
+    swimmer(p, g, P, v.sx(P.wx, P.wy), v.sy(P.wx, P.wy), -P.side * 0.42, BIG, 0.85 * dark, 0, 0.3);
     return;
   }
   if (P.phase !== 'rise') return;
   const q = clamp(P.t / RISE_TIME, 0, 1), x = Math.round(v.sx(P.wx, P.wy)), y = rowOf(v, P.wx, P.wy);
   blot(p, x, y + 4, Math.round(10 + q * 24), Math.round(4 + q * 13), SHADOW, 0.1 + q * 0.4);
-  swimmer(p, g, P, x - P.side * (1 - q) * 38, y + 65 * (1 - q), P.side * (1 - q) * 0.8, BIG, clamp(q / 0.2, 0, 1) * (0.38 + q * 0.5));
+  swimmer(p, g, P, x - P.side * (1 - q) * 38, y + 65 * (1 - q), P.side * (1 - q) * 0.8, BIG, clamp(q / 0.2, 0, 1) * (0.38 + q * 0.5), 0, 0.3 + q * 0.7);
   closingRing(p, x, y, q);
 }
 function rising(p: Painter, v: View, g: Game, P: SharkProwl): void {

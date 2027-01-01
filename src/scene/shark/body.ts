@@ -9,13 +9,9 @@ import { Cubes, Kiln, TILT, type Turn } from '../../gfx/voxel';
 import type { Game } from '../../sim/types';
 import { Album, beat, shoot } from '../album';
 import type { View } from '../view';
-import { flicker, grown, menace, rear, settle, shadow, sinkBelow } from './common';
+import { flicker, gaping, grown, menace, rear, settle, shadow, sinkBelow, stroke } from './common';
 
 /* The shark as a solid: the whole of it gliding under the surface, and the head that comes up through it. */
-
-/** Pictures a second, and strokes of the tail in radians a second. */
-const BEATS = 12, STROKE = 9.4;
-const stroke = (g: Game): number => (Math.floor(g.t * BEATS) / BEATS) * STROKE;
 
 /** Its middle is this far behind its shoulder. Pictures are taken round the middle, but it is placed by the shoulder. */
 const MID = 18, FLAT = Math.cos(TILT);
@@ -25,12 +21,18 @@ const MID = 18, FLAT = Math.cos(TILT);
  */
 export const DEEP = 1.15, DIM = 0.62, WHOLE = 1.35, HEADS = 1.65;
 const below = new Album(240);
-/** The dark of it under the water, `turn` from straight up the screen. It is `who`'s only one: they share a picture book. */
-export function swimmer(p: Painter, g: Game, who: object, x: number, y: number, turn: number, size: number, alpha: number, bent = 0): void {
+/** How far over it lies in its sharpest turn. */
+const LIST = 0.42;
+/**
+ * The dark of it under the water, `turn` from straight up the screen. It is `who`'s only one: they share a picture book.
+ * `bent` is how hard it is turning, and `haste` how fast it is going: then its tail goes faster, and its side fins lie back.
+ */
+export function swimmer(p: Painter, g: Game, who: object, x: number, y: number, turn: number, size: number, alpha: number, bent = 0, haste = 0): void {
+  const sway = stroke(g, who, haste);
   if (alpha <= 0.02) return;
   const big = Math.round(grown(g, size) * 12) / 12, lies = Math.round(bent * 6) / 6, spin = (Math.round((turn / TAU) * 48) / 48) * TAU;
-  const pic = shoot(below, who, `${beat(g.t, turn, 48)},${big},${lies}`, { turn: { spin, pitch: 0, roll: 0 }, size: big }, (k) => {
-    k.add(shark({ sway: stroke(g), gape: 0, bent: lies }), DEEP_BOX, 0, -MID, 0);
+  const pic = shoot(below, who, `${beat(g.t, turn, 48)},${big},${lies}`, { turn: { spin, pitch: 0, roll: lies * LIST }, size: big }, (k) => {
+    k.add(shark({ sway, gape: 0, bent: lies, spread: 0.25 - haste * 1.1 }), DEEP_BOX, 0, -MID, 0);
   });
   p.live(pic, Math.round(x - Math.sin(spin) * MID * big), Math.round(y + Math.cos(spin) * MID * big * FLAT), 1, 1, alpha);
 }
@@ -57,10 +59,10 @@ export const skin = (g: Game): Uint32Array => (menace(g) > 0.18 ? SCARRED_BOX : 
 export const bow = (line: number): number => line + Math.PI / 2;
 /** The animal itself, for as long as it holds still: `t` seconds into what it is doing, in 24 pictures a second. */
 export function animal(p: Painter, g: Game, who: object, t: number, x: number, y: number, s: Pose, alpha = 1): void {
-  const k = s.k ?? 1, [ax, ay, az] = s.about ?? [0, MID, 0];
-  const pic = solids.get(who, `${Math.floor(t * 24)},${s.gape > 0.5}`, (out) => {
+  const k = s.k ?? 1, [ax, ay, az] = s.about ?? [0, MID, 0], gape = gaping(g, who, s.gape);
+  const pic = solids.get(who, `${Math.floor(t * 24)},${gape > 0.5}`, (out) => {
     kiln.begin(out, s.turn, 1, 1, 1, s.tilt);
-    kiln.add(shark({ ...s, fed: s.fed ?? g.shark.kills > 0 }), skin(g), -ax * k, -ay * k, -az * k, s.floor === undefined ? undefined : (s.floor - az) * k);
+    kiln.add(shark({ ...s, gape, fed: s.fed ?? g.shark.kills > 0 }), skin(g), -ax * k, -ay * k, -az * k, s.floor === undefined ? undefined : (s.floor - az) * k);
     s.holds?.(kiln, [-ax * k, (BITE_Y - ay) * k, (BITE_Z - az) * k]);
     kiln.finish(SEAM);
   });

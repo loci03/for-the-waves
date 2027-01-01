@@ -65,6 +65,27 @@ describe('the skin of the shark', () => {
     const all = Array.from({ length: 24 }, (_, i) => light((i / 24) * 1.4 - 0.7));
     all.slice(1).forEach((l, i) => expect(Math.abs(l - all[i]!), `step ${i}`).toBeLessThan(6));
   });
+  it('opens its mouth bit by bit, and nothing of its head jumps', () => {
+    const k = new Kiln(), head = (gape: number): boolean[] => {
+      const px = new Live(240, 240);
+      k.begin(px, { spin: -Math.PI / 2, pitch: 0, roll: 0 }, 1, 1, 1, 1.3);
+      k.add(shark({ sway: 1, gape, k: 2.3, upTo: 50, spread: 0 }), SHARK_BOX, 0, 0, 0);
+      k.finish(2);
+      return Array.from(px.d, (c) => c !== 0);
+    };
+    const all = Array.from({ length: 26 }, (_, i) => head(i / 50));
+    const off = all.slice(1).map((now, i) => now.reduce((n, on, j) => n + (on === all[i]![j] ? 0 : 1), 0));
+    expect(Math.max(...off)).toBeLessThan(200);
+  });
+  it('moves its side fins with every stroke, and tears its gills open for a bite', () => {
+    const red = (gape: number): number => { const c = shark({ sway: 1, gape }); let n = 0; for (let i = 0; i < c.n; i++) if (c.ink[i] === 9 && c.at[i * 3 + 1]! > 26 - 34) n++; return n; };
+    expect(red(0)).toBe(0);
+    expect(red(1)).toBeGreaterThan(40);
+    // how low the tip of its left fin hangs
+    const tip = (sway: number): number => { const c = shark({ sway, gape: 0 }); let x = 0, z = 0; for (let i = 0; i < c.n; i++) if (c.at[i * 3]! < x && c.at[i * 3 + 1]! < 30) { x = c.at[i * 3]!; z = c.at[i * 3 + 2]!; } return z; };
+    const all = Array.from({ length: 12 }, (_, i) => tip(i * 1.1));
+    expect(Math.max(...all) - Math.min(...all)).toBeGreaterThan(5);
+  });
   it('has no ring round its neck when its mouth is open', () => {
     const c = shark({ sway: 0, gape: 0.6, k: 1.35 });
     // the dark at the back of its throat, ink 10, 25 cubes from the snout: its body is 12.4 to each side there

@@ -144,7 +144,7 @@ function underDash(p: Painter, v: View, g: Game, C: SharkCharge, x: number, y: n
   churn(p, g, x, y, fx * 8, fy * 8, 9, 0.27);
   helm(g, g.shark, a + v.head);
   // it goes from a shape under the water to an animal on top of it, and back
-  swimmer(p, g, C, x, y + 4, a, DEEP, DIM * (1 - surfaced(C)));
+  swimmer(p, g, C, x, y + 4, a, DEEP, DIM * (1 - surfaced(C)), 0, 1);
   if (C.por > -0.15) shadow(p, x, Math.round(y + 8 + hop(C)), 20, 7, 0.4);
 }
 function drawDash(p: Painter, v: View, g: Game, C: SharkCharge): void {

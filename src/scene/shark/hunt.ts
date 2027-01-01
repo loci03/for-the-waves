@@ -19,7 +19,7 @@ export function underHunt(p: Painter, v: View, g: Game): void {
     case 'circle': {
       const x = Math.round(v.sx(K.wx, K.wy)), y = Math.round(v.sy(K.wx, K.wy));
       const way = helm(g, K, K.ca + Math.PI / 2);
-      swimmer(p, g, K, x, y + 6, way.h - v.head, DEEP, DIM, way.bend);
+      swimmer(p, g, K, x, y + 6, way.h - v.head, DEEP, DIM, way.bend, 0.25);
       trail(p, x, y + 9, 4, 0.5);
       break;
     }
@@ -27,7 +27,7 @@ export function underHunt(p: Painter, v: View, g: Game): void {
       // it comes up at you from behind and below, bigger and darker, and turns in under the spot
       const q = 1 - K.lungeT / 0.85, x = Math.round(v.sx(K.lwx, K.lwy)), y = rowOf(v, K.lwx, K.lwy), side = K.read.side;
       blot(p, x, y + 4, Math.round(10 + q * 24), Math.round(4 + q * 13), SHADOW, 0.1 + q * 0.4);
-      swimmer(p, g, K, x + side * (1 - q) * 38, y + 65 * (1 - q), -side * (1 - q) * 0.8, DEEP + 0.5 * q, clamp(q / 0.2, 0, 1) * (0.38 + q * 0.5));
+      swimmer(p, g, K, x + side * (1 - q) * 38, y + 65 * (1 - q), -side * (1 - q) * 0.8, DEEP + 0.5 * q, clamp(q / 0.2, 0, 1) * (0.38 + q * 0.5), 0, 0.3 + q * 0.7);
       if (K.ambush) closingRing(p, x, y, q);
       break;
     }
@@ -62,14 +62,14 @@ function underStalk(p: Painter, v: View, g: Game, K: Shark): void {
   const x = edgeX(v, K), y = edgeY(v, K), way = bearing(g, K), at = way.h - v.head;
   if (K.read.pass !== null) {
     const dive = under(K), px = v.sx(K.wx, K.wy), py = v.sy(K.wx, K.wy);
-    swimmer(p, g, K, px, py, at, DEEP + 0.25 * Math.sin(passed(K) * Math.PI), 0.78 - dive * 0.46, way.bend);
+    swimmer(p, g, K, px, py, at, DEEP + 0.25 * Math.sin(passed(K) * Math.PI), 0.78 - dive * 0.46, way.bend, 0.5);
     if (dive < 1) trail(p, Math.round(px), Math.round(py) + 10, 6, 0.5 * (1 - dive));
     return;
   }
   if (K.lost > 0) return;
   if (K.sub > 0) {
     // sprinting under water: a shape, and now and then a glint above it
-    swimmer(p, g, K, x, y + 3, at, DEEP, 0.55, way.bend);
+    swimmer(p, g, K, x, y + 3, at, DEEP, 0.55, way.bend, 1);
     if (flicker(g, 0) < 0.3) {
       p.rect(x + Math.round(flicker(g, 1) * 16 - 8), y + Math.round(flicker(g, 2) * 6 - 3), 2, 1, FW, 0.4);
     }
@@ -79,7 +79,7 @@ function underStalk(p: Painter, v: View, g: Game, K: Shark): void {
   trail(p, x, y + 10, 6, 0.5);
   p.alpha = 1;
   // never two of it: while its head is out there is nothing below
-  if (!snapping(K)) swimmer(p, g, K, x, y + 3, at, DEEP, DIM * clamp((110 - K.dist) / 30, 0, 1), way.bend);
+  if (!snapping(K)) swimmer(p, g, K, x, y + 3, at, DEEP, DIM * clamp((110 - K.dist) / 30, 0, 1), way.bend, 0.3 + 0.5 * clamp((110 - K.dist) / 70, 0, 1));
 }
 /** Which way it goes on your tail: at you, or alongside you and then under you. */
 function bearing(g: Game, K: Shark): { h: number; bend: number } {
