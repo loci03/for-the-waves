@@ -7,19 +7,31 @@ export class Cubes {
   /** x (right), y (back) and z (up) of every cube. */
   at = new Float32Array(this.room * 3);
   ink = new Uint8Array(this.room);
+  /** Which way the skin of a rounded animal looks at every cube, or null for things that are made of flat sides. */
+  lean: Float32Array | null = null;
 
   clear(): this { this.n = 0; return this; }
+  /** From here on every cube is lit by the way its skin looks, and not by its own three faces. */
+  round(): this { this.lean ??= new Float32Array(this.room * 3); return this; }
+  /** A cube of a skin that looks along (nx, ny, nz) there. */
+  hide(x: number, y: number, z: number, ink: number, nx: number, ny: number, nz: number): void {
+    const i = this.n * 3;
+    this.add(x, y, z, ink);
+    if (this.lean) { this.lean[i] = nx; this.lean[i + 1] = ny; this.lean[i + 2] = nz; }
+  }
   add(x: number, y: number, z: number, ink: number): void {
     if (this.n === this.room) this.grow();
     const i = this.n++ * 3;
     this.at[i] = x; this.at[i + 1] = y; this.at[i + 2] = z;
     this.ink[i / 3] = ink;
+    if (this.lean) this.lean[i] = this.lean[i + 1] = this.lean[i + 2] = 0;
   }
   private grow(): void {
     this.room *= 2;
     const at = new Float32Array(this.room * 3), ink = new Uint8Array(this.room);
     at.set(this.at); ink.set(this.ink);
     this.at = at; this.ink = ink;
+    if (this.lean) { const lean = new Float32Array(this.room * 3); lean.set(this.lean); this.lean = lean; }
   }
   /** A block round a point, reaching `hx`, `hy` and `hz` to each side. Left and right come out as mirror images. */
   block(x: number, y: number, z: number, hx: number, hy: number, hz: number, ink: number): void {
@@ -44,6 +56,9 @@ export const TILT = 0.54;
 const LIGHT = [-0.46, -0.42, 0.78] as const;
 const HI = [255, 246, 226] as const, LO = [20, 22, 46] as const, OUTLINE = 0xff140e0a;
 const FAR = -4096;
+/** Wet skin: how dark its shadow side is, and the cold light that runs along its back. One flat shade for each step of the light. */
+const DEEP = [4, 9, 20] as const, SHEEN = [158, 190, 210] as const;
+const STEPS = [-0.12, 0.3, 0.74, 0.93] as const, TINTS = [-0.52, -0.26, 0, 0.12, 0.3] as const;
 
 /**
  * Takes a picture of cubes from the game's camera, one game pixel at a time: every pixel is one face of one cube, in one
@@ -54,6 +69,7 @@ export class Kiln {
   private near = new Float32Array(0);
   private m = new Float64Array(9);
   private shades = new Uint32Array(256 * 3);
+  private wet = new Uint32Array(256 * TINTS.length);
   private lit: [number, number, number] = [0, 0, 0];
   private sx = 1; private sy = 1; private sz = 1;
 
@@ -96,6 +112,8 @@ export class Kiln {
    */
   add(cubes: Cubes, box: Uint32Array, ox = 0, oy = 0, oz = 0, floor = -Infinity, glow = -1): void {
     this.mix(box, glow);
+    const { lean } = cubes, wet = this.wet;
+    if (lean) this.soak(box);
     const m = this.m, { near, shades } = this, size = this.px.w, mid = size >> 1, d = this.px.d, { at, ink, n } = cubes;
     const hx = this.sx / 2 + 0.02, hy = this.sy / 2 + 0.02, hz = this.sz / 2 + 0.02;
     const m0 = m[0]!, m1 = m[1]!, m2 = m[2]!, m3 = m[3]!, m4 = m[4]!, m5 = m[5]!, m6 = m[6]!, m7 = m[7]!, m8 = m[8]!;
@@ -103,6 +121,8 @@ export class Kiln {
     const tall = Math.abs(m3) * hx + Math.abs(m4) * hy + Math.abs(m5) * hz;
     const inv = (v: number): number => 1 / (Math.abs(v) < 1e-5 ? 1e-5 : v);
     const i6 = inv(m6), i7 = inv(m7), i8 = inv(m8), a6 = Math.abs(i6) * hx, a7 = Math.abs(i7) * hy, a8 = Math.abs(i8) * hz;
+    // the light and the eye, as the shape sees them
+    const sun = [0, 1, 2].map((i) => m[i]! * LIGHT[0] + m[3 + i]! * LIGHT[1] + m[6 + i]! * LIGHT[2]) as [number, number, number];
     for (let i = 0; i < n; i++) {
       const up = at[i * 3 + 2]! + oz;
       if (up < floor) continue;
@@ -110,6 +130,16 @@ export class Kiln {
       const cx = m0 * x + m1 * y + m2 * z + mid, cy = m3 * x + m4 * y + m5 * z + mid, cz = m6 * x + m7 * y + m8 * z;
       const x0 = Math.max(0, Math.ceil(cx - wide - 0.5)), x1 = Math.min(size - 1, Math.floor(cx + wide - 0.5));
       const y0 = Math.max(0, Math.ceil(cy - tall - 0.5)), y1 = Math.min(size - 1, Math.floor(cy + tall - 0.5));
+      let skin = 0;
+      if (lean) {
+        const a = lean[i * 3]!, b = lean[i * 3 + 1]!, c = lean[i * 3 + 2]!;
+        let light = a * sun[0] + b * sun[1] + c * sun[2], tint = 0;
+        // the back of a fin is lit from its own side
+        if (a * m6 + b * m7 + c * m8 < -0.5) light = -light;
+        if (a === 0 && b === 0 && c === 0) tint = 2;
+        else while (tint < 4 && light > STEPS[tint]!) tint++;
+        skin = wet[ink[i]! * TINTS.length + tint]!;
+      }
       for (let py = y0; py <= y1; py++) for (let px = x0; px <= x1; px++) {
         const u = px + 0.5 - cx, v = py + 0.5 - cy;
         // the line of sight through this pixel, and where it leaves each pair of faces
@@ -121,7 +151,7 @@ export class Kiln {
         const j = py * size + px;
         if (cz + out <= near[j]!) continue;
         near[j] = cz + out;
-        d[j] = shades[ink[i]! * 3 + face]!;
+        d[j] = lean ? skin : shades[ink[i]! * 3 + face]!;
       }
     }
   }
@@ -132,6 +162,15 @@ export class Kiln {
       const to = k > 0 ? HI : LO, a = Math.abs(k), col = box[c]!;
       const ch = (s: number, i: number): number => Math.round(((col >> s) & 255) * (1 - a) + to[i]! * a) << s;
       this.shades[c * 3 + f] = (0xff000000 | ch(16, 2) | ch(8, 1) | ch(0, 0)) >>> 0;
+    }
+  }
+
+  /** Every colour of a paint box, wet, in each step of the light. */
+  private soak(box: Uint32Array): void {
+    for (let c = 0; c < box.length; c++) for (let f = 0; f < TINTS.length; f++) {
+      const a = Math.abs(TINTS[f]!), to = TINTS[f]! > 0 ? SHEEN : DEEP, col = box[c]!;
+      const ch = (s: number, i: number): number => Math.round(((col >> s) & 255) * (1 - a) + to[i]! * a) << s;
+      this.wet[c * TINTS.length + f] = (0xff000000 | ch(16, 2) | ch(8, 1) | ch(0, 0)) >>> 0;
     }
   }
 

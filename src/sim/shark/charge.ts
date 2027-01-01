@@ -13,6 +13,8 @@ const DASH_SPEED = 440;
 /** Half the length of the lane a sweep runs, and the seconds it takes from end to end. */
 const LANE = 240, SWEEP_TIME = 1.62;
 const RISE_TIME = 0.66, MAW_TIME = 0.52, DIVE_TIME = 0.25, LEAP_TIME = 0.6;
+/** Seconds of your way the strike from below reckons with: enough to come up on the screen, never enough to catch you at speed. */
+const MAW_LEAD = 0.8;
 
 function pickMode(g: Game): ChargeMode {
   if (g.rng.chance(0.26)) return 'maw';
@@ -107,10 +109,10 @@ const AIM: Record<ChargeMode, (g: Game, C: SharkCharge, dt: number) => void> = {
     K.wx = follow(K.wx, C.sx0, 3.5, dt);
     K.wy = follow(K.wy, C.sy0, 3.5, dt);
   },
-  /** Completely dark. The shadow under you chases and never predicts, so any change of pace leaves it behind. */
+  /** Completely dark. The shadow under you is always late, but only by so much that you see what comes up in your wake. */
   maw(g, C, dt) {
-    C.aimX = follow(C.aimX, g.rider.wx, 2.28, dt);
-    C.aimY = follow(C.aimY, g.rider.wy, 2.28, dt);
+    C.aimX = follow(C.aimX, g.rider.wx + g.rider.velx * MAW_LEAD, 2.28, dt);
+    C.aimY = follow(C.aimY, g.rider.wy + g.rider.vely * MAW_LEAD, 2.28, dt);
     const by = offshore(g, C.aimX, C.aimY, 25);
     C.aimX = by.wx; C.aimY = by.wy;
     g.shark.sub = Math.max(g.shark.sub, 0.2);

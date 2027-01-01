@@ -9,7 +9,7 @@ import { Cubes, Kiln, TILT, type Turn } from '../../gfx/voxel';
 import type { Game } from '../../sim/types';
 import { Album, beat, shoot } from '../album';
 import type { View } from '../view';
-import { flicker, menace, rear, settle, shadow, sinkBelow } from './common';
+import { flicker, grown, menace, rear, settle, shadow, sinkBelow } from './common';
 
 /* The shark as a solid: the whole of it gliding under the surface, and the head that comes up through it. */
 
@@ -19,12 +19,18 @@ const stroke = (g: Game): number => (Math.floor(g.t * BEATS) / BEATS) * STROKE;
 
 /** Its middle is this far behind its shoulder. Pictures are taken round the middle, but it is placed by the shoulder. */
 const MID = 18, FLAT = Math.cos(TILT);
+/**
+ * One shark, one size. Under water it is always as big as this; what comes out of the water whole is `WHOLE`, a head and
+ * shoulders close by `HEADS`. Only the jaws right in front of the camera are bigger, and they grow into it.
+ */
+export const DEEP = 1.15, DIM = 0.62, WHOLE = 1.35, HEADS = 1.65;
 const below = new Album(240);
 /** The dark of it under the water, `turn` from straight up the screen. It is `who`'s only one: they share a picture book. */
-export function swimmer(p: Painter, g: Game, who: object, x: number, y: number, turn: number, size: number, alpha: number): void {
-  const big = Math.round(size * (1 + menace(g) * 0.15) * 12) / 12, spin = (Math.round((turn / TAU) * 48) / 48) * TAU;
-  const pic = shoot(below, who, `${beat(g.t, turn, 48)},${big}`, { turn: { spin, pitch: 0, roll: 0 }, size: big }, (k) => {
-    k.add(shark({ sway: stroke(g), gape: 0 }), DEEP_BOX, 0, -MID, 0);
+export function swimmer(p: Painter, g: Game, who: object, x: number, y: number, turn: number, size: number, alpha: number, bent = 0): void {
+  if (alpha <= 0.02) return;
+  const big = Math.round(grown(g, size) * 12) / 12, lies = Math.round(bent * 6) / 6, spin = (Math.round((turn / TAU) * 48) / 48) * TAU;
+  const pic = shoot(below, who, `${beat(g.t, turn, 48)},${big},${lies}`, { turn: { spin, pitch: 0, roll: 0 }, size: big }, (k) => {
+    k.add(shark({ sway: stroke(g), gape: 0, bent: lies }), DEEP_BOX, 0, -MID, 0);
   });
   p.live(pic, Math.round(x - Math.sin(spin) * MID * big), Math.round(y + Math.cos(spin) * MID * big * FLAT), 1, 1, alpha);
 }
@@ -40,6 +46,8 @@ export interface Pose extends SharkShape {
   tilt?: number;
   /** Which spot of it goes to (x, y), in cubes of a shark of its own size: across, along (0 is the shoulder), up. */
   about?: V3;
+  /** What of it is awash: nothing of its body below this height shows, in cubes from its spine. */
+  floor?: number;
   /** What it has in its mouth: `to` moves something from its own middle to the middle of the bite. */
   holds?: (k: Kiln, to: V3) => void;
 }
@@ -47,14 +55,12 @@ const kiln = new Kiln(), solids = new Album(330);
 export const skin = (g: Game): Uint32Array => (menace(g) > 0.18 ? SCARRED_BOX : SHARK_BOX);
 /** The bearing on screen of something that goes along `line` there. */
 export const bow = (line: number): number => line + Math.PI / 2;
-/** It grows with the laps. */
-export const grown = (g: Game, k: number): number => k * (1 + menace(g) * 0.25);
 /** The animal itself, for as long as it holds still: `t` seconds into what it is doing, in 24 pictures a second. */
 export function animal(p: Painter, g: Game, who: object, t: number, x: number, y: number, s: Pose, alpha = 1): void {
   const k = s.k ?? 1, [ax, ay, az] = s.about ?? [0, MID, 0];
   const pic = solids.get(who, `${Math.floor(t * 24)},${s.gape > 0.5}`, (out) => {
     kiln.begin(out, s.turn, 1, 1, 1, s.tilt);
-    kiln.add(shark({ ...s, fed: s.fed ?? g.shark.kills > 0 }), skin(g), -ax * k, -ay * k, -az * k);
+    kiln.add(shark({ ...s, fed: s.fed ?? g.shark.kills > 0 }), skin(g), -ax * k, -ay * k, -az * k, s.floor === undefined ? undefined : (s.floor - az) * k);
     s.holds?.(kiln, [-ax * k, (BITE_Y - ay) * k, (BITE_Z - az) * k]);
     kiln.finish(SEAM);
   });
@@ -86,7 +92,7 @@ function biting(t: number, caught: boolean): Bite {
   // one clamp, a short wrench, then a second bite as it goes under with you
   const sink = clamp((t - 0.44) / 0.76, 0, 1), gulp = clamp((t - 0.5) / 0.27, 0, 1), grip = clamp((t - 0.115) / 0.075, 0, 1);
   const wrench = Math.sin(clamp((t - 0.2) / 0.25, 0, 1) * TAU);
-  return { up: (1 - 0.4 * (1 - clamp(t / 0.1, 0, 1)) ** 2) * (1 - sink * sink), open: (1 - 0.52 * grip + 0.08 * wrench) * (1 - gulp), gulp, wrench };
+  return { up: (1 - 0.1 * (1 - clamp(t / 0.1, 0, 1)) ** 2) * (1 - sink * sink), open: (1 - 0.52 * grip + 0.08 * wrench) * (1 - gulp), gulp, wrench };
 }
 
 /** Up through the surface at (x, y), mouth first, and down again. With `caught` your ski is in it, and you are on that. */
@@ -97,7 +103,7 @@ export function breaching(p: Painter, v: View, g: Game, x: number, y: number, t:
   const turn = { spin: side * 2.4 + b.wrench * 0.3, pitch: -1.12 + (1 - b.open) * 0.18 + (caught ? b.gulp * 0.35 : 0), roll: b.wrench * 0.22 };
   const pic = heads.get(g.shark, `${frame},${caught},${side},${g.rider.paint}`, (out) => {
     kiln.begin(out, turn, 1, 1, 1, LOW);
-    kiln.add(shark({ sway: 1 + t * 6, gape: b.open, k: HEAD, upTo: SHOWS }), skin(g));
+    kiln.add(shark({ sway: 1 + t * 6, gape: b.open, k: HEAD, upTo: SHOWS, fed: g.shark.kills > 0 || (caught && t > 0.5) }), skin(g));
     if (caught && b.gulp < 1) {
       const hull = PAINT_BOX[g.rider.paint] ?? SKI_BOX, by = BITE_Y * HEAD + b.gulp * 52, bz = BITE_Z * HEAD - 9 - (1 - clamp(t / 0.1, 0, 1)) * 16;
       kiln.add(sideways(SKI), hull, 0, by, bz);

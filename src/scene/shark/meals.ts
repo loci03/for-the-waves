@@ -14,8 +14,8 @@ import type { Game, MealStyle, Rampage } from '../../sim/types';
 import { shootOther, shootOverboard } from '../ski';
 import { Album, beat, shoot } from '../album';
 import type { View } from '../view';
-import { LOW, animal, collar, grown, sideways, swimmer, type Pose } from './body';
-import { front, rear, settle, shadow, sinkBelow, trail } from './common';
+import { DEEP, HEADS, LOW, WHOLE, animal, collar, sideways, swimmer, type Pose } from './body';
+import { front, grown, rear, settle, shadow, sinkBelow, trail } from './common';
 
 /* It takes somebody else, and each kind of prey goes its own way. What it has hold of is in its mouth, tooth by tooth. */
 
@@ -34,6 +34,8 @@ const STYLES: Record<MealStyle, Meal> = { crosswise, capsize, drag, deathroll, g
 
 /** How far out of the water it is: up like a shot, a while in the air with it, and down with it. */
 const height = (q: number): number => (1 - (1 - clamp(q / 0.16, 0, 1)) ** 3) * (1 - clamp((q - 0.7) / 0.28, 0, 1) ** 2);
+/** Is there blood on it: from this meal, or from the one before? */
+const ate = (g: Game, now: boolean): boolean => now || g.shark.kills > 1;
 /** It throws its head from side to side with what it has caught, less and less. */
 const thrash = (q: number): number => (q > 0.2 && q < 0.8 ? Math.sin((q - 0.2) * Math.PI * 10) * (1.1 - q) : 0);
 
@@ -43,7 +45,7 @@ export function rearing(p: Painter, v: View, g: Game, who: object, t: number, x:
   const k = s.k ?? 1;
   shadow(p, x, y, Math.round(wide * 0.8 * up), 7, 0.5);
   sinkBelow(p, v, y, 0);
-  animal(p, g, who, t, x, y + lerp(34 * k, -2 * k, up), { upTo: 54, tilt: LOW, about: [0, -8, 0], ...s });
+  animal(p, g, who, t, x, y + lerp(34 * k, -7 * k, up), { upTo: 54, tilt: LOW, about: [0, -8, 0], ...s });
   settle(p, v);
   collar(p, v, g, x, y, up, 0, wide);
 }
@@ -53,7 +55,7 @@ function crosswise(p: Painter, v: View, g: Game, R: Rampage, q: number, x: numbe
   const side = mealSide(R), w = thrash(q), patrol = R.type === 'police';
   const box = R.type === 'npc' ? NPC_BOX[R.tgt.skin]! : R.type === 'raider' ? RAIDER_BOX : SKI_BOX;
   rearing(p, v, g, R, R.t, x, y, height(q), {
-    k: grown(g, patrol ? 2.1 : 1.6), sway: R.t * 8, gape: q < 0.12 ? 1 : 0.5 + (R.chomp ? 0 : 0.14), fed: q > 0.15,
+    k: grown(g, patrol ? 2.1 : HEADS), sway: R.t * 8, gape: q < 0.12 ? 1 : 0.5 + (R.chomp ? 0 : 0.14), fed: ate(g, q > 0.15),
     turn: { spin: side * 2.3 + w * 0.5, pitch: -0.95, roll: w * 0.55 },
     holds: q > 0.86 ? undefined : (k, to) => {
       if (patrol) k.add(sideways(PATROL.cubes), PATROL.box, to[0], to[1], to[2] - 6);
@@ -80,7 +82,7 @@ function halved(c: Cubes, side: number): Cubes {
 function capsize(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y: number): void {
   const side = mealSide(R), snap = clamp((q - 0.3) / 0.7, 0, 1), up = height(q), w = q < 0.3 ? thrash(q) * 0.6 : 0;
   rearing(p, v, g, R, R.t, x, y, up, {
-    k: grown(g, 2.2), sway: R.t * 7, gape: q < 0.1 ? 1 : snap > 0 ? Math.max(0, 0.45 - snap * 2) : 0.62, fed: snap > 0,
+    k: grown(g, 2.1), sway: R.t * 7, gape: q < 0.1 ? 1 : snap > 0 ? Math.max(0, 0.45 - snap * 2) : 0.62, fed: ate(g, snap > 0),
     turn: { spin: side * 2.4 + w * 0.3, pitch: -1, roll: w },
     holds: (k, to) => {
       for (const s of [-1, 1]) {
@@ -95,11 +97,11 @@ function capsize(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number,
 /** Straight down, arms up. First the dark of it comes up underneath, then the sea shuts over them both. */
 function drag(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y: number): void {
   const look = R.type === 'skier' ? SKIER : BATHERS[R.type === 'swim' ? R.tgt.look : 0]!, side = mealSide(R);
-  const under = clamp(q / 0.2, 0, 1) * clamp((1 - q) / 0.2, 0, 1);
-  swimmer(p, g, R, x - side * lerp(20, -30, q), y + 10 - q * 16, side * 1.3, 1.1, 0.75 * under);
-  const up = Math.sin(clamp((q - 0.06) / 0.74, 0, 1) * Math.PI) ** 0.7;
-  rearing(p, v, g, R, R.t, x, y + 4, up * 0.72, {
-    k: grown(g, 1.45), sway: R.t * 7, gape: q < 0.3 ? 1 : 0.35, fed: q > 0.3, upTo: 44,
+  const up = Math.sin(clamp((q - 0.1) / 0.7, 0, 1) * Math.PI) ** 0.7;
+  // there is one of it: the shape below is gone while its head is out
+  swimmer(p, g, R, x - side * lerp(26, -30, q), y + 10 - q * 16, side * 1.3, DEEP, 0.75 * clamp(q / 0.06, 0, 1) * clamp((1 - q) / 0.12, 0, 1) * clamp(1 - up * 2.2, 0, 1));
+  rearing(p, v, g, R, R.t, x, y + 4, up * 0.95, {
+    k: grown(g, HEADS), sway: R.t * 7, gape: q < 0.3 ? 1 : 0.35, fed: ate(g, q > 0.3), upTo: 44,
     turn: { spin: side * 2.5 + thrash(q) * 0.5, pitch: -1.2, roll: thrash(q) * 0.3 },
     holds: q > 0.8 ? undefined : (k, to) => k.add(standing(figure(calling(R.t), look)), look.box, to[0], to[1] + 10, to[2]),
   }, 26);
@@ -118,19 +120,19 @@ function deathroll(p: Painter, v: View, g: Game, R: Rampage, q: number, x: numbe
   shadow(p, x, y + 6, 40, 8, 0.45 * up);
   sinkBelow(p, v, y + 14, 0);
   animal(p, g, R, R.t, x, y + 44 - up * 52, {
-    k: grown(g, 1.25), sway: R.t * 11, gape: 0.5 + 0.2 * Math.sin(R.t * 30), fed: true, tilt: 0.95,
+    k: grown(g, WHOLE), sway: R.t * 11, gape: 0.5 + 0.2 * Math.sin(R.t * 30), fed: true, tilt: 0.95,
     turn: { spin: side * 1.75, pitch: -0.42 + q * 0.5, roll },
     holds: q > 0.85 ? undefined : (k, to) => k.add(sideways(R.type === 'pod' ? dolphin(Math.sin(R.t * 20), 0) : gator(R.t * 20, 0.6, 1)), R.type === 'pod' ? DOLPHIN_BOX : GATOR_BOX, to[0], to[1] - 3, to[2] - 7),
   });
   settle(p, v);
-  collar(p, v, g, x, y + 14, up, 0, 52);
+  collar(p, v, g, x, y + 14, up, 0, 62);
 }
 
 /** One snap, and they are gone before the splash lands. */
 function gulp(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y: number): void {
   const side = mealSide(R);
   rearing(p, v, g, R, R.t, x, y, height(q), {
-    k: grown(g, 1.3), sway: R.t * 8, gape: q < 0.34 ? 1 : 0, turn: { spin: side * 2.3, pitch: -1.05 + q * 0.3, roll: 0 },
+    k: grown(g, HEADS), sway: R.t * 8, gape: q < 0.34 ? 1 : 0, turn: { spin: side * 2.3, pitch: -1.05 + q * 0.3, roll: 0 },
     holds: q > 0.34 ? undefined : (k, to) => shoal(k, to, q),
   }, 28);
 }
@@ -173,7 +175,7 @@ function toss(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y:
   // the flick of the head that does it, then following him with its mouth open
   const nod = q < UP ? Math.sin((q / UP) * Math.PI) * 0.35 : 0;
   rearing(p, v, g, R, R.t, x, y, up, {
-    k: grown(g, 1.7), sway: R.t * 6, gape: q < UP ? 0.5 : air ? 0.55 + 0.45 * fly : 0, fed: q > CATCH,
+    k: grown(g, HEADS), sway: R.t * 6, gape: q < UP ? 0.5 : air ? 0.55 + 0.45 * fly : 0, fed: ate(g, q > CATCH),
     turn: { spin: side * 2.35, pitch: -1.05 + nod - (air ? 0.15 : 0), roll: air ? side * Math.sin(fly * Math.PI * 2) * 0.12 : 0 },
     holds: q < UP ? mouthful(R) : undefined,
   });
@@ -187,7 +189,7 @@ function toss(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y:
 /** All of it out of the sea with him, over on its back, and down like a truck. */
 function leap(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y: number): void {
   const side = mealSide(R), fly = clamp(q / 0.8, 0, 1);
-  if (q < 0.8) soaring(p, v, g, R, R.t, x + side * (fly * 104 - 44), y, side, fly, 1.45, headFirst(R));
+  if (q < 0.8) soaring(p, v, g, R, R.t, x + side * (fly * 104 - 44), y, side, fly, WHOLE, headFirst(R));
   else collar(p, v, g, x + side * 60, y + 6, 1 - (q - 0.8) / 0.2, 0, 58);
 }
 /** A leap clear of the water, `fly` of the way over, turning over as it goes. */
@@ -201,6 +203,9 @@ export function soaring(p: Painter, v: View, g: Game, who: object, t: number, x:
     turn: { spin: side * (Math.PI / 2 + 0.15), pitch: lerp(-0.95, 1, fly), roll: -side * (0.6 + fly * 2.2) },
   });
   settle(p, v);
+  // the sea stands up round it where it comes out, and again where it goes in
+  const wet = clamp(1 - high / (fly < 0.5 ? 62 : 42), 0, 1);
+  if (wet > 0) collar(p, v, g, Math.round(x + side * k * (fly < 0.5 ? -22 : 20)), y + 12, Math.sqrt(wet), 0, 30 * k);
   // it takes half the sea up with it
   for (let i = 0; i < 26; i++) {
     const h = high * ((i * 0.618) % 1), far = (i % 7) * 5 - 15;
@@ -214,11 +219,12 @@ function swat(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y:
   shadow(p, x, y + 4, 26, 6, 0.4 * up);
   sinkBelow(p, v, y + 6, 0);
   animal(p, g, R, R.t, x - side * 18, y + 46 - up * 52, {
-    k: grown(g, 1.9), sway: 1.2 + swing * 3, gape: 0, tilt: LOW, about: [0, 54, 0], curl: side * (swing * 2 - 1),
+    k: grown(g, HEADS), sway: 1.2 + swing * 3, gape: 0, tilt: LOW, about: [0, 54, 0], curl: side * (swing * 2 - 1),
     // side on, so that you get the breadth of the tail as it comes over
     turn: { spin: side * 1.75, pitch: lerp(2.1, 1, swing * swing), roll: 0 },
   });
   settle(p, v);
+  collar(p, v, g, x - side * 18, y + 6, up, 0, 26);
   const box = R.type === 'npc' ? NPC_BOX[R.tgt.skin]! : SKI_BOX, fly = clamp((q - 0.3) / 0.52, 0, 1);
   if (q < 0.3) { p.live(shootOther(R, box, 1, g.t, { body: flail(R.t), turn: { spin: side, pitch: 0, roll: 0 }, yaw: 0 }), x + side * 12, y - 4); return; }
   // off to the horizon, where all that is left of him is a twinkle
@@ -238,7 +244,7 @@ function swat(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y:
 function sprint(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y: number): void {
   const side = mealSide(R), box = R.type === 'npc' ? NPC_BOX[R.tgt.skin]! : SKI_BOX;
   rearing(p, v, g, R, R.t, x, y, height(clamp(q * 1.7, 0, 1)), {
-    k: grown(g, 1.6), sway: R.t * 7, gape: q < 0.07 ? 1 : 0.35 + (R.chomp ? 0 : 0.2),
+    k: grown(g, HEADS), sway: R.t * 7, gape: q < 0.07 ? 1 : 0.35 + (R.chomp ? 0 : 0.2),
     turn: { spin: side * 2.3 + thrash(q * 1.7) * 0.4, pitch: -0.95, roll: thrash(q * 1.7) * 0.45 },
     holds: q > 0.45 ? undefined : (k, to) => k.add(sideways(SKI), box, to[0], to[1], to[2] - 5),
   });
@@ -259,7 +265,7 @@ function tow(p: Painter, v: View, g: Game, R: Rampage, q: number, x: number, y: 
   const bx = -Math.sin(h), by = Math.cos(h);
   trail(p, x + Math.round(bx * 20), y + Math.round(by * 20), 9, 0.7 * on);
   animal(p, g, R, R.t, x, y + (1 - on) * 24, {
-    k: grown(g, 1.1), sway: R.t * 10, gape: 0.22, about: [0, -18, 0],
+    k: grown(g, WHOLE), sway: R.t * 10, gape: 0.3, about: [0, -18, 0], floor: -5,
     turn: { spin: h + Math.sin(R.t * 3) * 0.3, pitch: -0.2, roll: Math.sin(R.t * 3) * 0.4 },
   }, on);
   for (let i = 0; i < 18; i++) {

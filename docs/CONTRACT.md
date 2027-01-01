@@ -29,8 +29,17 @@ Changed on purpose since, because the owner asked for it on 23 December, so do n
   a row, with a closing ring and CUT! for a warning. `pressure(g)` in `deep.ts` is how close it is, 0 to 1: the hunt music and
   the heartbeat you feel both follow it. The hunt music has its own steps, so the level's song goes on where it was.
 - **The shark's look.** All of it is one solid made of cubes (`src/art/shark3d.ts`, posed by `src/scene/shark/body.ts`): near
-  black, scarred, with a harpoon stub, and with a red mouth after its first kill. Only the fin at the surface is still a flat
-  picture, and a new one. None of the classic's shark pictures are left.
+  black, scarred, with a harpoon stub, and with a red mouth after its first kill. The fin at the surface is a solid as well
+  (`sail`), turned the way it swims. None of the classic's shark pictures are left. Since 31 December:
+  - Its skin is lit by the way it looks (`Cubes.round` and `hide`), in five flat steps, and not by the faces of its cubes: near
+    black skin went from black to grey and back while it rolled.
+  - One shark, one size (`DEEP`, `WHOLE`, `HEADS` in `body.ts`), growing by the same quarter over the laps in every picture.
+    Only jaws right in front of the camera are bigger, and they grow into it.
+  - It comes about instead of turning on the spot, and lies in the turn (`helm` in `scene/shark/common.ts`), and there is never a
+    shape under the water while its head is out of it.
+  - The strike from below reckons with 0.8 s of your way (`MAW_LEAD`). Before, it came up behind the bottom of the screen for
+    everybody who kept going. At speed it still misses you, by 120 instead of 225; only below a fifth of cruising speed
+    does it get somebody it did not get before. A strike that winds up behind the edge of the picture is drawn at the edge.
 - **It terrorizes the bay all the time**, not only at feeding time (`src/sim/shark/`):
   - `rampage.ts`: it takes people where you can see them and nowhere else. It stays on somebody's tail until they are in front
     of you, gives up after 5 s, and ploughs on at a bit more than half your speed while it eats so that you see all of it. Up to two in a

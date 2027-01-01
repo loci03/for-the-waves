@@ -1,11 +1,11 @@
 import { CY, FW, INK, MG, YL } from '../../core/palette';
-import { bearingOf, clamp, lerp } from '../../core/math';
+import { bearingOf, clamp, lerp, wrapPi } from '../../core/math';
 import type { Painter } from '../../gfx/painter';
 import type { Game, SharkCharge } from '../../sim/types';
 import { text } from '../../ui/text';
 import type { View } from '../view';
-import { LOW, animal, grown, swimmer } from './body';
-import { alarm, bigFin, blink, churn, fin, flicker, menace, rowOf, shadow } from './common';
+import { DEEP, DIM, LOW, WHOLE, animal, swimmer } from './body';
+import { alarm, bigFin, blink, churn, flicker, grown, helm, rowOf, shadow, tailTip } from './common';
 
 /* A fin across your bow, then the whole animal rolling through the bite. */
 
@@ -54,15 +54,14 @@ export function underSweep(p: Painter, v: View, g: Game, C: SharkCharge, x: numb
     p.rect(Math.round(x + fx * ahead - fy * wide), Math.round(y + fy * ahead + fx * wide), 2, 1, FW, 0.33 - Math.abs(i) * 0.03);
   }
   // the mass of it under the surface, lying along the lane
-  swimmer(p, g, C, x, y + 4, a, 1.2, 0.8);
+  helm(g, g.shark, ang);
+  swimmer(p, g, C, x, y + 4, a, DEEP, DIM);
 }
 /** Only the dorsal and the tip of the tail show. */
 export function drawSweep(p: Painter, v: View, g: Game, C: SharkCharge): void {
   const K = g.shark, x = Math.round(v.sx(K.wx, K.wy)), y = rowOf(v, K.wx, K.wy), a = laneAngle(C) - v.head;
-  p.alpha = 0.85;
-  fin(p, Math.round(x - Math.sin(a) * 26), Math.round(y + Math.cos(a) * 26 + Math.sin(g.t * 9)), 0.36);
-  p.alpha = 1;
-  bigFin(p, x, y + Math.round(Math.sin(g.t * 12) * 1.5));
+  tailTip(p, g, C, x, y, a);
+  bigFin(p, g, C, x, y + Math.round(Math.sin(g.t * 12) * 1.5), a);
   for (let i = 0; i < 5; i++) p.rect(x + Math.round(flicker(g, i) * 18 - 9), y - Math.round(flicker(g, i + 9) * 7), 2, 1, FW);
   if (blink(g, 10)) alarm(p, x, y - 48, 2);
 }
@@ -87,18 +86,14 @@ export function underRise(p: Painter, v: View, g: Game, C: SharkCharge, x: numbe
 }
 export function drawRise(p: Painter, v: View, g: Game, C: SharkCharge): void {
   const K = g.shark, x = Math.round(v.sx(K.wx, K.wy)), y = rowOf(v, K.wx, K.wy), t = C.p * C.dur, side = Math.sin(C.rise - v.head) < 0 ? -1 : 1;
-  if (C.face <= 0.42) {
-    // it turns right over in the air, jaws parting all the way
-    animal(p, g, C, t, x, y - C.arc, {
-      k: grown(g, 1.35 + Math.sin(C.p * Math.PI) * 0.25), sway: C.p * 8, gape: clamp(C.p * 3, 0.2, 1) * (C.p > 0.85 ? 0.3 : 1), tilt: 0.85,
-      turn: { spin: C.rise - v.head, pitch: lerp(-0.45, 0.6, C.p), roll: -side * (0.3 + C.p * 2.4) },
-    });
-    return;
-  }
-  // close by there is only the mouth. Its size is its distance
-  const near = (C.face - 0.42) / 0.58;
-  animal(p, g, C, t, x, y - C.arc * 0.6, {
-    k: Math.round((2 + near * 1.6) * (1 + menace(g) * 0.12) * 8) / 8, upTo: 44, sway: C.p * 8, gape: 1, tilt: LOW + 0.15, about: [0, -20, -4],
-    turn: { spin: Math.PI - side * 0.5, pitch: -0.42, roll: side * (0.5 - C.p) },
+  // It turns right over in the air, jaws parting all the way; and the closer it comes to you the more it turns its open
+  // mouth on you, until there is only that. One movement: its size is its distance
+  const ease = (from: number, to: number): number => { const q = clamp((C.p - from) / (to - from), 0, 1); return q * q * (3 - 2 * q); };
+  const near = C.face * ease(0.14, 0.34) * (1 - ease(0.66, 0.82)), k = Math.round(grown(g, lerp(WHOLE + Math.sin(C.p * Math.PI) * 0.2, 3.3, near)) * 8) / 8;
+  const spin = C.rise - v.head, over = -side * (0.3 + C.p * 2.4), at = lerp(1, 0.6, near);
+  helm(g, g.shark, C.rise);
+  animal(p, g, C, t, x, y - C.arc * at, {
+    k, upTo: Math.min(104, 165 / k), sway: C.p * 8, gape: lerp(clamp(C.p * 3, 0.2, 1) * (C.p > 0.85 ? 0.3 : 1), 1, near), tilt: lerp(0.85, LOW + 0.15, near), about: [0, lerp(18, -20, near), lerp(0, -4, near)],
+    turn: { spin: spin + wrapPi(Math.PI - side * 0.5 - spin) * near, pitch: lerp(lerp(-0.45, 0.6, C.p), -0.42, near), roll: lerp(over, side * (0.5 - C.p), near) },
   });
 }

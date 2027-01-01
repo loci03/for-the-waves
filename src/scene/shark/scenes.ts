@@ -8,8 +8,8 @@ import { STILLS } from '../../art/stills';
 import type { Painter } from '../../gfx/painter';
 import type { Debris, Feast, FeastKind, Game, Sacrifice } from '../../sim/types';
 import type { View } from '../view';
-import { LOW, animal, bow, collar, grown, sideways } from './body';
-import { alarm, circleOf, settle, shadow, sinkBelow } from './common';
+import { HEADS, LOW, WHOLE, animal, bow, collar, sideways } from './body';
+import { alarm, circleOf, grown, settle, shadow, sinkBelow } from './common';
 
 /* Two scenes that have the shark to themselves: it takes a chaser apart, and your friend takes the bite for you. */
 
@@ -38,12 +38,12 @@ export function drawFeast(p: Painter, v: View, g: Game, F: Feast): void {
   shadow(p, x, y + 8, 44, 9, 0.45);
   sinkBelow(p, v, y + 16, 0);
   animal(p, g, F, F.t, x, y + 40 - F.rise * 1.35, {
-    k: grown(g, 1.75), sway: F.t * 9, gape: F.chomp ? 0.42 : 0.62, fed: true, tilt: 0.95, about: [0, 2, 0],
+    k: grown(g, HEADS), sway: F.t * 9, gape: F.chomp ? 0.42 : 0.62, fed: true, tilt: 0.95, about: [0, 2, 0],
     turn: { spin: side * 1.9, pitch: -0.75 + q * 0.5, roll: side * (F.roll * 1.3 - 0.75) },
     holds: q > 0.8 ? undefined : (k, to) => k.add(sideways(held.cubes), held.box, to[0], to[1] - 4, to[2] - 9),
   });
   settle(p, v);
-  collar(p, v, g, x, y + 16, up, 0, 56);
+  collar(p, v, g, x, y + 16, up, 0, 62);
 }
 
 /** Where they meet, how long the flash lasts, and where it starts to fade: shares of the scene. */
@@ -56,10 +56,15 @@ export function drawSacrifice(p: Painter, v: View, g: Game, A: Sacrifice): void 
   const go = before ? s * s : 1 - s * s * 0.9, wx = lerp(A.sx0, A.mx, go), wy = lerp(A.sy0, A.my, go);
   const rise = 22 * (before ? Math.sin(s * Math.PI * 0.6) : 1 - clamp((q - MEET) / 0.3, 0, 1));
   const line = Math.atan2(v.sy(A.mx, A.my) - v.sy(A.sx0, A.sy0), v.sx(A.mx, A.my) - v.sx(A.sx0, A.sy0));
-  animal(p, g, A, A.t, v.sx(wx, wy), v.sy(wx, wy) - rise, {
-    k: grown(g, 1.4 - q * 0.2), sway: A.t * 9, gape: q > MEET ? 0.15 : 0.95, tilt: LOW, about: [0, -14, 0], upTo: 70,
+  // it goes back down into the sea with nothing in its mouth
+  const x0 = Math.round(v.sx(wx, wy)), y0 = Math.round(v.sy(wx, wy)), down = clamp((q - 0.66) / 0.3, 0, 1);
+  sinkBelow(p, v, y0 + 18, 0);
+  animal(p, g, A, A.t, x0, y0 - rise + down * down * 90, {
+    k: grown(g, WHOLE), sway: A.t * 9, gape: q > MEET ? 0.15 : 0.95, tilt: LOW, about: [0, -14, 0], upTo: 70,
     turn: { spin: bow(line), pitch: -0.35, roll: (Math.cos(line) < 0 ? 1 : -1) * 0.8 },
-  }, clamp((1 - q) / 0.25, 0, 1));
+  });
+  settle(p, v);
+  if (down > 0) collar(p, v, g, x0, y0 + 18, 1 - down * 0.9, 0, 44);
 
   // the dolphin launches into the jaws, then tumbles away and comes apart into light
   const dx = before ? lerp(A.dx0, A.mx, s) : A.mx + (A.mx - A.sx0) * 0.25 * s;

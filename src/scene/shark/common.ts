@@ -1,9 +1,10 @@
 import { FW, INK, MG } from '../../core/palette';
-import { TAU, clamp } from '../../core/math';
-import { sprFin } from '../../art';
+import { TAU, clamp, wrapPi } from '../../core/math';
+import { PEAK, sail, SCARRED_BOX, SHARK_BOX } from '../../art/shark3d';
 import type { Painter } from '../../gfx/painter';
 import type { Game } from '../../sim/types';
 import { text } from '../../ui/text';
+import { Album, shoot } from '../album';
 import type { DrawAt, View } from '../view';
 
 /** The red of a strike that can no longer change its mind. */
@@ -16,12 +17,77 @@ const SIZE = 1.34;
 /** 0 at first, 1 after thirteen laps: the same shark, but bigger, and scarred from level 6. */
 export const menace = (g: Game): number => clamp((g.run.laps - 3) / 10, 0, 1);
 
-/** An upright fin with its foot at (x, y) on the water, `size` times as big as the one close up. */
-export function fin(p: Painter, x: number, y: number, size: number): void {
-  const w = Math.round(sprFin.w * size), h = Math.round(sprFin.h * size);
-  p.lit(sprFin, x - Math.round(w * 0.5), y + Math.round(6 * size) - h, w, h);
+/** It grows with the laps, and all of it at once: body, head and fin. */
+export const grown = (g: Game, k: number): number => k * (1 + menace(g) * 0.25);
+
+/* ---------- which way it is going ---------- */
+
+/** Radians a second it can come about in the picture, and how soon its body lies in the bend. */
+const HELM = 6.5;
+const helms = new WeakMap<object, { t: number; h: number; bend: number }>();
+/**
+ * It is far too long to turn on the spot. `want` is the bearing it is going to in the bay; what comes back is the one it is
+ * drawn at, and how much it lies in the turn. Only for the picture: the strikes know nothing of it.
+ */
+export function helm(g: Game, who: object, want: number): { h: number; bend: number } {
+  const was = helms.get(who), dt = was ? g.t - was.t : -1;
+  if (!was || dt < 0 || dt > 0.3) { const now = { t: g.t, h: want, bend: 0 }; helms.set(who, now); return now; }
+  if (dt > 0) {
+    const go = clamp(wrapPi(want - was.h), -HELM * dt, HELM * dt);
+    was.h += go; was.t = g.t;
+    was.bend += (clamp(go / dt / 3.2, -1, 1) - was.bend) * Math.min(1, dt * 9);
+  }
+  return was;
 }
-export const bigFin = (p: Painter, x: number, y: number): void => fin(p, x, y + 5, 1);
+
+/* ---------- the fin ---------- */
+
+/** The camera for the fin stands lower than that of the game, or you would look down on the edge of it. */
+const LOOK = 1.2, PIXELS = new Album(120), TAILS = new Album(56);
+/** Swimming straight at you or away it would be a line: it always shows this much of one side, in radians. */
+const BROAD = 0.72, sides = new WeakMap<object, { t: number; side: number; a: number }>();
+/** The way it is turned for its picture. It changes sides late, and swings over. */
+function shown(g: Game, who: object, turn: number): number {
+  const s = Math.sin(turn), was = sides.get(who), side = was && s * was.side > -0.3 ? was.side : s < 0 ? -1 : 1;
+  const off = Math.max(BROAD, Math.asin(clamp(s * side, 0, 1))), want = Math.cos(turn) >= 0 ? side * off : Math.PI - side * off;
+  if (!was || g.t < was.t || g.t - was.t > 0.3) { sides.set(who, { t: g.t, side, a: want }); return want; }
+  was.a += clamp(wrapPi(want - was.a), -9 * (g.t - was.t), 9 * (g.t - was.t));
+  was.side = side; was.t = g.t;
+  return was.a;
+}
+/** Broken water along both sides of its foot; `near` is the side this side of it. */
+function wash(p: Painter, g: Game, x: number, y: number, turn: number, k: number, near: boolean): void {
+  const fx = Math.sin(turn), fy = -Math.cos(turn) * 0.8, n = Math.max(12, Math.round(74 * k));
+  for (let i = 0; i < n; i++) {
+    const t = (i / n) * TAU, along = Math.cos(t) * 20 * k, off = Math.sin(t) * (along > 0 ? 5 : 7) * k, dy = fy * along + fx * off * 0.8;
+    if (dy >= 0 !== near) continue;
+    const wave = Math.sin(i * 1.7 + g.t * 19) + Math.sin(i * 0.7 - g.t * 13), high = Math.max(0, Math.round(((along > 9 * k ? 2.4 : 1) + wave * 0.9) * k));
+    const wx = Math.round(x + fx * along + fy * off), wy = Math.round(y + dy);
+    p.rect(wx, wy - high, 1, high + 1, FW);
+    p.rect(wx, wy + 1, 1, 2, '#9fc8d8', 0.75);
+  }
+}
+/** Its fin with the foot at (x, y) on the water, going to `turn` from straight up the screen, `size` times as big as close up. */
+export function fin(p: Painter, g: Game, who: object, x: number, y: number, turn: number, size: number, book = PIXELS): void {
+  const k = Math.round(grown(g, size) * 16) / 16, spin = (Math.round((shown(g, who, turn) / TAU) * 64) / 64) * TAU;
+  const pic = shoot(book, who, `${Math.round((spin / TAU) * 64)},${k},${menace(g) > 0.18}`, { turn: { spin, pitch: 0, roll: 0 }, size: 1, tilt: LOOK }, (kiln) => {
+    kiln.add(sail(k), menace(g) > 0.18 ? SCARRED_BOX : SHARK_BOX);
+  });
+  wash(p, g, x, y, spin, k, false);
+  p.live(pic, Math.round(x), Math.round(y));
+  wash(p, g, x, y, spin, k, true);
+}
+/** Where the tip of that fin is, from its foot. */
+export function peak(g: Game, who: object, turn: number, size: number): [number, number] {
+  const k = grown(g, size), a = shown(g, who, turn), y = PEAK[1] * k;
+  return [-Math.sin(a) * y, Math.cos(a) * y * Math.cos(LOOK) - PEAK[2] * k * Math.sin(LOOK)];
+}
+export const bigFin = (p: Painter, g: Game, who: object, x: number, y: number, turn: number): void => fin(p, g, who, x, y + 2, turn, 0.94);
+/** And the tip of its tail, a body's length behind that, beating from side to side. */
+export function tailTip(p: Painter, g: Game, who: object, x: number, y: number, turn: number, bend = 0, size = 1): void {
+  const far = grown(g, 60 * size), off = (Math.sin(g.t * 9.4) * 5 - bend * 12) * size;
+  fin(p, g, who, x - Math.sin(turn) * far + Math.cos(turn) * off, y + (Math.cos(turn) * far + Math.sin(turn) * off) * 0.86, turn, 0.36 * size, TAILS);
+}
 
 /** Is it holding this one in its teeth? Then that is where to look for them, and nowhere else. */
 export const inJaws = (g: Game, who: object): boolean => g.shark.rampage?.phase === 'breach' && g.shark.rampage.tgt === who;
